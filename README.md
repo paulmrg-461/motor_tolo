@@ -4,7 +4,9 @@
 Inspirada en el espíritu de *Road Rash Jailbreak* y *Road Redemption*: seis motociclistas
 pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la carretera.
 
-![Motor Tolo 3D](capturas/menu.png)
+![Menú y garaje de Motor Tolo 3D](capturas/menu.png)
+
+![Carrera callejera a golpes](capturas/carrera.png)
 
 ## Cómo jugar
 
