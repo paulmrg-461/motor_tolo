@@ -1,0 +1,1531 @@
+// ============================================================
+//  MOTOR TOLO 3D — motor de carrera y combate callejero
+//  Creado por DevPaul
+// ============================================================
+import * as THREE from 'three';
+import {
+  RIDERS, ROUTES, DIFFICULTIES, WEAPONS, PICKUP_POOL, SPONSORS,
+  FART_PHRASES, RIDER_SIZES, BODY_PROFILES, STORAGE_KEY,
+} from './const.js';
+import { clamp, damp, rand, randInt, chance, pick, dist2 } from './utils.js';
+import {
+  buildWorld, roadCenter, roadSlope, roadYaw,
+} from './world.js';
+import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makeTrafficCar, makeCopBike } from './bikes.js';
+import { createRider, setRiderAttackPose, mountWeaponOnRider } from './rider.js';
+
+const NO_INPUT = { accel: false, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+const BOOST_MULT = 1.24;
+const BOOST_DRAIN = 30;
+const BOOST_REGEN = 7.5;
+
+export const BIKE_PALETTES = [
+  { name: 'AUTO', auto: true },
+  { name: 'ROJO', color: 0xe8352f, accent: 0xffd23f, css: '#ff4b42' },
+  { name: 'AZUL', color: 0x2f6df6, accent: 0x38e8ff, css: '#4b8cff' },
+  { name: 'VERDE', color: 0x2fa84f, accent: 0xffd23f, css: '#3fbf63' },
+  { name: 'MORADO', color: 0x8b5cf6, accent: 0x38e8ff, css: '#9b5cf6' },
+  { name: 'NARANJA', color: 0xff8a2a, accent: 0xffffff, css: '#ff8a2a' },
+  { name: 'ROSADO', color: 0xff5b8d, accent: 0xffffff, css: '#ff5b8d' },
+  { name: 'NEGRO', color: 0x2b2f38, accent: 0xff4b42, css: '#4b5563' },
+  { name: 'BLANCO', color: 0xeef2f8, accent: 0x2f6df6, css: '#eef2f8' },
+];
+
+function weightedPick(pool) {
+  let total = 0;
+  for (const [, w] of pool) total += w;
+  let r = Math.random() * total;
+  for (const [v, w] of pool) {
+    r -= w;
+    if (r <= 0) return v;
+  }
+  return pool[0][0];
+}
+
+function loadRecords() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (raw && typeof raw === 'object') {
+      return {
+        races: raw.races || 0, wins: raw.wins || 0, kos: raw.kos || 0,
+        best: raw.best && typeof raw.best === 'object' ? raw.best : {},
+        riderWins: raw.riderWins && typeof raw.riderWins === 'object' ? raw.riderWins : {},
+        lastRider: Number.isInteger(raw.lastRider) ? clamp(raw.lastRider, 0, RIDERS.length - 1) : 0,
+        lastRoute: ROUTES.some((r) => r.id === raw.lastRoute) ? raw.lastRoute : ROUTES[0].id,
+        difficulty: DIFFICULTIES[raw.difficulty] ? raw.difficulty : 'normal',
+        palette: Number.isInteger(raw.palette) ? clamp(raw.palette, 0, BIKE_PALETTES.length - 1) : 0,
+      };
+    }
+  } catch (e) { /* noop */ }
+  return {
+    races: 0, wins: 0, kos: 0, best: {}, riderWins: {},
+    lastRider: 0, lastRoute: ROUTES[0].id, difficulty: 'normal', palette: 0,
+  };
+}
+
+export class Game {
+  constructor({ scene, camera, audio, input, fx }) {
+    this.scene = scene;
+    this.camera = camera;
+    this.audio = audio;
+    this.input = input;
+    this.fx = fx;
+    this.ui = null;
+    this.lowQuality = false;
+    this.time = 0;
+    this.state = 'menu';
+    this.pausedFrom = null;
+    this.routeId = 'mercayork';
+    this.difficulty = 'normal';
+    this.riderIndex = 0;
+    this.bikePalette = 0;
+    this.debugControls = null;
+    this.racers = [];
+    this.player = null;
+    this.pickups = [];
+    this.traffic = [];
+    this.world = null;
+    this.records = loadRecords();
+    this.riderIndex = this.records.lastRider || 0;
+    this.bikePalette = this.records.palette || 0;
+    this.difficulty = this.records.difficulty || 'normal';
+    const savedRoute = ROUTES.find((r) => r.id === this.records.lastRoute);
+    this.route = savedRoute || ROUTES[0];
+    this.routeId = this.route.id;
+    this.raceDistance = this.route.length;
+    this.countdown = 0;
+    this._countNum = 4;
+    this.raceTime = 0;
+    this.finishOrder = [];
+    this.results = null;
+    this._resultTimer = 0;
+    this._resultShown = false;
+    this._lastLeader = null;
+    this._lastPlayerRank = 6;
+    this._lastNearMiss = -99;
+    this._eventFlags = {};
+    this._lightningTimer = rand(6, 10);
+    this._hornCd = 0;
+    this._ambientCd = rand(5, 9);
+    this.stats = { hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0 };
+    this.cameraShake = 0;
+    this.riderWheelSpin = 0;
+    this._tmpV = new THREE.Vector3();
+    this._tmpV2 = new THREE.Vector3();
+    this.audio.setVenueAmbience(this.route.id);
+  }
+
+  // ---------------------------------------------------------
+  //  Mundo y racers
+  // ---------------------------------------------------------
+  init(lowQuality = false) {
+    this.lowQuality = lowQuality;
+    this.buildWorld();
+    this.setupRacers();
+    this.resetRaceEntities();
+    this.setMenuVisibility();
+  }
+
+  buildWorld() {
+    if (this.world) this.world.dispose();
+    this.scene.fog = new THREE.Fog(
+      this.route.sky.fog, this.route.sky.fogNear, this.route.sky.fogFar
+    );
+    this.scene.background = new THREE.Color(this.route.sky.bottom);
+    this.world = buildWorld(this.route, this.lowQuality, this.scene);
+    this.audio.setVenueAmbience(this.route.id);
+  }
+
+  disposeRacer(r) {
+    if (!r) return;
+    if (r.tagTex) r.tagTex.dispose?.();
+    if (r.tagMat) r.tagMat.dispose?.();
+    if (r.heldWeapon) {
+      r.heldWeapon.parent?.remove(r.heldWeapon);
+      r.heldWeapon = null;
+    }
+    if (r.group) {
+      this.scene.remove(r.group);
+      r.group.traverse((o) => {
+        if (o.geometry) o.geometry.dispose?.();
+      });
+    }
+  }
+
+  clearRacers() {
+    for (const r of this.racers) this.disposeRacer(r);
+    this.racers = [];
+    this.player = null;
+  }
+
+  setupRacers() {
+    this.clearRacers();
+    const route = this.route;
+    const lanes = this.laneCenters();
+    const grid = [
+      { x: lanes[0], d: 0 }, { x: lanes[1], d: 0 }, { x: lanes[2], d: 0 }, { x: lanes[3], d: 0 },
+      { x: (lanes[0] + lanes[1]) / 2, d: -4.4 }, { x: (lanes[2] + lanes[3]) / 2, d: -4.4 },
+    ];
+    const playerCfg = RIDERS[this.riderIndex];
+    const rivals = [];
+    for (let k = 1; k < RIDERS.length && rivals.length < 5; k++) {
+      const r = RIDERS[(this.riderIndex + k * 2) % RIDERS.length];
+      if (r && r.id !== playerCfg.id && !rivals.some((x) => x.id === r.id)) rivals.push(r);
+    }
+    for (const r of RIDERS) {
+      if (rivals.length >= 5) break;
+      if (r.id !== playerCfg.id && !rivals.some((x) => x.id === r.id)) rivals.push(r);
+    }
+    const list = [
+      { cfg: rivals[0], isPlayer: false, grid: grid[0] },
+      { cfg: rivals[1], isPlayer: false, grid: grid[1] },
+      { cfg: rivals[2], isPlayer: false, grid: grid[2] },
+      { cfg: rivals[3], isPlayer: false, grid: grid[3] },
+      { cfg: playerCfg, isPlayer: true, grid: grid[4] },
+      { cfg: rivals[4], isPlayer: false, grid: grid[5] },
+    ];
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i];
+      const racer = this.createRacer(item.cfg, item.isPlayer, i, item.grid, route, this.raceDistance);
+      this.racers.push(racer);
+      if (racer.isPlayer) this.player = racer;
+    }
+    this.racers.forEach((r, i) => { r.id = i; });
+    this.placeRacersAtStart();
+    this.updateRanks();
+    if (this.state === 'menu') this.setMenuVisibility();
+  }
+
+  laneCenters() {
+    const n = this.route.lanes;
+    const usable = (this.route.roadHalf - 1.85) * 2;
+    const w = usable / n;
+    const start = -(usable / 2) + w / 2;
+    const arr = [];
+    for (let i = 0; i < n; i++) arr.push(start + i * w);
+    return arr;
+  }
+
+  createRacer(cfg, isPlayer, idx, grid, route, raceDistance) {
+    const size = RIDER_SIZES[cfg.size] || RIDER_SIZES.normal;
+    const body = BODY_PROFILES[cfg.bodyType] || BODY_PROFILES.normal;
+    const palette = isPlayer && this.bikePalette > 0 ? BIKE_PALETTES[this.bikePalette] : null;
+    const bikeCfg = {
+      ...cfg,
+      bikeColor: palette && !palette.auto ? palette.color : cfg.bikeColor,
+      bikeAccent: palette && !palette.auto ? palette.accent : cfg.bikeAccent,
+    };
+    const group = makeBike(bikeCfg);
+    group.userData.bike.lean.add(createRider(cfg));
+    const riderMount = group.userData.bike.lean.children[group.userData.bike.lean.children.length - 1];
+    riderMount.position.set(0, 0.11, 0.12);
+    const nameTag = isPlayer ? null : this.makeRacerTag(cfg);
+    if (nameTag) {
+      nameTag.position.set(0, 2.62, 0);
+      group.add(nameTag);
+    }
+    this.scene.add(group);
+    const maxHp = Math.round((size.hp + body.hp) * (isPlayer ? 1 : 1));
+    const baseMax = 52 * size.speed * body.speed;
+    const racer = {
+      id: idx, cfg, full: cfg.full, name: cfg.name, isPlayer,
+      size: cfg.size, bodyType: cfg.bodyType,
+      group, bike: group.userData.bike,
+      riderMount, nameTag,
+      x: grid.x, distance: grid.d ?? 0, speed: 0,
+      steer: 0, lean: 0, bob: rand(0, 6),
+      maxHp, hp: maxHp, shield: 0,
+      baseMaxSpeed: baseMax,
+      power: size.power * body.power,
+      accel: 14.2 + (cfg.size === 'small' ? 0.8 : cfg.size === 'big' ? -0.6 : 0),
+      weapon: 'fists', uses: Infinity, heldWeapon: null,
+      boost: 100, boosting: false,
+      crashed: false, crashTimer: 0, crashSide: 1,
+      invuln: isPlayer ? 0.8 : 0.4,
+      attackCd: 0, attackAnim: 0, attackSide: 0,
+      hitFlash: 0, bumperCd: 0, carCd: 0,
+      finished: false, finishPlace: 0, finishTime: 0,
+      rank: 1, kos: 0, hits: 0, lowSaid: false,
+      ai: {
+        lane: Math.max(0, Math.min(route.lanes - 1, Math.round((grid.x + route.roadHalf) / (route.roadHalf * 2 / route.lanes)))),
+        laneTimer: rand(1.2, 2.6),
+        targetX: grid.x,
+        boostTimer: rand(1, 5),
+        attackTimer: rand(0.5, 2),
+        aggro: 0.45 + Math.random() * 0.4,
+      },
+      _worldPos: new THREE.Vector3(),
+      stats: { hits: 0, kos: 0, pickups: 0 },
+    };
+    racer.ai.aggro *= DIFFICULTIES[this.difficulty]?.aiAggro || 1;
+    return racer;
+  }
+
+  makeRacerTag(cfg) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256; canvas.height = 72;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(1.82, 0.51, 1);
+    sprite.renderOrder = 50;
+    sprite.canvas = canvas;
+    sprite.ctx = canvas.getContext('2d');
+    sprite.tex = tex;
+    sprite.mat = mat;
+    return sprite;
+  }
+
+  updateRacerTag(racer) {
+    if (!racer.nameTag) return;
+    const c = racer.nameTag.canvas;
+    const ctx = racer.nameTag.ctx;
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.fillStyle = 'rgba(8,10,16,0.74)';
+    roundRect(ctx, 4, 6, 248, 58, 12);
+    ctx.fill();
+    ctx.strokeStyle = racer.isPlayer ? '#ffd23f' : racer.cfg.bikeColor ? '#' + racer.cfg.bikeColor.toString(16).padStart(6, '0') : '#ffd23f';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = '#f4f7ff';
+    ctx.font = '900 24px Arial Black, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    let nm = racer.cfg.name;
+    while (ctx.measureText(nm).width > 225 && nm.length > 4) nm = nm.slice(0, -1);
+    ctx.fillText(nm, 128, 25);
+    const ratio = Math.max(0, racer.hp / racer.maxHp);
+    const shieldRatio = racer.shield > 0 ? Math.min(1, racer.shield / 35) : 0;
+    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+    ctx.fillRect(18, 45, 220, 11);
+    ctx.fillStyle = ratio > 0.55 ? '#49e37a' : ratio > 0.28 ? '#ffd23f' : '#ff5545';
+    ctx.fillRect(18, 45, 220 * ratio, 11);
+    if (shieldRatio > 0) {
+      ctx.fillStyle = '#66d9ff';
+      ctx.fillRect(18, 45, 220 * shieldRatio, 5);
+    }
+    if (racer.crashed) {
+      ctx.fillStyle = '#ff5545';
+      ctx.font = '900 18px Arial, sans-serif';
+      ctx.fillText('CAÍDO', 128, 25);
+    }
+    racer.nameTag.tex.needsUpdate = true;
+  }
+
+  placeRacersAtStart() {
+    const route = this.route;
+    for (const r of this.racers) {
+      r.group.position.set(roadCenter(route, r.distance) + r.x, 0, -r.distance);
+      r.group.rotation.y = roadYaw(route, r.distance);
+      r.bike.lean.rotation.z = 0;
+      r.speed = 0;
+      if (r.nameTag) this.updateRacerTag(r);
+    }
+  }
+
+  resetRaceEntities() {
+    this.clearPickups();
+    this.clearTraffic();
+    this.spawnPickups();
+    this.spawnTraffic();
+  }
+
+  // ---------------------------------------------------------
+  //  Pickups, tráfico y tomba
+  // ---------------------------------------------------------
+  clearPickups() {
+    for (const p of this.pickups) {
+      if (p.mesh?.parent) p.mesh.parent.remove(p.mesh);
+      p.mesh?.traverse?.((o) => {
+        if (o.geometry) o.geometry.dispose?.();
+      });
+    }
+    this.pickups = [];
+  }
+
+  spawnPickups() {
+    const route = this.route;
+    const lanes = this.laneCenters();
+    let s = 165 + rand(0, 40);
+    let guard = 0;
+    while (s < this.raceDistance - 80 && guard++ < 40) {
+      const type = weightedPick(PICKUP_POOL);
+      const x = lanes[randInt(0, lanes.length - 1)] + rand(-0.55, 0.55);
+      const mesh = makePickupMesh(type);
+      mesh.position.set(roadCenter(route, s) + x, 0, -s);
+      mesh.rotation.y = roadYaw(route, s);
+      this.scene.add(mesh);
+      this.pickups.push({ type, x, distance: s, mesh, active: true, phase: rand(0, 6.28) });
+      s += rand(130, 200);
+    }
+  }
+
+  clearTraffic() {
+    for (const car of this.traffic) {
+      if (car.group?.parent) car.group.parent.remove(car.group);
+      car.group?.traverse?.((o) => {
+        if (o.geometry) o.geometry.dispose?.();
+      });
+    }
+    this.traffic = [];
+  }
+
+  spawnTraffic() {
+    const route = this.route;
+    const diff = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
+    const lanes = this.laneCenters();
+    const count = Math.max(4, Math.round(route.traffic * diff.traffic));
+    for (let i = 0; i < count; i++) {
+      const group = makeTrafficCar();
+      this.scene.add(group);
+      const distance = 140 + (i / count) * (this.raceDistance - 250) + rand(-25, 25);
+      const x = lanes[randInt(0, lanes.length - 1)];
+      this.traffic.push({
+        group, x, distance, speed: rand(15, 26), color: 0, active: true,
+      });
+    }
+  }
+
+  // ---------------------------------------------------------
+  //  Flujo de partida
+  // ---------------------------------------------------------
+  resetRaceState() {
+    this.raceTime = 0;
+    this.finishOrder = [];
+    this.results = null;
+    this._resultTimer = 0;
+    this._resultShown = false;
+    this._lastLeader = null;
+    this._lastPlayerRank = 6;
+    this._eventFlags = {};
+    this._lightningTimer = rand(6, 10);
+    this._ambientCd = rand(5, 9);
+    this.stats = { hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0 };
+    this.cameraShake = 0;
+    this._hornCd = 0;
+    this.countdown = 3.2;
+    this._countNum = 4;
+  }
+
+  startRace() {
+    this.audio.unlock();
+    if (this.state === 'paused') this.state = 'race';
+    this.results = null;
+    this.resetRaceState();
+    if (!this.player) this.setupRacers();
+    // Reiniciar todos los pilotos en la grilla
+    this.placeRacersOnGrid(true);
+    this.resetRaceEntities();
+    this.state = 'countdown';
+    this.ui?.onRaceStart?.();
+    this.ui?.setCountdown(3);
+    this.ui?.toast?.('¡Abrance la carrera!', 'info');
+    this.audio.setVenueAmbience(this.route.id);
+    this.audio.voice?.venue?.(this.route.id);
+    return true;
+  }
+
+  setMenuVisibility() {
+    const menu = this.state === 'menu';
+    for (const r of this.racers) {
+      if (r.isPlayer) {
+        r.group.visible = true;
+        if (menu) {
+          r.x = 0.15; r.distance = -1.6;
+          r.group.position.set(roadCenter(this.route, r.distance) + r.x, 0, -r.distance);
+          r.group.rotation.y = roadYaw(this.route, r.distance);
+        }
+      } else {
+        r.group.visible = !menu;
+      }
+    }
+    for (const p of this.pickups) if (p.mesh) p.mesh.visible = !menu;
+    for (const car of this.traffic) if (car.group) car.group.visible = !menu;
+  }
+
+  placeRacersOnGrid(resetStats = false) {
+    const lanes = this.laneCenters();
+    const grid = [
+      { x: lanes[0], d: 0 }, { x: lanes[1], d: 0 }, { x: lanes[2], d: 0 }, { x: lanes[3], d: 0 },
+      { x: (lanes[0] + lanes[1]) / 2, d: -4.4 }, { x: (lanes[2] + lanes[3]) / 2, d: -4.4 },
+    ];
+    this.racers.forEach((r, i) => {
+      // player is index 4 by setup; grid order keeps 4th for player
+      const g = r.isPlayer ? grid[4] : grid[i > 4 ? 5 : i];
+      r.x = g.x; r.distance = g.d;
+      r.speed = 0; r.steer = 0; r.lean = 0;
+      r.hp = r.maxHp; r.shield = 0; r.boost = 100; r.boosting = false;
+      if (r.heldWeapon) { mountWeaponOnRider(r.riderMount, null); r.heldWeapon = null; }
+      r.weapon = 'fists'; r.uses = Infinity;
+      r.crashed = false; r.crashTimer = 0; r.invuln = 1.0;
+      r.attackCd = 0; r.attackAnim = 0; r.attackSide = 0;
+      r.finished = false; r.finishPlace = 0; r.finishTime = 0;
+      r.lowSaid = false; r.bumperCd = 0; r.carCd = 0;
+      r.ai.targetX = r.x; r.ai.laneTimer = rand(1.0, 2.2); r.ai.boostTimer = rand(1, 4); r.ai.attackTimer = rand(0.6, 2);
+      r.stats = { hits: 0, kos: 0, pickups: 0 };
+      if (resetStats) { r.kos = 0; r.hits = 0; }
+      r.group.visible = true;
+      r.bike.lean.rotation.z = 0;
+      if (r.heldWeapon) { r.riderMount.userData.heldWeapon?.parent?.remove(r.riderMount.userData.heldWeapon); mountWeaponOnRider(r.riderMount, null); }
+      r.group.position.set(roadCenter(this.route, r.distance) + r.x, 0, -r.distance);
+      r.group.rotation.y = roadYaw(this.route, r.distance);
+      if (r.nameTag) this.updateRacerTag(r);
+    });
+    this.updateRanks();
+  }
+
+  togglePause() {
+    if (this.state === 'paused') {
+      this.state = this.pausedFrom || 'race';
+      this.pausedFrom = null;
+      this.ui?.setPaused?.(false);
+      this.audio.setEngine(0, false, false);
+    } else if (this.state === 'race' || this.state === 'countdown') {
+      this.pausedFrom = this.state;
+      this.state = 'paused';
+      this.ui?.setPaused?.(true);
+      this.audio.setEngine(0, false, false);
+    }
+  }
+
+  toMenu() {
+    this.state = 'menu';
+    this.pausedFrom = null;
+    this.results = null;
+    this.countdown = 0;
+    this.placeRacersOnGrid(true);
+    this.resetRaceEntities();
+    this.setMenuVisibility();
+    this.ui?.onMenu?.();
+    this.audio.setEngine(0.15, false, true);
+  }
+
+  restartRace() {
+    this.state = 'menu';
+    this.startRace();
+  }
+
+  selectRider(index) {
+    if (this.state !== 'menu') return;
+    this.riderIndex = ((index % RIDERS.length) + RIDERS.length) % RIDERS.length;
+    this.records.lastRider = this.riderIndex;
+    this.saveRecords();
+    this.setupRacers();
+    this.setMenuVisibility();
+    this.ui?.refreshMenu?.();
+    this.audio.ui();
+  }
+
+  cycleRider(dir = 1) {
+    this.selectRider(this.riderIndex + dir);
+  }
+
+  selectRoute(id) {
+    if (this.state !== 'menu') return;
+    const route = ROUTES.find((r) => r.id === id);
+    if (!route) return;
+    this.route = route;
+    this.routeId = route.id;
+    this.raceDistance = route.length;
+    this.records.lastRoute = route.id;
+    this.saveRecords();
+    this.buildWorld();
+    this.setupRacers();
+    this.resetRaceEntities();
+    this.setMenuVisibility();
+    this.ui?.refreshMenu?.();
+    this.ui?.toast?.(route.name + ' · ' + route.sub, 'info');
+  }
+
+  cycleRoute(dir = 1) {
+    const idx = ROUTES.findIndex((r) => r.id === this.routeId);
+    this.selectRoute(ROUTES[(idx + dir + ROUTES.length) % ROUTES.length].id);
+  }
+
+  setDifficulty(id) {
+    if (!DIFFICULTIES[id]) return;
+    this.difficulty = id;
+    this.records.difficulty = id;
+    this.saveRecords();
+    this.ui?.refreshMenu?.();
+  }
+
+  selectPalette(idx) {
+    this.bikePalette = ((idx % BIKE_PALETTES.length) + BIKE_PALETTES.length) % BIKE_PALETTES.length;
+    this.records.palette = this.bikePalette;
+    this.saveRecords();
+    if (this.state === 'menu') {
+      this.setupRacers();
+    } else if (this.player) {
+      const pal = BIKE_PALETTES[this.bikePalette];
+      const c = pal.auto ? this.player.cfg.bikeColor : pal.color;
+      const a = pal.auto ? this.player.cfg.bikeAccent : pal.accent;
+      paintBike(this.player.group, c, a);
+    }
+    this.ui?.refreshMenu?.();
+    this.audio.ui();
+  }
+
+  saveRecords() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.records)); } catch (e) { /* noop */ }
+  }
+
+  // ---------------------------------------------------------
+  //  Bucle principal
+  // ---------------------------------------------------------
+  update(dt) {
+    dt = Math.min(dt, 0.05);
+    this.time += dt;
+    const ctrl = this.debugControls ? { ...this.debugControls } : this.input.poll();
+    if (ctrl.mute) {
+      this.audio.toggleMute();
+      this.ui?.syncMute?.();
+    }
+    if (this.state === 'paused') {
+      if (ctrl.pause) this.togglePause();
+      this.audio.setEngine(0, false, false);
+      this.fx.update(dt);
+      return;
+    }
+    if (ctrl.pause && (this.state === 'race' || this.state === 'countdown')) {
+      this.togglePause();
+      return;
+    }
+    if (this.state === 'menu') {
+      this.updateMenuShowcase(dt);
+      this.audio.setEngine(0.12, false, true);
+      this.fx.update(dt);
+      if (this.world) this.world.update(dt, this.player?.distance || 0, this.camera?.position, this.time);
+      return;
+    }
+    if (this.state === 'countdown') {
+      this.countdown -= dt;
+      const n = Math.max(0, Math.ceil(this.countdown));
+      if (n !== this._countNum) {
+        this._countNum = n;
+        if (n > 0) {
+          this.audio.countdown(n);
+          this.ui?.setCountdown(n);
+        } else {
+          this.audio.countdown(0);
+          this.ui?.setCountdown(0);
+          this.state = 'race';
+          this.audio.voice?.raceStart?.(this.time) || this.audio.commentRaceStart?.(this.time);
+          const sp = pick(SPONSORS);
+          this.audio.voice?.sponsor?.(sp.line);
+          this.ui?.toast?.('¡SE LARGÓ LA CARRERA!', 'go');
+        }
+      }
+      // motor acelerando en neutro
+      this.audio.setEngine(0.2 + Math.random() * 0.1, ctrl.accel, true);
+      for (const r of this.racers) this.updateRacerVisual(r, dt);
+      this.fx.update(dt);
+      if (this.world) this.world.update(dt, this.player?.distance || 0, this.camera?.position, this.time);
+      return;
+    }
+    if (this.state === 'race') {
+      this.raceTime += dt;
+      this.updateRace(dt, ctrl);
+    } else if (this.state === 'finished') {
+      this.raceTime += dt;
+      this.updateFinished(dt, ctrl);
+    }
+    this.fx.update(dt);
+    if (this.world) {
+      this.world.update(dt, this.player?.distance || 0, this.camera?.position, this.time);
+    }
+  }
+
+  updateMenuShowcase(dt) {
+    // Las motos se bambolean suavemente en la parrilla.
+    for (const r of this.racers) {
+      r.bob += dt * 1.2;
+      r.bike.lean.rotation.z = Math.sin(this.time * 0.7 + r.id) * 0.018;
+      r.group.position.y = Math.sin(this.time * 1.6 + r.id) * 0.012;
+      const ws = r.bike.wheelF, wr = r.bike.wheelR;
+      ws.rotation.x -= dt * 0.2;
+      wr.rotation.x -= dt * 0.2;
+    }
+  }
+
+  updateRace(dt, ctrl) {
+    const route = this.route;
+    // controles del jugador
+    const player = this.player;
+    if (player) {
+      if (ctrl.punchLeft) this.attemptAttack(player, -1);
+      if (ctrl.punchRight) this.attemptAttack(player, 1);
+      if (ctrl.horn) this.hornBlast(player);
+    }
+    this._hornCd = Math.max(0, this._hornCd - dt);
+
+    for (const r of this.racers) {
+      r.attackCd = Math.max(0, r.attackCd - dt);
+      r.invuln = Math.max(0, r.invuln - dt);
+      r.bumperCd = Math.max(0, r.bumperCd - dt);
+      r.carCd = Math.max(0, r.carCd - dt);
+      if (r.attackAnim > 0) r.attackAnim = Math.max(0, r.attackAnim - dt);
+
+      if (r.crashed) {
+        r.crashTimer -= dt;
+        r.speed = damp(r.speed, 0, 8, dt);
+        r.bike.lean.rotation.z = damp(r.bike.lean.rotation.z, r.crashSide * 1.25, 9, dt);
+        if (r.crashTimer <= 0) this.respawnRacer(r);
+        this.updateRacerVisual(r, dt);
+        continue;
+      }
+
+      let c;
+      if (r.isPlayer) {
+        c = r.finished ? { ...NO_INPUT, brake: true } : ctrl;
+      } else {
+        c = this.updateAI(r, dt);
+      }
+      this.integrateRacer(r, c, dt);
+    }
+
+    // colisiones entre motos
+    this.resolveRacerCollisions(dt);
+    // tráfico
+    this.updateTraffic(dt);
+    // recoger armas
+    this.updatePickups(dt);
+    // posiciones y meta
+    this.updateRanks();
+    this.checkRaceContext(dt);
+    this.checkFinish();
+    this.updateEffects(dt);
+  }
+
+  integrateRacer(r, c, dt) {
+    const route = this.route;
+    const diff = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
+    const isAI = !r.isPlayer;
+    const aiMax = isAI ? r.baseMaxSpeed * diff.aiSpeed : r.baseMaxSpeed;
+    // pequeño rubber-band para que la carrera no se rompa
+    let rubber = 1;
+    if (isAI && this.player) {
+      const gap = this.player.distance - r.distance;
+      if (gap > 180) rubber = 1.035;
+      else if (gap < -220) rubber = 0.97;
+    }
+    const targetMax = aiMax * rubber;
+    let maxSpeed = targetMax * (r.boosting ? BOOST_MULT : 1);
+
+    if (c.boost && r.boost > 3 && r.speed > 7) {
+      if (!r.boosting) {
+        r.boosting = true;
+        if (r.isPlayer) {
+          this.audio.boost();
+          this.cameraShake = Math.max(this.cameraShake, 0.25);
+          if (chance(0.35)) this.audio.commentFart?.(pick(FART_PHRASES));
+        }
+      }
+      r.boost = Math.max(0, r.boost - BOOST_DRAIN * dt);
+      if (r.boost <= 0) r.boosting = false;
+    } else {
+      r.boosting = false;
+      r.boost = Math.min(100, r.boost + BOOST_REGEN * dt);
+    }
+
+    if (c.accel && !c.brake) {
+      const acc = r.boosting ? 26 : r.accel;
+      r.speed += acc * Math.max(0.06, 1 - (r.speed / maxSpeed) * 0.88) * dt;
+    } else if (c.brake) {
+      r.speed -= 34 * dt;
+    } else {
+      r.speed -= 5.2 * dt;
+    }
+    if (!r.boosting && r.speed > targetMax) r.speed -= 16 * dt;
+    r.speed = clamp(r.speed, 0, maxSpeed);
+
+    // manejo lateral
+    const targetSteer = clamp(c.steer || 0, -1, 1);
+    r.steer = damp(r.steer, targetSteer, 8.5, dt);
+    r.x += r.steer * (3.6 + r.speed * 0.075) * dt;
+    const limit = route.roadHalf - 0.78;
+    if (Math.abs(r.x) > limit) {
+      const side = Math.sign(r.x);
+      r.x = clamp(r.x, -limit, limit);
+      if (r.speed > 8) {
+        const px = roadCenter(route, r.distance) + r.x + side * 0.5;
+        if (chance(0.55)) this.fx.guardrail({ x: px, y: 0.5, z: -r.distance }, side);
+        if (chance(0.2)) this.audio.skid();
+        r.speed *= 0.986;
+        if (r.isPlayer) this.cameraShake = Math.max(this.cameraShake, 0.16);
+      }
+    }
+
+    r.distance += r.speed * dt;
+    if (r.isPlayer) {
+      this.stats.topSpeed = Math.max(this.stats.topSpeed, r.speed * 3.6);
+      if (r.boosting && chance(0.5)) {
+        const wx = roadCenter(route, r.distance) + r.x;
+        this.fx.boost({ x: wx, y: 0.25, z: -r.distance + 0.9 });
+      }
+    }
+    if (r.distance > this.raceDistance + 10 && !r.finished) r.finished = true;
+    this.updateRacerVisual(r, dt);
+  }
+
+  updateRacerVisual(r, dt) {
+    const route = this.route;
+    r.bob += dt * 12;
+    const cx = roadCenter(route, r.distance);
+    const yaw = roadYaw(route, r.distance);
+    r.group.position.set(cx + r.x, r.crashed ? 0.02 : Math.sin(r.bob * 0.7) * 0.014, -r.distance);
+    r.group.rotation.y = yaw - r.steer * 0.1;
+    const b = r.bike;
+    const speedRatio = clamp(r.speed / 42, 0, 1);
+    const targetLean = r.crashed ? r.crashSide * 1.25 : -r.steer * (0.24 + speedRatio * 0.27);
+    b.lean.rotation.z = damp(b.lean.rotation.z, targetLean, r.crashed ? 10 : 7, dt);
+    const spin = r.speed * dt / 0.34;
+    b.wheelF.rotation.x -= spin;
+    b.wheelR.rotation.x -= spin;
+    b.wheelF.rotation.y = r.steer * 0.22;
+    b.flame.visible = !r.crashed && r.boosting && r.speed > 8;
+    if (b.flame.visible) {
+      const s = 0.85 + Math.random() * 0.55;
+      b.flame.scale.set(s, s, 0.8 + Math.random() * 0.6);
+    }
+    // pose de ataque en el piloto
+    if (r.riderMount?.userData?.rider && !r.riderMount.userData.rider.fallback) {
+      const amt = r.attackAnim > 0 ? 1 - Math.abs(r.attackAnim / 0.28 * 2 - 1) : 0;
+      setRiderAttackPose(r.riderMount, r.attackSide || 1, amt, r.weapon);
+    }
+    if (r.hitFlash > 0) r.hitFlash = Math.max(0, r.hitFlash - dt * 5);
+    // casco y accesorios del casco (aro de escudo)
+    if (r.shield > 0 && !r.shieldRing) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.72, 0.035, 6, 24),
+        new THREE.MeshBasicMaterial({ color: 0x66d9ff, transparent: true, opacity: 0.75, depthWrite: false })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 1.1;
+      r.group.add(ring);
+      r.shieldRing = ring;
+    }
+    if (r.shieldRing) {
+      r.shieldRing.visible = r.shield > 0;
+      if (r.shield > 0) {
+        r.shieldRing.rotation.z += dt * 2;
+        r.shieldRing.material.opacity = 0.45 + Math.min(0.5, r.shield / 60) + Math.sin(this.time * 8) * 0.08;
+      }
+    }
+    // actualizar health tag si existe
+    if (r.nameTag) {
+      if (r._tagDirty || Math.abs(r.hp - (r._lastTagHp ?? -1)) > 0.5 || r.shield !== r._lastTagShield || r.crashed !== r._lastTagCrashed || r.weapon !== r._lastTagWeapon) {
+        this._tagDirty = false; r._tagDirty = false;
+        r._lastTagHp = r.hp; r._lastTagShield = r.shield; r._lastTagCrashed = r.crashed; r._lastTagWeapon = r.weapon;
+        this.updateRacerTag(r);
+      }
+    }
+    // posición mundial para efectos
+    r._worldPos.set(cx + r.x, 1.15, -r.distance);
+  }
+
+  updateRanks() {
+    const sorted = this.racers.slice().sort((a, b) => {
+      if (a.finished && b.finished) return a.finishPlace - b.finishPlace;
+      if (a.finished) return -1;
+      if (b.finished) return 1;
+      return b.distance - a.distance;
+    });
+    sorted.forEach((r, i) => { r.rank = i + 1; });
+    this.sortedRacers = sorted;
+  }
+
+  // ---------------------------------------------------------
+  //  Inteligencia artificial de los rivales
+  // ---------------------------------------------------------
+  updateAI(r, dt) {
+    const route = this.route;
+    const lanes = this.laneCenters();
+    const diff = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
+    const ai = r.ai;
+    ai.laneTimer -= dt;
+    ai.attackTimer -= dt;
+    ai.boostTimer -= dt;
+
+    if (r.finished) {
+      return { accel: false, brake: true, steer: 0 };
+    }
+
+    // elegir carril objetivo: esquivar tráfico, buscar armas o adelantar
+    let desiredX = ai.targetX;
+    if (ai.laneTimer <= 0) {
+      ai.laneTimer = rand(1.5, 3.4);
+      let lane = randInt(0, lanes.length - 1);
+      const maxLane = lanes.length - 1;
+      // buscar pickup cercano
+      let bestPickup = null, bestPd = 70;
+      for (const p of this.pickups) {
+        if (!p.active) continue;
+        const pd = p.distance - r.distance;
+        if (pd > 10 && pd < bestPd) {
+          const ld = Math.abs(p.x - (lanes[ai.lane] ?? 0));
+          if (ld < 5) { bestPd = pd; bestPickup = p; }
+        }
+      }
+      if (bestPickup) {
+        let bestI = 0, bd = 999;
+        for (let i = 0; i < lanes.length; i++) {
+          const dd = Math.abs(lanes[i] - bestPickup.x);
+          if (dd < bd) { bd = dd; bestI = i; }
+        }
+        lane = bestI;
+      } else if (chance(0.45)) {
+        // intentar cerrar al jugador o buscar hueco
+        const p = this.player;
+        if (p && !p.crashed && Math.abs(p.distance - r.distance) < 80) {
+          let bestI = 0, bd = 999;
+          for (let i = 0; i < lanes.length; i++) {
+            const dd = Math.abs(lanes[i] - p.x);
+            if (dd < bd) { bd = dd; bestI = i; }
+          }
+          if (ai.aggro > 0.55) lane = bestI;
+        }
+      }
+      ai.lane = clamp(lane, 0, maxLane);
+      desiredX = lanes[ai.lane] + rand(-0.4, 0.4);
+    }
+
+    // esquivar tráfico / rivales lentos delante
+    let danger = false;
+    for (const car of this.traffic) {
+      if (!car.active) continue;
+      const dS = car.distance - r.distance;
+      if (dS > 2 && dS < 42 && Math.abs(car.x - r.x) < 1.9) { danger = true; break; }
+    }
+    if (!danger) {
+      for (const o of this.racers) {
+        if (o === r || o.crashed) continue;
+        const dS = o.distance - r.distance;
+        if (dS > 1 && dS < 9 && Math.abs(o.x - r.x) < 1.7 && o.speed < r.speed - 1) { danger = true; break; }
+      }
+    }
+    if (danger) {
+      // buscar carril libre
+      let bestI = 0, bestScore = -1e9;
+      for (let i = 0; i < lanes.length; i++) {
+        let score = -Math.abs(lanes[i] - r.x) * 0.3 + (Math.abs(lanes[i] - ai.targetX) < 1 ? 1 : 0);
+        for (const car of this.traffic) {
+          if (!car.active) continue;
+          const dS = car.distance - r.distance;
+          if (dS > 1 && dS < 48) {
+            if (Math.abs(car.x - lanes[i]) < 2.1) score -= 6;
+          }
+        }
+        for (const o of this.racers) {
+          if (o === r || o.crashed) continue;
+          const dS = o.distance - r.distance;
+          if (dS > 0.5 && dS < 10 && Math.abs(o.x - lanes[i]) < 1.8) score -= 3;
+        }
+        if (score > bestScore) { bestScore = score; bestI = i; }
+      }
+      ai.lane = clamp(bestI, 0, lanes.length - 1);
+      ai.targetX = lanes[ai.lane];
+      ai.laneTimer = Math.max(ai.laneTimer, 0.65);
+    }
+    ai.targetX = damp(ai.targetX, desiredX, 1.8, dt);
+    let steer = clamp((ai.targetX - r.x) * 0.55, -1, 1);
+    // si está por fuera del asfalto, volver
+    if (Math.abs(r.x) > route.roadHalf - 1.4) steer = -Math.sign(r.x);
+
+    // nitro de la IA
+    let boost = false;
+    if (ai.boostTimer <= 0) {
+      ai.boostTimer = rand(4, 9);
+      if (chance(0.55 * ai.aggro)) boost = true;
+    }
+    if (r.boost > 45 && boost && !danger) {
+      // mantener boost mientras haya reserva (se setea un flag temporal)
+      ai.boostingUntil = this.raceTime + rand(0.9, 1.8);
+    }
+    const useBoost = r.boost > 8 && ai.boostingUntil > this.raceTime && !danger;
+    // si queda muy atrás, un empujoncito de nitro
+    const behindBoost = this.player && this.player.distance - r.distance > 160 && r.boost > 40;
+
+    // agresión: golpear al que tenga al lado
+    if (r.attackCd <= 0 && ai.attackTimer <= 0 && !danger) {
+      let target = null, best = 1e9;
+      for (const o of this.racers) {
+        if (o === r || o.crashed || o.finished) continue;
+        const dS = o.distance - r.distance;
+        const dX = o.x - r.x;
+        if (Math.abs(dS) < 2.4 && Math.abs(dX) < 2.5 && Math.abs(dX) > 0.2) {
+          const dist = Math.abs(dX) + Math.abs(dS);
+          if (dist < best && (o.isPlayer || chance(0.28))) { best = dist; target = o; }
+        }
+      }
+      if (target) {
+        const aggroChance = r.isPlayer ? 1 : ai.aggro * (oChance(target, r));
+        ai.attackTimer = rand(0.7, 1.6) / Math.max(0.3, diff.aiAggro);
+        if (chance(Math.min(0.95, 0.35 + ai.aggro * 0.6))) {
+          this.attemptAttack(r, target.x >= r.x ? 1 : -1);
+        }
+      } else {
+        ai.attackTimer = rand(0.35, 1.0);
+      }
+    }
+
+    // acelerar: los líderes administran un poco si van muy adelante
+    const accel = r.speed < r.baseMaxSpeed * diff.aiSpeed * 1.02 || r.boosting;
+    return { accel, brake: false, steer, boost: useBoost || behindBoost };
+  }
+
+  // ---------------------------------------------------------
+  //  Colisiones, tráfico
+  // ---------------------------------------------------------
+  resolveRacerCollisions(dt) {
+    const list = this.racers;
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      if (a.crashed) continue;
+      for (let j = i + 1; j < list.length; j++) {
+        const b = list[j];
+        if (b.crashed) continue;
+        const dS = b.distance - a.distance;
+        if (Math.abs(dS) > 1.8) continue;
+        const dX = b.x - a.x;
+        if (Math.abs(dX) > 1.28) continue;
+        const push = (1.28 - Math.abs(dX)) * 0.5;
+        const dir = dX >= 0 ? 1 : -1;
+        const limit = this.route.roadHalf - 0.78;
+        a.x = clamp(a.x - dir * push * dt * 3.2, -limit, limit);
+        b.x = clamp(b.x + dir * push * dt * 3.2, -limit, limit);
+        if ((a.bumperCd <= 0 || b.bumperCd <= 0) && Math.abs(a.speed - b.speed) > 4) {
+          const fast = a.speed > b.speed ? a : b;
+          const slow = fast === a ? b : a;
+          slow.speed *= 0.93;
+          a.bumperCd = 0.6; b.bumperCd = 0.6;
+          if (fast.isPlayer || slow.isPlayer) {
+            this.cameraShake = Math.max(this.cameraShake, 0.2);
+            this.audio.bounce?.(0.6);
+            this.fx.sparks(slow._worldPos, 0xffd23f, 5, 5);
+          }
+        }
+      }
+    }
+  }
+
+  updateTraffic(dt) {
+    const route = this.route;
+    const playerDist = this.player?.distance || 0;
+    for (const car of this.traffic) {
+      if (!car.active) continue;
+      car.distance += car.speed * dt;
+      // reciclar los autos que quedaron muy atrás
+      if (car.distance < playerDist - 100 && car.distance < this.raceDistance - 180) {
+        car.distance = playerDist + rand(260, 520);
+        if (car.distance < this.raceDistance - 90) {
+          const lanes = this.laneCenters();
+          car.x = lanes[randInt(0, lanes.length - 1)];
+          car.speed = rand(15, 26);
+        } else {
+          car.distance = playerDist - 200;
+        }
+      }
+      if (car.distance > this.raceDistance + 80) { car.active = false; car.group.visible = false; continue; }
+      const cx = roadCenter(route, car.distance) + car.x;
+      car.group.position.set(cx, 0, -car.distance);
+      car.group.rotation.y = roadYaw(route, car.distance);
+      // colisiones con pilotos
+      for (const r of this.racers) {
+        if (r.crashed || r.carCd > 0) continue;
+        const dS = r.distance - car.distance;
+        const dX = r.x - car.x;
+        if (Math.abs(dS) < 2.45 && Math.abs(dX) < 1.35) {
+          r.carCd = 1.3;
+          r.speed *= 0.42;
+          r.x = clamp(r.x + (dX >= 0 ? 1 : -1) * 0.7, -(route.roadHalf - 0.9), route.roadHalf - 0.9);
+          this.fx.crash(r._worldPos);
+          this.audio.crash();
+          if (r.isPlayer) {
+            this.cameraShake = Math.max(this.cameraShake, 0.6);
+            this.ui?.hurtFlash?.();
+            this.stats.crashes++;
+            if (r.invuln <= 0) this.damageRacer(r, 26, null, 'auto');
+          } else if (chance(0.55)) {
+            if (r.invuln <= 0) this.damageRacer(r, 16, null, 'auto');
+          }
+          if (r.invuln <= 0 && r.hp <= 0) this.crashRacer(r, null);
+        }
+      }
+    }
+  }
+
+  updatePickups(dt) {
+    const route = this.route;
+    for (const p of this.pickups) {
+      if (!p.active) continue;
+      p.phase += dt;
+      const cx = roadCenter(route, p.distance) + p.x;
+      p.mesh.position.set(cx, 0.15 + Math.sin(p.phase * 2.4) * 0.16, -p.distance);
+      p.mesh.rotation.y += dt * 1.4;
+      for (const r of this.racers) {
+        if (r.crashed) continue;
+        if (Math.abs(r.distance - p.distance) < 2.3 && Math.abs(r.x - p.x) < 1.65) {
+          p.active = false;
+          p.mesh.parent?.remove(p.mesh);
+          this.givePickup(r, p);
+          break;
+        }
+      }
+    }
+    if (this.pickups.length && this.pickups.every((p) => !p.active)) this.pickups = [];
+  }
+
+  givePickup(racer, pickup) {
+    const type = pickup.type;
+    const def = WEAPONS[type];
+    if (!def) return;
+    if (def.heal) {
+      racer.hp = Math.min(racer.maxHp, racer.hp + def.heal);
+      if (racer.isPlayer) this.audio.pickup();
+      this.fx.pickup(racer._worldPos);
+      if (racer.isPlayer) this.audio.commentPickup?.(racer.cfg.full, def.name, this.time, type);
+      if (racer.nameTag) this.updateRacerTag(racer);
+      return;
+    }
+    racer.weapon = type;
+    racer.uses = def.uses;
+    if (def.shield) racer.shield = Math.max(racer.shield, def.shield);
+    this.attachWeapon(racer);
+    racer.stats.pickups++;
+    if (racer.isPlayer) {
+      this.stats.pickups++;
+      this.audio.pickup();
+      this.audio.commentPickup?.(racer.cfg.full, def.name, this.time, type);
+      this.ui?.toast?.(`${def.icon} ${def.name.toUpperCase()} · ${def.uses} USOS`, 'pickup');
+    }
+    if (racer.nameTag) this.updateRacerTag(racer);
+  }
+
+  attachWeapon(racer) {
+    if (racer.heldWeapon) {
+      mountWeaponOnRider(racer.riderMount, null);
+      racer.heldWeapon = null;
+    }
+    if (racer.weapon && racer.weapon !== 'fists' && !WEAPONS[racer.weapon]?.pickupOnly) {
+      const model = makeWeaponModel(racer.weapon);
+      mountWeaponOnRider(racer.riderMount, model, 1);
+      racer.heldWeapon = model;
+    }
+  }
+
+  // ---------------------------------------------------------
+  //  Combate
+  // ---------------------------------------------------------
+  attemptAttack(racer, side) {
+    if (!racer || racer.crashed || racer.attackCd > 0 || racer.finished) return false;
+    if (this.state !== 'race') return false;
+    const def = WEAPONS[racer.weapon] || WEAPONS.fists;
+    if (def.pickupOnly) { racer.weapon = 'fists'; racer.uses = Infinity; }
+    const w = WEAPONS[racer.weapon] || WEAPONS.fists;
+    racer.attackCd = w.cooldown;
+    racer.attackAnim = 0.28;
+    racer.attackSide = side;
+    this.audio.whoosh?.(0.5);
+    let targets = [];
+    if (w.area) {
+      for (const o of this.racers) {
+        if (o === racer || o.crashed || o.finished) continue;
+        const dS = o.distance - racer.distance;
+        const dX = o.x - racer.x;
+        if (Math.abs(dS) < 4.0 && Math.hypot(dX, dS * 0.8) <= w.reach) targets.push(o);
+      }
+    } else {
+      let best = null, bestScore = 1e9;
+      for (const o of this.racers) {
+        if (o === racer || o.crashed || o.finished) continue;
+        const dS = o.distance - racer.distance;
+        const dX = o.x - racer.x;
+        if (Math.abs(dS) > 2.5) continue;
+        const lateral = dX * side;
+        if (lateral >= -0.25 && Math.abs(dX) <= w.reach) {
+          const score = Math.abs(dS) + Math.abs(dX) * 0.6;
+          if (score < bestScore) { bestScore = score; best = o; }
+        }
+      }
+      if (best) targets.push(best);
+    }
+    if (!targets.length) {
+      if (racer.isPlayer && w.id !== 'fists') this.audio.skid?.();
+      return false;
+    }
+    let landed = 0;
+    for (const target of targets) {
+      const baseDmg = w.damage || 8;
+      let dmg = Math.max(1, Math.round(baseDmg * racer.power * rand(0.9, 1.12)));
+      let absorbed = 0;
+      if (target.shield > 0) {
+        absorbed = Math.min(target.shield, dmg);
+        target.shield -= absorbed;
+        dmg -= absorbed;
+        if (absorbed > 0 && target.isPlayer) {
+          this.audio.save?.();
+          this.audio.commentSave?.(target.cfg.full, this.time);
+        }
+      }
+      if (dmg > 0) {
+        target.hp = Math.max(0, target.hp - dmg);
+        target.hitFlash = 0.22;
+        target.speed *= Math.max(0.55, 1 - 0.12 * (w.knock || 0.5));
+        const dir = target.x >= racer.x ? 1 : -1;
+        target.x = clamp(target.x + dir * (0.35 + (w.knock || 0.5) * 0.55), -(this.route.roadHalf - 0.8), this.route.roadHalf - 0.8);
+        if (target.nameTag) this.updateRacerTag(target);
+      }
+      const pos = target._worldPos;
+      this.fx.hit(pos, side);
+      if (dmg > 0) {
+        this.fx.number({ x: pos.x, y: 2.0, z: pos.z }, `-${dmg}`, racer.isPlayer ? '#ffd23f' : '#ff7766');
+        this.audio.hit(w.hitSound || 'default');
+      } else {
+        this.fx.number({ x: pos.x, y: 2.0, z: pos.z }, 'BLOQUEADO', '#66d9ff');
+        this.audio.hit('helmet');
+      }
+      racer.hits++;
+      racer.stats.hits++;
+      if (racer.isPlayer) this.stats.hits++;
+      this.audio.commentHit?.(this.time, w.id === 'chancla' ? 'chancla' : null, target.cfg.full, racer.cfg.full);
+      if (target.isPlayer) {
+        this.cameraShake = Math.max(this.cameraShake, 0.45 + (w.knock || 0) * 0.15);
+        this.ui?.hurtFlash?.();
+      } else if (racer.isPlayer) {
+        this.cameraShake = Math.max(this.cameraShake, 0.2);
+        this.ui?.hitMarker?.();
+      }
+      if (target.hp <= 0) {
+        this.crashRacer(target, racer);
+      } else if (target.hp / target.maxHp < 0.3 && !target.lowSaid) {
+        target.lowSaid = true;
+        this.audio.commentLowHealth?.(target.cfg.full, this.time);
+      }
+      landed++;
+    }
+    if (landed > 0 && racer.weapon !== 'fists') {
+      racer.uses -= 1;
+      if (!Number.isFinite(racer.uses) || racer.uses <= 0) {
+        racer.weapon = 'fists';
+        racer.uses = Infinity;
+        this.attachWeapon(racer);
+        if (racer.isPlayer) this.ui?.toast?.('Se rompió el arma · volviste a los puños', 'info');
+      }
+    }
+    return landed > 0;
+  }
+
+  damageRacer(target, dmg, attacker, source = 'hit') {
+    if (!target || target.crashed) return;
+    let left = dmg;
+    if (target.shield > 0) {
+      const ab = Math.min(target.shield, left);
+      target.shield -= ab;
+      left -= ab;
+    }
+    target.hp = Math.max(0, target.hp - left);
+    if (target.nameTag) this.updateRacerTag(target);
+    if (target.isPlayer) {
+      this.cameraShake = Math.max(this.cameraShake, 0.35);
+      this.ui?.hurtFlash?.();
+    }
+    if (target.hp <= 0) this.crashRacer(target, attacker);
+  }
+
+  crashRacer(target, attacker) {
+    if (!target || target.crashed) return;
+    target.crashed = true;
+    target.crashTimer = 2.35;
+    target.crashSide = Math.random() < 0.5 ? -1 : 1;
+    target.hp = 0;
+    target.speed = 0;
+    target.boosting = false;
+    target.attackAnim = 0;
+    if (target.shieldRing) target.shieldRing.visible = false;
+    target.shield = 0;
+    target.x = clamp(target.x + target.crashSide * 0.35, -(this.route.roadHalf - 1), this.route.roadHalf - 1);
+    this.fx.crash(target._worldPos);
+    this.audio.crash();
+    if (attacker && attacker !== target) {
+      attacker.kos++;
+      attacker.stats.kos++;
+      if (attacker.isPlayer) {
+        this.stats.kos++;
+        this.audio.commentKill?.(target.cfg.full, attacker.cfg.full, this.time);
+        this.audio.commentMomentum?.(attacker.cfg.name, this.time);
+        this.ui?.toast?.(`¡${target.cfg.name} AL PISO!`, 'ko');
+      }
+    } else {
+      this.audio.commentKill?.(target.cfg.full, 'La carretera', this.time);
+    }
+    if (target.isPlayer) {
+      this.stats.crashes++;
+      this.cameraShake = Math.max(this.cameraShake, 0.95);
+      this.ui?.hurtFlash?.();
+      this.ui?.toast?.('¡CAÍSTE! VOLVÉS EN UN PAR DE SEGUNDOS', 'danger');
+      if (chance(0.55)) this.audio.commentNurse?.(this.time);
+    } else if (chance(0.35)) {
+      this.audio.commentNurse?.(this.time);
+    }
+    this.audio.commentLowHealth?.(target.cfg.full, this.time);
+    if (target.nameTag) this.updateRacerTag(target);
+  }
+
+  respawnRacer(r) {
+    r.crashed = false;
+    r.crashTimer = 0;
+    r.hp = Math.max(55, Math.round(r.maxHp * 0.55));
+    r.shield = 0;
+    r.invuln = 2.0;
+    r.speed = 12;
+    r.boost = Math.max(r.boost, 45);
+    r.distance = Math.max(-10, r.distance - 8);
+    r.x = clamp(r.x, -(this.route.roadHalf - 2.2), this.route.roadHalf - 2.2);
+    r.weapon = 'fists';
+    r.uses = Infinity;
+    r.lowSaid = false;
+    if (r.heldWeapon) { mountWeaponOnRider(r.riderMount, null); r.heldWeapon = null; }
+    r.bike.lean.rotation.z = 0;
+    if (r.nameTag) this.updateRacerTag(r);
+    if (r.isPlayer) this.ui?.toast?.('¡DE VUELTA EN LA MOTO!', 'go');
+  }
+
+  hornBlast(racer) {
+    if (!racer || racer.crashed || this.state !== 'race') return;
+    if (this._hornCd > 0) return;
+    this._hornCd = 2.4;
+    this.audio.horn();
+    this.fx.sparks(racer._worldPos, 0xffd23f, 8, 5);
+    if (chance(0.5)) this.audio.commentFart?.(pick(FART_PHRASES));
+    for (const o of this.racers) {
+      if (o === racer || o.crashed) continue;
+      const dS = o.distance - racer.distance;
+      const dX = o.x - racer.x;
+      if (Math.abs(dS) < 4.2 && Math.abs(dX) < 4.2) {
+        o.speed *= 0.88;
+        o.x = clamp(o.x + Math.sign(dX || 1) * 0.35, -(this.route.roadHalf - 0.8), this.route.roadHalf - 0.8);
+        this.fx.sparks(o._worldPos, 0xffe27a, 4, 4);
+        if (o.nameTag) this.updateRacerTag(o);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------
+  //  Contexto, voz, eventos y meta
+  // ---------------------------------------------------------
+  checkRaceContext(dt) {
+    const player = this.player;
+    if (!player) return;
+    const route = this.route;
+    // cambio de líder
+    const leader = this.sortedRacers?.[0];
+    if (leader && leader !== this._lastLeader && !leader.crashed) {
+      this._lastLeader = leader;
+      this.audio.commentPossession?.(leader.cfg.full, this.time);
+      if (leader.cfg.bodyType === 'fat') this.audio.commentFatPossession?.(this.time);
+    }
+    // adelantamientos del jugador
+    if (player.rank < this._lastPlayerRank) {
+      const small = false;
+      this.audio.commentDribble?.(small, this.time);
+      if (player.boosting) this.audio.commentCounter?.(this.time);
+      else if (player.rank <= 2) this.audio.commentPared?.(this.time);
+      if (player.rank === 1) this.audio.commentMood?.('voltereta', this.time);
+    }
+    this._lastPlayerRank = player.rank;
+
+    // frases por ir en la orilla o llegando a la meta (las originales)
+    if (!player.crashed && player.speed > 18) {
+      if (Math.abs(player.x) > route.roadHalf - 2.3) this.audio.commentCarryWing?.(this.time);
+      if (player.distance > this.raceDistance - 190) this.audio.commentCarryGoal?.(this.time);
+    }
+
+    // paliza / empate agónico
+    const lead = this.sortedRacers?.[0];
+    const second = this.sortedRacers?.[1];
+    if (lead && second) {
+      const gap = lead.distance - second.distance;
+      if (gap > 190) this.audio.commentMood?.('paliza', this.time);
+      else if (gap < 16 && player.distance > this.raceDistance - 420) this.audio.commentMood?.('empateAgonico', this.time);
+    }
+
+    // eventos ambientales
+    if (route.night) {
+      this._lightningTimer -= dt;
+      if (this._lightningTimer <= 0) {
+        this._lightningTimer = rand(8, 16);
+        this.triggerLightning();
+      }
+    }
+    this._ambientCd -= dt;
+    if (this._ambientCd <= 0) {
+      this._ambientCd = rand(12, 22);
+      if (player.distance > this.raceDistance * 0.32 && !this._eventFlags.bird) {
+        this._eventFlags.bird = true;
+        this.audio.commentBird?.(this.time);
+      } else if (player.distance > this.raceDistance * 0.52 && !this._eventFlags.abuela) {
+        this._eventFlags.abuela = true;
+        this.audio.commentStreaker?.(this.time, chance(0.5) ? 'abuela' : 'pelado');
+      }
+    }
+  }
+
+  triggerLightning() {
+    this.audio.thunder?.(0, 1);
+    this.ui?.lightningFlash?.();
+    const rivals = this.racers.filter((r) => !r.isPlayer && !r.crashed && !r.finished);
+    if (!rivals.length) return;
+    const target = pick(rivals);
+    this.fx.sparks(target._worldPos, 0x9fdcff, 22, 12);
+    this.audio.commentLightning?.(target.cfg.full, this.time);
+    if (target.invuln <= 0) {
+      this.damageRacer(target, 16, null, 'rayo');
+      target.speed *= 0.72;
+    }
+  }
+
+  checkFinish() {
+    for (const r of this.racers) {
+      if (r.finished || r.crashed) continue;
+      if (r.distance >= this.raceDistance) {
+        r.finished = true;
+        r.finishPlace = this.finishOrder.length + 1;
+        r.finishTime = this.raceTime;
+        this.finishOrder.push(r);
+        if (r.isPlayer) this.finishRace(r);
+        else {
+          this.ui?.toast?.(`${r.cfg.name} cruzó la meta (${r.finishPlace}°)`, 'info');
+          if (r.finishPlace === 1) this.audio.commentRaceFinish?.(r.cfg.full, 1, this.time);
+        }
+      }
+    }
+  }
+
+  finishRace(player) {
+    this.updateRanks();
+    const place = player.finishPlace || player.rank;
+    this.state = 'finished';
+    this._resultTimer = 0.7;
+    this._resultShown = false;
+    const prevBest = this.records.best?.[this.routeId];
+    const newRecord = !prevBest || this.raceTime < prevBest.time;
+    this.records.races = (this.records.races || 0) + 1;
+    if (place === 1) {
+      this.records.wins = (this.records.wins || 0) + 1;
+      this.records.riderWins[player.cfg.id] = (this.records.riderWins[player.cfg.id] || 0) + 1;
+    }
+    this.records.kos = (this.records.kos || 0) + this.stats.kos;
+    if (newRecord) {
+      this.records.best[this.routeId] = { time: this.raceTime, place };
+    }
+    this.saveRecords();
+    this.results = {
+      place, total: this.racers.length, time: this.raceTime,
+      bestTime: this.records.best[this.routeId]?.time || this.raceTime,
+      newRecord, route: this.route.name, routeSub: this.route.sub,
+      rider: player.cfg.full, kos: this.stats.kos, hits: this.stats.hits,
+      pickups: this.stats.pickups, topSpeed: Math.round(this.stats.topSpeed),
+      crashes: this.stats.crashes, difficulty: DIFFICULTIES[this.difficulty].label,
+      board: this.sortedRacers.map((r, i) => ({
+        place: r.finished ? r.finishPlace : i + 1,
+        name: r.cfg.name, time: r.finished ? r.finishTime : null, isPlayer: r.isPlayer,
+      })),
+    };
+    this.audio.goal?.();
+    this.audio.whistle?.(true);
+    this.audio.voice?.raceFinish?.(player.cfg.full, place, this.time);
+    this.ui?.setCountdown?.(0);
+    if (place === 1) this.ui?.toast?.('¡PRIMER PUESTO EN EL BARRIO!', 'go');
+  }
+
+  updateFinished(dt, ctrl) {
+    // Los demás siguen llegando mientras se muestra el resultado.
+    this.raceTime += dt;
+    for (const r of this.racers) {
+      if (r === this.player) {
+        r.speed = damp(r.speed, 12, 1.5, dt);
+        r.distance += r.speed * dt;
+        r.steer = damp(r.steer, 0, 4, dt);
+        this.updateRacerVisual(r, dt);
+      } else if (!r.finished && !r.crashed) {
+        const c = this.updateAI(r, dt);
+        this.integrateRacer(r, c, dt);
+      } else if (!r.crashed) {
+        r.speed = damp(r.speed, 13, 1.4, dt);
+        r.distance += r.speed * dt;
+        this.updateRacerVisual(r, dt);
+      } else {
+        r.crashTimer -= dt;
+        if (r.crashTimer <= 0) this.respawnRacer(r);
+        this.updateRacerVisual(r, dt);
+      }
+    }
+    this.updateRanks();
+    this.updateTraffic(dt);
+    this._resultTimer -= dt;
+    if (this._resultTimer <= 0 && !this._resultShown && this.results) {
+      this._resultShown = true;
+      this.ui?.showResults?.(this.results);
+    }
+    const p = this.player;
+    this.audio.setEngine(clamp((p?.speed || 0) / 50, 0, 1), false, true);
+  }
+
+  updateEffects(dt) {
+    const player = this.player;
+    if (!player) return;
+    this.audio.setEngine(clamp(player.speed / 48, 0, 1.35), !!(this.input.held.has('KeyW') || this.input.held.has('ArrowUp') || player.boosting), true);
+    this.cameraShake = Math.max(0, this.cameraShake - dt * 2.8);
+    if (player.crashed) this.audio.setEngine(0, false, false);
+  }
+
+  // ---------------------------------------------------------
+  //  API para el HUD / cámara / pruebas
+  // ---------------------------------------------------------
+  get hudState() {
+    const p = this.player;
+    const w = p ? (WEAPONS[p.weapon] || WEAPONS.fists) : WEAPONS.fists;
+    return {
+      state: this.state,
+      route: this.route,
+      time: this.raceTime,
+      distance: p?.distance || 0,
+      raceDistance: this.raceDistance,
+      speed: Math.round((p?.speed || 0) * 3.6),
+      speedMs: p?.speed || 0,
+      x: p?.x || 0,
+      rank: p?.rank || 1,
+      total: this.racers.length,
+      hp: p?.hp || 0,
+      maxHp: p?.maxHp || 100,
+      shield: p?.shield || 0,
+      boost: p?.boost || 0,
+      weapon: w,
+      uses: p?.uses ?? Infinity,
+      crashed: !!p?.crashed,
+      crashTimer: p?.crashTimer || 0,
+      racers: (this.sortedRacers || this.racers).map((r) => ({
+        name: r.cfg.name, short: r.cfg.short || r.cfg.name.split(' ')[0], rank: r.rank,
+        hp: r.hp, maxHp: r.maxHp, crashed: r.crashed, isPlayer: r.isPlayer,
+        finished: r.finished, finishPlace: r.finishPlace, accent: r.cfg.bikeAccent,
+        distance: r.distance,
+      })),
+    };
+  }
+}
+
+function oChance(target, r) {
+  return target.isPlayer ? 1 : 0.5;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}

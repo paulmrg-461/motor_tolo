@@ -1,0 +1,494 @@
+// ============================================================
+//  Interfaz de MOTOR TOLO 3D: menú/garaje, HUD, subtítulos,
+//  pausa, resultados, ayuda y récords.
+// ============================================================
+import {
+  RIDERS, ROUTES, DIFFICULTIES, WEAPONS, RIDER_SIZES, BODY_PROFILES, KEY_HELP, SPONSORS,
+} from './const.js';
+import { BIKE_PALETTES } from './game.js';
+
+const $ = (id) => document.getElementById(id);
+const hexCss = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0').slice(-6);
+
+export function formatTime(sec) {
+  sec = Math.max(0, sec || 0);
+  const m = Math.floor(sec / 60);
+  const s = sec - m * 60;
+  return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
+}
+
+export class UI {
+  constructor(game, audio) {
+    this.game = game;
+    this.audio = audio;
+    this.hudState = null;
+    this.lastToast = null;
+    this.lastSubtitle = '';
+    this.subQueue = [];
+    this.subTimer = 0;
+    this.subCurrent = '';
+    this.isRacing = false;
+    this.hudAccum = 0;
+    this.boardAccum = 0;
+    this.progressAccum = 0;
+    this._forceHud = true;
+    this._lastLeaderKey = '';
+    this._countdownTimer = null;
+    this._toastTimers = [];
+    this._hurtTimer = null;
+    this.hurtCount = 0;
+
+    this.el = {
+      loading: $('loading'), menu: $('menu'), hud: $('hud'),
+      pauseModal: $('pauseModal'), resultsModal: $('resultsModal'),
+      helpModal: $('helpModal'), recordsModal: $('recordsModal'),
+      countdown: $('countdown'), subtitle: $('subtitle'), crashBanner: $('crashBanner'),
+      crashTimer: $('crashTimer'), toastLayer: $('toastLayer'),
+      leaderList: $('leaderList'), progressMarkers: $('progressMarkers'), progressFill: $('progressFill'),
+      speedNum: $('speedNum'), hpFill: $('hpFill'), shieldFill: $('shieldFill'), hpText: $('hpText'),
+      nitroFill: $('nitroFill'), weaponIcon: $('weaponIcon'), weaponName: $('weaponName'), weaponUses: $('weaponUses'),
+      distLeft: $('distLeft'), hudPos: $('hudPos'), hudTime: $('hudTime'), hudRoute: $('hudRoute'),
+      riderCard: $('riderCard'), paletteRow: $('paletteRow'), routeTabs: $('routeTabs'),
+      routeInfo: $('routeInfo'), diffRow: $('diffRow'), muteBtn: $('muteBtn'),
+      dmgLayer: $('dmgLayer'),
+    };
+
+    this.bindEvents();
+    if (audio?.voice) {
+      audio.voice.onSay = (text) => this.onVoiceSay(text);
+    }
+    document.body.classList.toggle('touch-mode', !!game.input?.touchDevice);
+    this.refreshMenu();
+    this.syncMute();
+  }
+
+  bindEvents() {
+    const g = this.game;
+    const click = (id, fn) => {
+      const el = $(id);
+      if (el) el.addEventListener('click', (e) => {
+        e.preventDefault();
+        g.audio.unlock();
+        fn(e);
+      });
+    };
+    click('startBtn', () => { g.audio.ui(); g.startRace(); });
+    click('riderPrev', () => g.cycleRider(-1));
+    click('riderNext', () => g.cycleRider(1));
+    click('helpBtn', () => this.openHelp());
+    click('recordsBtn', () => this.openRecords());
+    click('muteBtn', () => { g.audio.toggleMute(); this.syncMute(); });
+    click('pauseBtn', () => g.togglePause());
+    click('resumeBtn', () => g.togglePause());
+    click('pauseRestartBtn', () => { this.setPaused(false); g.restartRace(); });
+    click('pauseMenuBtn', () => { this.setPaused(false); g.toMenu(); });
+    click('retryBtn', () => { g.audio.ui(); g.restartRace(); });
+    click('resultsMenuBtn', () => { g.audio.ui(); g.toMenu(); });
+    click('helpCloseBtn', () => this.el.helpModal.classList.add('hidden'));
+    click('recordsCloseBtn', () => this.el.recordsModal.classList.add('hidden'));
+
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      const modalOpen = !this.el.helpModal.classList.contains('hidden') || !this.el.recordsModal.classList.contains('hidden');
+      if (modalOpen) {
+        if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space') {
+          this.el.helpModal.classList.add('hidden');
+          this.el.recordsModal.classList.add('hidden');
+          this.audio.ui();
+        }
+        return;
+      }
+      const resultsOpen = this.game.state === 'finished' && !this.el.resultsModal.classList.contains('hidden');
+      if (resultsOpen) {
+        if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') {
+          e.preventDefault();
+          this.audio.unlock();
+          this.audio.ui();
+          this.game.restartRace();
+        }
+        return;
+      }
+      if (this.game.state === 'menu') {
+        if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+          e.preventDefault();
+          this.audio.unlock();
+          this.audio.ui();
+          this.game.startRace();
+        } else if (e.code === 'ArrowLeft') { this.game.cycleRider(-1); }
+        else if (e.code === 'ArrowRight') { this.game.cycleRider(1); }
+        else if (e.code === 'ArrowUp') { this.game.cycleRoute(1); }
+        else if (e.code === 'ArrowDown') { this.game.cycleRoute(-1); }
+      }
+    });
+  }
+
+  // ---------------------------------------------------------
+  //  Menú / garaje
+  // ---------------------------------------------------------
+  renderRiderCard() {
+    const g = this.game;
+    const cfg = RIDERS[g.riderIndex];
+    const size = RIDER_SIZES[cfg.size] || RIDER_SIZES.normal;
+    const body = BODY_PROFILES[cfg.bodyType] || BODY_PROFILES.normal;
+    const hp = size.hp + body.hp;
+    const spd = size.speed * body.speed;
+    const pwr = size.power * body.power;
+    const bar = (x, max) => Math.round(Math.max(8, Math.min(100, (x / max) * 100)));
+    const bodyLabel = cfg.bodyType === 'fat' ? 'GORDITO' : cfg.bodyType === 'thin' ? 'FLACO' : 'NORMAL';
+    const tags = [
+      `<span class="rider-tag ${cfg.size}">${size.label}</span>`,
+      `<span class="rider-tag ${cfg.bodyType}">${bodyLabel}</span>`,
+      `<span class="rider-tag">${cfg.gender === 'female' ? 'PILOTA' : 'PILOTO'} #${cfg.number}</span>`,
+    ].join('');
+    this.el.riderCard.innerHTML = `
+      <div class="rider-name">${cfg.full}</div>
+      <div class="rider-tags">${tags}</div>
+      <div class="rider-bio">${cfg.bio || ''}</div>
+      <div class="rider-stats">
+        <div class="stat hp">AGUANTE ${hp}<div class="bar"><i style="width:${bar(hp, 145)}%"></i></div></div>
+        <div class="stat spd">VELOCIDAD<div class="bar"><i style="width:${bar(spd, 1.08)}%"></i></div></div>
+        <div class="stat pwr">FUERZA ${Math.round(pwr * 100)}<div class="bar"><i style="width:${bar(pwr, 1.34)}%"></i></div></div>
+      </div>`;
+    // paleta
+    this.el.paletteRow.innerHTML = BIKE_PALETTES.map((p, i) => {
+      const active = i === g.bikePalette ? ' active' : '';
+      if (p.auto) return `<button class="pal-btn auto${active}" data-pal="${i}" title="Color original del piloto">AUTO</button>`;
+      return `<button class="pal-btn${active}" data-pal="${i}" style="--c:${p.css}" title="${p.name}"></button>`;
+    }).join('');
+    this.el.paletteRow.querySelectorAll('[data-pal]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        g.audio.unlock();
+        g.selectPalette(Number(btn.dataset.pal));
+      });
+    });
+  }
+
+  renderRouteTabs() {
+    const g = this.game;
+    this.el.routeTabs.innerHTML = ROUTES.map((r) => `
+      <button class="route-tab${r.id === g.routeId ? ' active' : ''}" data-route="${r.id}">
+        ${r.name}<small>${r.length} m · ${r.sub}</small>
+      </button>`).join('');
+    this.el.routeTabs.querySelectorAll('[data-route]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        g.audio.unlock();
+        g.selectRoute(btn.dataset.route);
+      });
+    });
+    const r = g.route;
+    const best = g.records.best?.[r.id];
+    const rec = best ? `MEJOR: <b>${formatTime(best.time)}</b> (${best.place}°)` : 'SIN MARCA TODAVÍA';
+    const weather = r.rain ? 'LLUVIA' : r.night ? 'NOCHE' : r.weather === 'sunset' ? 'ATARDECER' : 'DÍA';
+    this.el.routeInfo.innerHTML = `<b>${r.full}</b> · ${r.sub} · ${r.length} m · ${weather}<br>${r.desc}<br>Tráfico: ${r.traffic} vehículos · ${rec}`;
+  }
+
+  renderDifficulties() {
+    const g = this.game;
+    this.el.diffRow.innerHTML = Object.entries(DIFFICULTIES).map(([id, d]) => `
+      <button class="diff-btn${g.difficulty === id ? ' active' : ''}" data-diff="${id}">${d.label}</button>`).join('');
+    this.el.diffRow.querySelectorAll('[data-diff]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        g.audio.unlock();
+        g.setDifficulty(btn.dataset.diff);
+      });
+    });
+  }
+
+  refreshMenu() {
+    this.renderRiderCard();
+    this.renderRouteTabs();
+    this.renderDifficulties();
+    this.syncMute();
+  }
+
+  syncMute() {
+    const muted = !!this.audio?.muted;
+    if (this.el.muteBtn) this.el.muteBtn.textContent = muted ? '🔇 SONIDO: OFF' : '🔊 SONIDO: ON';
+  }
+
+  // ---------------------------------------------------------
+  //  Transiciones de estado
+  // ---------------------------------------------------------
+  onRaceStart() {
+    this.isRacing = true;
+    this.subQueue = [];
+    this.subTimer = 0;
+    this.subCurrent = '';
+    this.el.menu.classList.add('hidden');
+    this.el.pauseModal.classList.add('hidden');
+    this.el.resultsModal.classList.add('hidden');
+    this.el.helpModal.classList.add('hidden');
+    this.el.recordsModal.classList.add('hidden');
+    this.el.hud.classList.remove('hidden');
+    this.el.crashBanner.classList.add('hidden');
+    this.el.subtitle.classList.add('hidden');
+    this.el.toastLayer.innerHTML = '';
+    document.body.classList.add('racing');
+    this._forceHud = true;
+    this.hudAccum = 1;
+    this.boardAccum = 1;
+    this.progressAccum = 1;
+  }
+
+  onMenu() {
+    this.isRacing = false;
+    this.subQueue = [];
+    this.subTimer = 0;
+    this.subCurrent = '';
+    this.el.hud.classList.add('hidden');
+    this.el.menu.classList.remove('hidden');
+    this.el.pauseModal.classList.add('hidden');
+    this.el.resultsModal.classList.add('hidden');
+    this.el.helpModal.classList.add('hidden');
+    this.el.recordsModal.classList.add('hidden');
+    this.el.countdown.classList.add('hidden');
+    this.el.crashBanner.classList.add('hidden');
+    this.el.subtitle.classList.add('hidden');
+    this.el.toastLayer.innerHTML = '';
+    document.body.classList.remove('racing');
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    this.refreshMenu();
+  }
+
+  setCountdown(n) {
+    const el = this.el.countdown;
+    if (!el) return;
+    clearTimeout(this._countdownTimer);
+    if (n > 0) {
+      el.textContent = String(n);
+      el.classList.remove('hidden');
+    } else {
+      el.textContent = '¡YA!';
+      el.classList.remove('hidden');
+      this._countdownTimer = setTimeout(() => el.classList.add('hidden'), 650);
+    }
+  }
+
+  setPaused(paused) {
+    this.el.pauseModal.classList.toggle('hidden', !paused);
+    if (paused) this.audio.ui();
+    else {
+      document.body.classList.add('racing');
+    }
+  }
+
+  showResults(res) {
+    this.el.resultsModal.classList.remove('hidden');
+    this.el.countdown.classList.add('hidden');
+    document.body.classList.remove('racing');
+    const title = res.place === 1 ? '¡PRIMER PUESTO!' : res.place === 2 ? '¡SEGUNDO PUESTO!' : res.place === 3 ? '¡TERCER PUESTO!' : `PUESTO ${res.place}°`;
+    $('resultsTitle').textContent = title;
+    $('resultsKicker').textContent = res.place === 1 ? '¡CAMPEÓN DE LA CARRERA!' : 'META';
+    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}`;
+    $('resultsStats').innerHTML = `
+      <div class="res-stat"><b>${formatTime(res.time)}</b><span>TIEMPO</span></div>
+      <div class="res-stat"><b>${res.kos}</b><span>KOs</span></div>
+      <div class="res-stat"><b>${res.hits}</b><span>GOLPES</span></div>
+      <div class="res-stat"><b>${res.topSpeed}</b><span>KM/H MÁX</span></div>`;
+    $('resultsBoard').innerHTML = (res.board || []).slice(0, 6).map((row) => `
+      <div class="res-row${row.isPlayer ? ' me' : ''}">
+        <span class="rp">${row.place}°</span>
+        <span class="rn">${row.name}</span>
+        <span class="rt">${row.time ? formatTime(row.time) : '—'}</span>
+      </div>`).join('');
+  }
+
+  refreshRecords() {
+    return this.game.records;
+  }
+
+  openHelp() {
+    const keys = KEY_HELP.map(([k, label]) => `<div class="help-key"><kbd>${k}</kbd><span>${label}</span></div>`).join('');
+    $('helpContent').innerHTML = `
+      <p style="margin:0 0 6px">Llegá primero a la meta en la moto, pero acá <b>se vale todo</b>: repartí golpes, agarrá armas y esquivá el tráfico.</p>
+      <div class="help-grid">${keys}</div>
+      <div class="help-tip"><b>ARMAS:</b> pasá por encima de los objetos brillantes para agarrarlos. 🪵 Palo, ⛓️ Cadena, 🔨 Martillo, 🪖 Casco (escudo), 🩴 Chancla, 🥒 Pepino, 📣 Bocina (golpe en área) y 🍗 Presa de Pavo (recupera vida).</div>
+      <div class="help-tip"><b>NITRO:</b> con ESPACIO o el botón 🔥 acelerás al máximo; se recarga solo. La bocina/pepo de guerra de la tecla F empuja a los rivales cercanos.</div>
+      <div class="help-tip"><b>OJO:</b> si te tiran al piso volvés en un par de segundos. Si agarrás el casco te protege el siguiente golpe. En la ruta nocturna caen rayos...</div>
+      <div class="help-tip"><b>MANDO:</b> RT acelerar, LT frenar, stick manejar, X/B golpear izquierda/derecha, A nitro, Y bocina.</div>`;
+    this.el.helpModal.classList.remove('hidden');
+    this.audio.ui();
+  }
+
+  openRecords() {
+    const rec = this.game.records;
+    const bestRows = ROUTES.map((r) => {
+      const b = rec.best?.[r.id];
+      return `<div class="record-row"><span>${r.name}</span><b>${b ? `${formatTime(b.time)} · ${b.place}°` : '—'}</b></div>`;
+    }).join('');
+    const riderRows = Object.entries(rec.riderWins || {})
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, n]) => {
+        const rd = RIDERS.find((x) => x.id === id);
+        return `<div class="record-row"><span>${rd ? rd.full : id}</span><b>${n} victoria${n > 1 ? 's' : ''}</b></div>`;
+      }).join('') || '<div class="record-row"><span>Sin victorias todavía</span><b>—</b></div>';
+    $('recordsContent').innerHTML = `
+      <div class="record-total">
+        <div class="res-stat"><b>${rec.races || 0}</b><span>CARRERAS</span></div>
+        <div class="res-stat"><b>${rec.wins || 0}</b><span>VICTORIAS</span></div>
+        <div class="res-stat"><b>${rec.kos || 0}</b><span>KOs TOTALES</span></div>
+      </div>
+      <h3 style="margin:4px 0 4px;color:#ffd23f;font-size:12px;letter-spacing:1px">MEJORES TIEMPOS</h3>${bestRows}
+      <h3 style="margin:10px 0 4px;color:#ffd23f;font-size:12px;letter-spacing:1px">VICTORIAS POR PILOTO</h3>${riderRows}`;
+    this.el.recordsModal.classList.remove('hidden');
+    this.audio.ui();
+  }
+
+  // ---------------------------------------------------------
+  //  Avisos / subtítulos / flashes
+  // ---------------------------------------------------------
+  toast(text, kind = 'info') {
+    this.lastToast = { text, kind, at: this.game.time };
+    const layer = this.el.toastLayer;
+    if (!layer) return;
+    const el = document.createElement('div');
+    el.className = `toast ${kind}`;
+    el.textContent = text;
+    layer.appendChild(el);
+    while (layer.children.length > 4) layer.firstChild.remove();
+    const timer = setTimeout(() => {
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 300);
+    }, 2300);
+    this._toastTimers.push(timer);
+    if (this._toastTimers.length > 12) this._toastTimers.shift();
+  }
+
+  onVoiceSay(text) {
+    if (!this.isRacing || !text) return;
+    const clean = String(text).trim();
+    if (!clean) return;
+    if (this.subQueue[this.subQueue.length - 1] === clean) return;
+    this.subQueue.push(clean);
+    if (this.subQueue.length > 5) this.subQueue.shift();
+  }
+
+  hurtFlash() {
+    this.hurtCount++;
+    const el = $('hurtFlash');
+    if (!el) return;
+    el.classList.add('active');
+    clearTimeout(this._hurtTimer);
+    this._hurtTimer = setTimeout(() => el.classList.remove('active'), 150);
+  }
+
+  hitMarker() {
+    const el = $('hitMarker');
+    if (!el) return;
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+  }
+
+  lightningFlash() {
+    const el = $('lightningFlash');
+    if (!el) return;
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+  }
+
+  // ---------------------------------------------------------
+  //  Bucle de UI
+  // ---------------------------------------------------------
+  update(dt, game) {
+    // subtítulos encolados
+    if (this.isRacing) {
+      if (this.subTimer > 0) {
+        this.subTimer -= dt;
+        if (this.subTimer <= 0) this.el.subtitle.classList.add('hidden');
+      }
+      if (this.subTimer <= 0.15 && this.subQueue.length) {
+        const text = this.subQueue.shift();
+        this.subCurrent = text;
+        this.lastSubtitle = text;
+        this.el.subtitle.textContent = text;
+        this.el.subtitle.classList.remove('hidden');
+        this.subTimer = 2.5;
+      }
+    }
+    if (game.state === 'menu' || game.state === 'paused') return;
+    this.hudAccum += dt;
+    if (this.hudAccum >= 0.05 || this._forceHud) {
+      this.hudAccum = 0;
+      this._forceHud = false;
+      this.updateHUD(game);
+    }
+    this.boardAccum += dt;
+    if (this.boardAccum >= 0.18) {
+      this.boardAccum = 0;
+      this.updateLeaderboard(game);
+    }
+    this.progressAccum += dt;
+    if (this.progressAccum >= 0.1) {
+      this.progressAccum = 0;
+      this.updateProgress(game);
+    }
+  }
+
+  updateHUD(game) {
+    const h = game.hudState;
+    this.hudState = h;
+    if (h.state === 'menu' || h.state === 'paused') return;
+    const p = game.player;
+    this.el.speedNum.textContent = String(h.speed);
+    this.el.hudPos.textContent = `${h.rank}°/${h.total}`;
+    this.el.hudTime.textContent = formatTime(game.raceTime);
+    this.el.hudRoute.textContent = `${h.route.name} · ${DIFFICULTIES[game.difficulty].label}`;
+    const hpRatio = Math.max(0, Math.min(1, h.hp / h.maxHp));
+    this.el.hpFill.style.width = (hpRatio * 100).toFixed(1) + '%';
+    this.el.hpText.textContent = String(Math.ceil(h.hp));
+    const shieldRatio = Math.max(0, Math.min(1, h.shield / 35));
+    this.el.shieldFill.style.width = (shieldRatio * 100).toFixed(1) + '%';
+    this.el.nitroFill.style.width = Math.max(0, Math.min(100, h.boost)).toFixed(1) + '%';
+    this.el.weaponIcon.textContent = h.weapon.icon || '👊';
+    this.el.weaponName.textContent = (h.weapon.name || 'Puños').toUpperCase();
+    this.el.weaponUses.textContent = Number.isFinite(h.uses) ? `${h.uses} USOS` : 'SIEMPRE';
+    const remaining = Math.max(0, Math.ceil(h.raceDistance - h.distance));
+    this.el.distLeft.textContent = remaining > 0 ? `FALTAN ${remaining} m` : '¡META!';
+    // barra de derrape / nitro visual en velocidad
+    if (p) {
+      this.el.speedNum.style.color = p.boosting ? '#66e5ff' : h.crashed ? '#ff7766' : '#ffd23f';
+    }
+    // banner de caída
+    if (h.crashed) {
+      this.el.crashBanner.classList.remove('hidden');
+      this.el.crashTimer.textContent = Math.max(0, h.crashTimer).toFixed(1);
+    } else {
+      this.el.crashBanner.classList.add('hidden');
+    }
+  }
+
+  updateLeaderboard(game) {
+    const list = game.sortedRacers || game.racers;
+    if (!list) return;
+    const html = list.map((r, i) => {
+      const hpPct = Math.max(0, Math.min(100, (r.hp / r.maxHp) * 100));
+      const accent = r.isPlayer ? '#ffd23f' : hexCss(r.cfg.bikeColor);
+      return `<div class="leader-row${r.isPlayer ? ' me' : ''}${r.crashed ? ' down' : ''}" style="--accent:${accent}">
+        <span class="lr-pos">${r.finished ? r.finishPlace : i + 1}</span>
+        <span class="lr-name">${r.cfg.name.split(' ')[0]}</span>
+        <span class="lr-hp"><i style="width:${hpPct.toFixed(0)}%"></i></span>
+      </div>`;
+    }).join('');
+    if (html !== this._lastLeaderKey) {
+      this._lastLeaderKey = html;
+      this.el.leaderList.innerHTML = html;
+    }
+  }
+
+  updateProgress(game) {
+    const rd = game.raceDistance || 1;
+    const list = game.sortedRacers || game.racers || [];
+    const html = list.map((r) => {
+      const pct = Math.max(0, Math.min(100, (r.distance / rd) * 100));
+      const color = r.isPlayer ? '' : `background:${hexCss(r.cfg.bikeAccent)}`;
+      return `<div class="prog-dot${r.isPlayer ? ' player' : ''}${r.finished ? ' done' : ''}" style="left:${pct.toFixed(2)}%;${color}" title="${r.cfg.name}"></div>`;
+    }).join('');
+    this.el.progressMarkers.innerHTML = html;
+    if (game.player) {
+      const pct = Math.max(0, Math.min(100, (game.player.distance / rd) * 100));
+      this.el.progressFill.style.width = pct.toFixed(2) + '%';
+    }
+  }
+}

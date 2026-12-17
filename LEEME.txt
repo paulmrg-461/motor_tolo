@@ -1,0 +1,55 @@
+MOTOR TOLO 3D
+Carrera callejera de motos a golpes — creado por DevPaul
+
+COMO JUGAR
+- Abri index.html en Chrome/Edge/Firefox actualizado (o JUGAR.sh / JUGAR.bat).
+- Si tu navegador bloquea archivos locales, levanta un servidor:
+    python3 -m http.server 8099 --bind 127.0.0.1
+  y entra a http://127.0.0.1:8099/index.html
+- Corre contra 5 rivales por carreteras colombianas inspiradas en el barrio:
+  MercaYork, Palo Grande, El Chochal y Pichinguillo.
+- Llega primero a la META. Se vale todo: golpear, esquivar autos y agarrar armas.
+
+CONTROLES
+  W / flecha arriba      Acelerar
+  S / flecha abajo       Frenar
+  A D / flechas          Manejar
+  Q / E (o J / K)        Golpear izquierda / derecha
+  ESPACIO o SHIFT        Nitro
+  F (o H)                Bocina / pedo de guerra
+  P o ESC                Pausa
+  M                      Silenciar
+  Mando: RT acelerar, LT frenar, stick manejar, X/B golpear, A nitro, Y bocina.
+  Tactil: botones en pantalla (se activan solos en Android o con ?touch=1).
+
+ARMAS Y OBJETOS
+  Palo Grueso, Cadena, Martillo, Casco (escudo), Chancla, Pepino Cohombro,
+  Bocina (golpe en area) y Presa de Pavo (recupera vida).
+  Se agarran pasando por encima y tienen usos limitados.
+
+PILOTOS
+  Vitor Tolo, Jorge Nitales, Juanca Corrales, Andres Bravolas (gordo y moreno),
+  Lola Mera, Edgar Gajo, Cilia Pretel Gallo, Davincho Chito, Elsa Polindo,
+  Aquiles Castro, Rosa Mesa y Hetor Toleado Rico.
+
+FRASES DEL COMENTARISTA
+  Usa voz en espanol del sistema o meSpeak offline. Repite las frases originales:
+  - Casco: "Saca las panochas, saca las panochas".
+  - Gordito: "No le encuentran el rotico del culo al gordo" / "Maten a ese hijueputa".
+  - Orilla: "Por la orilla, por la orilla, que se recupere Portilla".
+  - Meta: "Por el medio, por el medio que Portilla ya no tiene remedio".
+  - Palo, pavo, pepino, bocina, chancla, enfermera, golpes, KOs y mas.
+
+RUTAS
+  MercaYork: autopista capitalina al atardecer.
+  Palo Grande: curvas entre arboles gigantes.
+  El Chochal: noche entre montanas con rayos.
+  Pichinguillo: lluvia y palmas junto al rio.
+
+RENDIMIENTO
+  En movil usa ?low=1 para calidad liviana (sin lluvia de particulas pesada).
+  El juego funciona 100% offline: modelos GLB, texturas y sonidos van en el bundle.
+
+CREDITOS
+  Creado por DevPaul. Personajes GLB: Quaternius (CC0).
+  Three.js (MIT), espeak-ng, meSpeak (GPL/LGPL). Ver THIRD_PARTY_NOTICES.md.

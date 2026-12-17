@@ -1,0 +1,465 @@
+// ============================================================
+//  Pruebas de humo de MOTOR TOLO 3D
+//  Uso: npm test (requiere Chromium/Chrome y npm install)
+// ============================================================
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MIME = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary',
+};
+const server = http.createServer((req, res) => {
+  const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  const rel = urlPath === '/' ? '/index.html' : urlPath;
+  const file = path.join(ROOT, rel);
+  if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    res.writeHead(404); res.end('not found'); return;
+  }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+  fs.createReadStream(file).pipe(res);
+});
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const port = server.address().port;
+const base = `http://127.0.0.1:${port}`;
+const chrome = process.env.CHROMIUM_PATH || ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].find((p) => fs.existsSync(p));
+if (!chrome) { console.error('No se encontró Chromium/Chrome. Configurá CHROMIUM_PATH.'); process.exit(1); }
+
+const browser = await puppeteer.launch({
+  executablePath: chrome,
+  headless: 'new',
+  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-renderer-backgrounding', '--autoplay-policy=no-user-gesture-required'],
+});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const errors = [];
+const results = [];
+function check(name, ok, detail = '') {
+  results.push({ name, ok: !!ok, detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  · ' + detail : ''}`);
+  if (!ok) process.exitCode = 1;
+}
+async function openPage(query = '?low=1&t=' + Date.now()) {
+  const p = await browser.newPage();
+  await p.setViewport({ width: 1280, height: 760 });
+  p.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message));
+  p.on('console', (m) => {
+    if (m.type() === 'error' && !m.text().includes('Permissions policy') && !m.text().includes('favicon')) errors.push('CONSOLE: ' + m.text());
+  });
+  await p.goto(base + '/index.html' + query, { waitUntil: 'domcontentloaded', timeout: 90000 });
+  try {
+    await p.waitForFunction("document.getElementById('loading').classList.contains('hidden')", { timeout: 60000 });
+  } catch (e) {
+    await p.goto(base + '/index.html' + query, { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await p.waitForFunction("document.getElementById('loading').classList.contains('hidden')", { timeout: 60000 });
+  }
+  await sleep(250);
+  return p;
+}
+
+// 1) Arranque, menú, garaje y modelos 3D
+const p = await openPage();
+const boot = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game;
+  T.renderer.setAnimationLoop(null);
+  T.step(0.05);
+  return {
+    loadingHidden: document.getElementById('loading').classList.contains('hidden'),
+    state: g.state,
+    menuVisible: !document.getElementById('menu').classList.contains('hidden'),
+    hudHidden: document.getElementById('hud').classList.contains('hidden'),
+    racers: g.racers.length,
+    player: g.player?.cfg.full,
+    playerIsVitor: g.player?.cfg.id === 'vitor',
+    fallback: g.racers.some((r) => r.riderMount?.userData?.rider?.fallback),
+    bikes3d: g.racers.every((r) => !!r.group && r.group.children.length > 0 && r.bike?.wheelF && r.bike?.wheelR),
+    routeTabs: document.querySelectorAll('#routeTabs .route-tab').length,
+    palettes: document.querySelectorAll('#paletteRow .pal-btn').length,
+    diffs: document.querySelectorAll('#diffRow .diff-btn').length,
+    touchBtns: document.querySelectorAll('[data-touch]').length,
+    riderCard: document.getElementById('riderCard').textContent,
+    menuRivalsHidden: g.racers.filter((r) => !r.isPlayer).every((r) => !r.group.visible),
+    playerVisible: g.racers.find((r) => r.isPlayer).group.visible,
+    trafficHiddenMenu: g.traffic.every((c) => !c.group.visible),
+  };
+});
+check('arranque, menú y pantalla de carga', boot.loadingHidden && boot.state === 'menu' && boot.menuVisible && boot.hudHidden, JSON.stringify({ state: boot.state, menu: boot.menuVisible }));
+check('6 motos 3D con pilotos GLB y garaje completo', boot.racers === 6 && boot.playerIsVitor && !boot.fallback && boot.bikes3d && boot.routeTabs === 4 && boot.palettes === 9 && boot.diffs === 3 && boot.touchBtns === 8 && boot.riderCard.includes('Vitor Tolo'), JSON.stringify({ racers: boot.racers, tabs: boot.routeTabs, pal: boot.palettes }));
+check('el menú muestra solo la moto del jugador', boot.playerVisible && boot.menuRivalsHidden && boot.trafficHiddenMenu);
+
+// 2) Cambiar piloto, pintura y ruta desde la interfaz
+const garage = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game;
+  // 3 clics en siguiente = Andres Bravolas
+  for (let i = 0; i < 3; i++) document.getElementById('riderNext').click();
+  const andres = g.racers.find((r) => r.isPlayer);
+  const cardAfter = document.getElementById('riderCard').textContent;
+  document.querySelector('[data-pal="2"]').click(); // AZUL
+  const blue = g.player.group.userData.bike.bodyMat.color.getHex();
+  document.querySelector('#routeTabs [data-route="palogrande"]').click();
+  const route = { id: g.routeId, name: g.route.name, len: g.raceDistance, world: !!g.world?.group?.parent };
+  const hiddenRivals = g.racers.filter((r) => !r.isPlayer).every((r) => !r.group.visible);
+  return {
+    rider: g.riderIndex, name: g.player.cfg.full, bodyType: g.player.cfg.bodyType,
+    skin: g.player.cfg.skin, size: g.player.cfg.size, fat: andres.cfg.bodyType === 'fat',
+    card: cardAfter, blue, route, hiddenRivals,
+    routeInfo: document.getElementById('routeInfo').textContent,
+  };
+});
+check('garaje: Andres Bravolas seleccionable (gordo y moreno)', garage.rider === 3 && garage.name === 'Andres Bravolas' && garage.bodyType === 'fat' && garage.size === 'big' && garage.skin === 0x7a4a33 && garage.card.includes('Andres Bravolas') && garage.card.includes('GORDITO'), JSON.stringify({ rider: garage.name, body: garage.bodyType, size: garage.size }));
+check('garaje: pintura de moto y ruta aplicadas', garage.blue === 0x2f6df6 && garage.route.id === 'palogrande' && garage.route.name === 'PALO GRANDE' && garage.route.world && garage.hiddenRivals && garage.routeInfo.includes('PALO GRANDE'), JSON.stringify(garage.route));
+
+// Volver a Vitor, rojo automático y MercaYork para las pruebas de carrera
+await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game;
+  g.selectRider(0);
+  g.selectPalette(0);
+  g.selectRoute('mercayork');
+  g.setDifficulty('normal');
+  T.step(0.05);
+});
+
+// 3) Ayuda y récords abren y cierran
+const modals = await p.evaluate(() => {
+  document.getElementById('helpBtn').click();
+  const helpOpen = !document.getElementById('helpModal').classList.contains('hidden');
+  const helpText = document.getElementById('helpContent').textContent;
+  document.getElementById('helpCloseBtn').click();
+  const helpClosed = document.getElementById('helpModal').classList.contains('hidden');
+  document.getElementById('recordsBtn').click();
+  const recOpen = !document.getElementById('recordsModal').classList.contains('hidden');
+  const recText = document.getElementById('recordsContent').textContent;
+  document.getElementById('recordsCloseBtn').click();
+  const recClosed = document.getElementById('recordsModal').classList.contains('hidden');
+  return { helpOpen, helpText, helpClosed, recOpen, recText, recClosed };
+});
+check('modales de ayuda y récords funcionan', modals.helpOpen && modals.helpClosed && modals.helpText.includes('ARMAS') && modals.helpText.includes('NITRO') && modals.recOpen && modals.recClosed && modals.recText.includes('MEJORES TIEMPOS'), modals.recText.slice(0, 80));
+
+// 4) Carrera: cuenta regresiva, aceleración, velocidad y HUD
+const raceStart = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game;
+  g.debugControls = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  g.startRace();
+  const s0 = {
+    state: g.state, hud: !document.getElementById('hud').classList.contains('hidden'),
+    menuHidden: document.getElementById('menu').classList.contains('hidden'),
+    racingClass: document.body.classList.contains('racing'),
+    countdown: g.countdown, countText: document.getElementById('countdown').textContent,
+  };
+  T.step(0.4);
+  const during = { state: g.state, countText: document.getElementById('countdown').textContent, speed: g.player.speed };
+  T.step(3.4);
+  const s1 = { state: g.state, countdown: g.countdown, countHidden: document.getElementById('countdown').classList.contains('hidden') };
+  return { s0, during, s1 };
+});
+check('cuenta regresiva 3-2-1 y salida', raceStart.s0.state === 'countdown' && raceStart.s0.hud && raceStart.s0.menuHidden && raceStart.s0.racingClass && raceStart.during.state === 'countdown' && raceStart.during.speed === 0 && raceStart.s1.state === 'race', JSON.stringify({ s0: raceStart.s0.state, during: raceStart.during.countText, s1: raceStart.s1.state }));
+
+const drive = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game;
+  const p = g.player;
+  const d0 = p.distance, sp0 = p.speed;
+  T.step(2.0);
+  const out = {
+    d0, sp0, d1: p.distance, sp1: p.speed,
+    uiSpeed: document.getElementById('speedNum').textContent,
+    hudTime: document.getElementById('hudTime').textContent,
+    hudPos: document.getElementById('hudPos').textContent,
+    distLeft: document.getElementById('distLeft').textContent,
+    progressLeft: document.getElementById('progressMarkers').querySelector('.prog-dot.player')?.style.left || '',
+    topSpeed: g.stats.topSpeed,
+    engine: !!g.audio._engineOsc,
+    subtitle: !document.getElementById('subtitle').classList.contains('hidden'),
+  };
+  return out;
+});
+check('la moto acelera, avanza y el HUD responde', drive.sp1 > 16 && drive.d1 - drive.d0 > 25 && Math.abs(Number(drive.uiSpeed) - drive.sp1 * 3.6) <= 2 && drive.hudTime !== '0:00.0' && /\d°\/6/.test(drive.hudPos) && drive.distLeft.includes('FALTAN') && drive.progressLeft !== '' && drive.engine, JSON.stringify({ speed: Math.round(drive.sp1 * 3.6), dist: Math.round(drive.d1 - drive.d0), ui: drive.uiSpeed }));
+
+// 5) Manejo lateral y barrera
+const steer = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  pl.distance = 300; pl.x = 0; pl.speed = 30;
+  g.debugControls = { accel: true, brake: false, steer: 1, boost: false, punchLeft: false, punchRight: false, horn: false };
+  T.step(1.0);
+  const xRight = pl.x;
+  T.step(3.0);
+  const xLimit = pl.x;
+  const limit = g.route.roadHalf - 0.78;
+  g.debugControls.steer = -1;
+  T.step(1.4);
+  const xBack = pl.x;
+  return { xRight, xLimit, limit, xBack, shake: g.cameraShake };
+});
+check('el manejo lateral respeta la barrera de la carretera', steer.xRight > 1.5 && steer.xLimit <= steer.limit + 0.02 && steer.xBack < steer.xLimit - 1, JSON.stringify(steer));
+
+// 6) Nitro
+const nitro = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  pl.x = 0; pl.distance = 500; pl.speed = 42; pl.boost = 100; pl.boosting = false;
+  g.debugControls = { accel: true, brake: false, steer: 0, boost: true, punchLeft: false, punchRight: false, horn: false };
+  T.step(1.2);
+  const boosting = { boosting: pl.boosting, speed: pl.speed, boost: pl.boost, maxBase: pl.baseMaxSpeed, flame: pl.bike.flame.visible };
+  g.debugControls.boost = false;
+  T.step(1.0);
+  const after = { boosting: pl.boosting, boost: pl.boost, flame: pl.bike.flame.visible };
+  return { boosting, after };
+});
+check('nitro acelera por encima del máximo y se recarga', nitro.boosting.boosting && nitro.boosting.speed > nitro.boosting.maxBase * 1.03 && nitro.boosting.boost < 75 && nitro.boosting.flame && !nitro.after.boosting && !nitro.after.flame && nitro.after.boost > nitro.boosting.boost, JSON.stringify(nitro));
+
+// 7) Pickup real de arma y combate
+const pickupWeapon = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  g.debugControls = { accel: false, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  const pk = g.pickups.find((x) => x.active && x.type !== 'pavo') || g.pickups.find((x) => x.active);
+  if (!pk) return { none: true };
+  const type = pk.type;
+  pl.distance = pk.distance - 0.2; pl.x = pk.x; pl.speed = 20;
+  g.updatePickups(0.016);
+  T.ui.update(0.1, g);
+  return {
+    type, active: pk.active, weapon: pl.weapon, uses: pl.uses,
+    held: !!pl.heldWeapon, toast: T.ui.lastToast?.text || '',
+    weaponName: document.getElementById('weaponName').textContent,
+    statsPickups: g.stats.pickups,
+  };
+});
+check('recoger un arma del camino la equipa y actualiza el HUD', !pickupWeapon.none && !pickupWeapon.active && pickupWeapon.weapon === pickupWeapon.type && pickupWeapon.held && pickupWeapon.statsPickups >= 1 && pickupWeapon.weaponName.length > 2, JSON.stringify(pickupWeapon));
+
+const combat = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const rival = g.racers.find((r) => !r.isPlayer);
+  for (const r of g.racers) {
+    if (r !== pl && r !== rival) { r.distance = 900; r.x = -4; r.crashed = false; }
+  }
+  pl.distance = 600; pl.x = 0; pl.speed = 28; pl.attackCd = 0;
+  rival.distance = 600; rival.x = 1.25; rival.speed = 28; rival.hp = rival.maxHp; rival.crashed = false;
+  pl.weapon = 'palo'; pl.uses = 3; g.attachWeapon(pl);
+  g.updateRacerTag(rival);
+  const hp0 = rival.hp;
+  const ok = g.attemptAttack(pl, 1);
+  const hit = {
+    ok, hp0, hp1: rival.hp, uses: pl.uses, dmg: hp0 - rival.hp,
+    hits: g.stats.hits, hitFlash: rival.hitFlash, fx: T.fx.items.length,
+    number: document.querySelectorAll('#dmgLayer .dmg-num').length,
+  };
+  // cooldown: no debe pegar dos veces seguidas
+  pl.attackCd = 0.3;
+  const blocked = g.attemptAttack(pl, 1);
+  // romper el arma a golpes
+  let safety = 0;
+  while (pl.weapon === 'palo' && safety++ < 6) {
+    pl.attackCd = 0;
+    rival.hp = rival.maxHp;
+    rival.x = pl.x + 1.1; rival.distance = pl.distance; rival.crashed = false;
+    g.attemptAttack(pl, 1);
+  }
+  const broken = { weapon: pl.weapon, usesInf: !Number.isFinite(pl.uses), held: !!pl.heldWeapon };
+  // KO y reaparición
+  rival.hp = 4; pl.weapon = 'fists'; pl.uses = Infinity; pl.attackCd = 0; pl.attackSide = 1;
+  rival.x = pl.x + 1.0; rival.distance = pl.distance; rival.crashed = false; rival.invuln = 0;
+  const kos0 = g.stats.kos;
+  g.attemptAttack(pl, 1);
+  const ko = { crashed: rival.crashed, kos: g.stats.kos - kos0, timer: rival.crashTimer };
+  rival.crashTimer = 0.01;
+  g.debugControls = { accel: false, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  T.step(0.15);
+  const respawn = { crashed: rival.crashed, hp: rival.hp, invuln: rival.invuln };
+  // casco: escudo que absorbe daño
+  g.givePickup(pl, { type: 'casco' });
+  const shield0 = pl.shield;
+  const hpBefore = pl.hp;
+  g.damageRacer(pl, 10, null);
+  const shieldAfter = pl.shield;
+  const hpAfterBlock = pl.hp;
+  // pegar con casco al rival
+  rival.hp = rival.maxHp; rival.crashed = false; rival.invuln = 0; rival.distance = pl.distance; rival.x = pl.x + 1.1; pl.attackCd = 0;
+  const cascoHit = g.attemptAttack(pl, 1);
+  // bocina en área
+  pl.weapon = 'bocina'; pl.uses = 2; pl.attackCd = 0; g.attachWeapon(pl);
+  const r2 = g.racers.find((r) => !r.isPlayer && r !== rival);
+  r2.distance = pl.distance; r2.x = pl.x - 1.4; r2.hp = r2.maxHp; r2.crashed = false;
+  const area = g.attemptAttack(pl, -1);
+  const areaDmg = r2.hp < r2.maxHp && rival.hp <= rival.maxHp;
+  return { hit, blocked, broken, ko, respawn, shield0, shieldAfter, hpBefore, hpAfterBlock, cascoHit, area, areaDmg };
+});
+check('golpear con palo daña, gasta usos y muestra daño', combat.hit.ok && combat.hit.dmg >= 15 && combat.hit.uses === 2 && combat.hit.hits >= 1 && combat.hit.hitFlash > 0 && combat.hit.number >= 1 && combat.blocked === false, JSON.stringify(combat.hit));
+check('el arma se rompe y vuelven los puños', combat.broken.weapon === 'fists' && combat.broken.usesInf && !combat.broken.held, JSON.stringify(combat.broken));
+check('KO del rival y reaparición con vida parcial', combat.ko.crashed && combat.ko.kos >= 1 && !combat.respawn.crashed && combat.respawn.hp >= 55 && combat.respawn.invuln > 0, JSON.stringify({ ko: combat.ko, respawn: combat.respawn }));
+check('casco da escudo, bloquea daño y golpea', combat.shield0 >= 25 && combat.shieldAfter === combat.shield0 - 10 && combat.hpAfterBlock === combat.hpBefore && combat.cascoHit, JSON.stringify({ shield0: combat.shield0, shieldAfter: combat.shieldAfter }));
+check('bocina golpea en área a varios rivales', combat.area && combat.areaDmg, JSON.stringify({ area: combat.area, areaDmg: combat.areaDmg }));
+
+// 8) Bonche con auto de tráfico y frases en español (originales)
+const trafficHit = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const car = g.traffic.find((c) => c.active) || g.traffic[0];
+  car.active = true; car.group.visible = true;
+  car.distance = pl.distance = 700; car.x = pl.x = 0; car.speed = 18;
+  pl.speed = 40; pl.carCd = 0; pl.invuln = 0; pl.hp = pl.maxHp; pl.shield = 0; pl.crashed = false;
+  const sp0 = pl.speed, hp0 = pl.hp;
+  g.updateTraffic(0.016);
+  return { cars: g.traffic.length, moved: g.traffic.some((c) => c.group.position.z < 0), speedDrop: pl.speed < sp0, hpDrop: pl.hp < hp0 };
+});
+check('tráfico en la vía y choque con auto', trafficHit.cars >= 4 && trafficHit.speedDrop && trafficHit.hpDrop && trafficHit.moved, JSON.stringify(trafficHit));
+
+const voiceCheck = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game;
+  const v = g.audio.voice;
+  const origPick = v._pick, origSay = v.say;
+  const said = [];
+  v.say = (t) => { said.push(t); return true; };
+  const line = (fn) => { said.length = 0; fn(); return said[0] || ''; };
+  const out = {};
+  v._pick = (arr) => arr[0];
+  out.casco = line(() => { v.lastPickup = -99; v.pickup('Vitor Tolo', 'Casco', 100, 'casco'); });
+  out.palo = line(() => { v.lastPickup = -99; v.pickup('Vitor Tolo', 'Palo Grueso', 100, 'palo'); });
+  out.pepino = line(() => { v.lastPickup = -99; v.pickup('Vitor Tolo', 'Pepino', 100, 'pepino'); });
+  out.bocina = line(() => { v.lastPickup = -99; v.pickup('Vitor Tolo', 'Bocina', 100, 'bocina'); });
+  out.pavo = line(() => { v.lastPickup = -99; v.pickup('Vitor Tolo', 'Presa de Pavo', 100, 'pavo'); });
+  out.gordo = line(() => { v.lastFatPossession = -99; v.fatPossession(100); });
+  out.orilla = line(() => { v.lastCarryWing = -99; v.lastCarryAny = -99; v.carryWing(100); });
+  out.medio = line(() => { v.lastCarryGoal = -99; v.lastCarryAny = -99; v.carryGoal(100); });
+  out.contra = line(() => { v.lastCounter = -99; v.counter(100); });
+  out.pared = line(() => { v.lastPared = -99; v.pared(100); });
+  out.chancla = line(() => { v.lastHit = -99; v.hit(100, 'chancla', 'Vitor Tolo', 'Roco'); });
+  out.kill = line(() => { v.lastKill = -99; v.kill('Jorge Nitales', 'Vitor Tolo', 100); });
+  out.enfermera = line(() => { v.lastNurse = -99; v._nurseDeck = null; v.nurse(100); });
+  out.raceStart = line(() => { v.lastRaceStart = -99; v.raceStart(100); });
+  out.raceFinish = line(() => { v.lastFinish = -99; v.raceFinish('Vitor Tolo', 1, 100); });
+  out.equipo = line(() => { v.lastMomentum = -99; v.momentum('ROJOS', 100); });
+  out.mood = line(() => { v.lastMood = -99; v.mood('paliza', 100); });
+  out.fart = line(() => { v.fart('¡Cochino hijueputa!'); });
+  out.dog = line(() => { v.dog('¡Cojan al Trosky!'); });
+  out.sponsor = line(() => { v.sponsor('Con el patrocinio de Mechas el Otro.'); });
+  const methods = ['possession', 'hit', 'pickup', 'kill', 'save', 'bird', 'streaker', 'venue', 'nurse', 'lightning', 'dribble', 'lowHealth', 'fatPossession', 'carryWing', 'carryGoal', 'counter', 'pared', 'momentum', 'mood', 'goal', 'fart', 'dog', 'sponsor'];
+  out.allMethods = methods.every((m) => typeof v[m] === 'function');
+  out.wrappers = ['commentRaceStart', 'commentRaceFinish', 'commentFatPossession', 'commentCarryWing', 'commentCarryGoal', 'commentCounter', 'commentPared', 'commentMomentum', 'commentMood', 'commentHit', 'commentKill', 'commentPickup', 'commentNurse', 'commentSave'].every((m) => typeof g.audio[m] === 'function');
+  v._pick = origPick; v.say = origSay;
+  return out;
+});
+check('frases originales: casco, palo, pepino, bocina, pavo y gordito', voiceCheck.casco === 'Saca las panochas, saca las panochas' && voiceCheck.palo.includes('palo') && voiceCheck.pepino.includes('pepino') && voiceCheck.bocina.includes('agua por el patio') && /Mamá, (esta|la) presa/.test(voiceCheck.pavo) && voiceCheck.gordo.includes('rotico del culo al gordo'), JSON.stringify({ casco: voiceCheck.casco, gordo: voiceCheck.gordo }));
+check('frases originales de carrera, golpes y comentarista', voiceCheck.orilla.includes('Por la orilla') && voiceCheck.medio.includes('Por el medio') && voiceCheck.contra.includes('Contragolpe') && voiceCheck.pared.includes('Pared callejera') && voiceCheck.chancla.includes('chancla') && voiceCheck.kill.includes('hospital') && /picha|curvas|delicia|burro|baldosa|quincena/.test(voiceCheck.enfermera) && voiceCheck.raceStart.includes('carrera') && voiceCheck.raceFinish.includes('se llevó la carrera') && voiceCheck.equipo.includes('racha') && voiceCheck.mood.includes('paliza') && voiceCheck.fart.includes('Cochino') && voiceCheck.dog.includes('Trosky') && voiceCheck.sponsor.includes('patrocinio') && voiceCheck.allMethods && voiceCheck.wrappers, JSON.stringify({ start: voiceCheck.raceStart, finish: voiceCheck.raceFinish, kill: voiceCheck.kill }));
+
+// Subtítulos en pantalla al hablar el comentarista
+const subtitle = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game;
+  T.ui.subQueue = []; T.ui.subTimer = 0; T.ui.subCurrent = '';
+  document.getElementById('subtitle').classList.add('hidden');
+  g.audio.voice.say('¡Prueba de narración callejera!', { priority: 2 });
+  T.ui.update(0.2, g);
+  T.step(0.05);
+  const el = document.getElementById('subtitle');
+  return { hidden: el.classList.contains('hidden'), text: el.textContent, last: T.ui.lastSubtitle };
+});
+check('subtítulos del comentarista en pantalla', subtitle.last.includes('Prueba de narración') || subtitle.text.includes('Prueba de narración'), JSON.stringify(subtitle));
+
+// 9) Pausa congela la carrera
+const pause = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game;
+  g.debugControls = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  const t0 = g.raceTime, d0 = g.player.distance;
+  g.togglePause();
+  const st = g.state, modal = !document.getElementById('pauseModal').classList.contains('hidden');
+  T.step(0.6);
+  const frozen = g.raceTime === t0 && g.player.distance === d0 && g.state === 'paused';
+  g.togglePause();
+  return { st, modal, frozen, resumed: g.state === 'race', closed: document.getElementById('pauseModal').classList.contains('hidden') };
+});
+check('pausa detiene el tiempo y se reanuda', pause.st === 'paused' && pause.modal && pause.frozen && pause.resumed && pause.closed, JSON.stringify(pause));
+
+// 10) Frases contextuales del juego (orilla/meta/líder) y rayos en ruta nocturna
+const context = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player, v = g.audio.voice;
+  // Espiamos las llamadas al comentarista
+  const calls = [];
+  const orig = {};
+  for (const m of ['commentCarryWing', 'commentCarryGoal', 'commentPossession', 'commentFatPossession', 'commentDribble', 'commentCounter', 'commentPared', 'commentLightning']) {
+    orig[m] = g.audio[m];
+    g.audio[m] = (...args) => { calls.push(m); return false; };
+  }
+  g.debugControls = { accel: true, brake: false, steer: 1, boost: false, punchLeft: false, punchRight: false, horn: false };
+  pl.distance = 800; pl.x = 0; pl.speed = 30; pl.rank = 6; g._lastPlayerRank = 6;
+  g._lastLeader = null;
+  T.step(1.2);
+  g.debugControls.steer = 0;
+  pl.distance = g.raceDistance - 100; pl.speed = 35; g._lastPlayerRank = 1; pl.rank = 1;
+  g._lastLeader = null;
+  T.step(0.2);
+  // forzar líder gordito
+  const fat = g.racers.find((r) => r.cfg.bodyType === 'fat' && !r.isPlayer);
+  fat.distance = pl.distance + 400; fat.x = 0; g._lastLeader = null;
+  g.updateRanks();
+  g.checkRaceContext(0.016);
+  // forzar evento de rayo en ruta nocturna
+  g.routeId = 'elchochal';
+  g.triggerLightning();
+  const flash = document.getElementById('lightningFlash').classList.contains('flash');
+  for (const m of Object.keys(orig)) g.audio[m] = orig[m];
+  return { calls, flash };
+});
+check('contexto de carrera dispara frases de orilla, meta, líder y rayo', context.calls.includes('commentCarryWing') && context.calls.includes('commentCarryGoal') && context.calls.includes('commentPossession') && context.calls.includes('commentFatPossession') && context.flash, JSON.stringify(context));
+
+// 11) Meta, resultados, récords y reinicio/menú
+const finish = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  g.debugControls = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  pl.crashed = false; pl.hp = pl.maxHp; pl.shield = 0; pl.speed = 45;
+  pl.distance = g.raceDistance - 30;
+  for (const r of g.racers) if (!r.isPlayer) { r.distance = Math.min(r.distance, g.raceDistance - 220); r.finished = false; r.crashed = false; }
+  const races0 = g.records.races || 0;
+  T.step(1.2);
+  const res = {
+    state: g.state, finished: pl.finished, place: pl.finishPlace, hasResults: !!g.results,
+    racesDelta: (g.records.races || 0) - races0,
+    saved: !!localStorage.getItem('motor_tolo_save_v1'),
+    results: g.results,
+  };
+  T.step(1.2);
+  res.modalOpen = !document.getElementById('resultsModal').classList.contains('hidden');
+  res.title = document.getElementById('resultsTitle').textContent;
+  res.statsText = document.getElementById('resultsStats').textContent;
+  res.boardRows = document.querySelectorAll('#resultsBoard .res-row').length;
+  res.savedHasBest = JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}').best?.mercayork?.time > 0;
+  // reintentar desde resultados
+  document.getElementById('retryBtn').click();
+  res.retryState = g.state;
+  res.resultsClosed = document.getElementById('resultsModal').classList.contains('hidden');
+  // volver a menú
+  g.toMenu();
+  res.menuState = g.state;
+  res.menuVisible = !document.getElementById('menu').classList.contains('hidden');
+  res.rivalsHidden = g.racers.filter((r) => !r.isPlayer).every((r) => !r.group.visible);
+  res.menuRider = g.player?.cfg.full;
+  res.menuPalette = g.bikePalette;
+  return res;
+});
+check('llegada a la meta, resultados, récords y vuelta al menú', finish.state === 'finished' && finish.finished && finish.place >= 1 && finish.hasResults && finish.racesDelta === 1 && finish.saved && finish.modalOpen && finish.title.length > 3 && finish.statsText.includes('TIEMPO') && finish.boardRows === 6 && finish.retryState === 'countdown' && finish.resultsClosed && finish.menuState === 'menu' && finish.menuVisible && finish.rivalsHidden, JSON.stringify({ state: finish.state, place: finish.place, title: finish.title, retry: finish.retryState }));
+
+// 12) Ruta nocturna y lluviosa se construyen sin errores
+const routes = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game;
+  const out = {};
+  for (const id of ['elchochal', 'pichinguillo']) {
+    g.selectRoute(id);
+    T.step(0.1);
+    out[id] = {
+      id: g.routeId, night: !!g.route.night, rain: !!g.route.rain,
+      world: !!g.world?.group?.parent, hiddenRivals: g.racers.filter((r) => !r.isPlayer).every((r) => !r.group.visible),
+      trafficHidden: g.traffic.every((c) => !c.group.visible),
+    };
+  }
+  g.selectRoute('mercayork');
+  return out;
+});
+check('rutas nocturna y lluviosa cargan completas', routes.elchochal.id === 'elchochal' && routes.elchochal.night && routes.elchochal.world && routes.elchochal.hiddenRivals && routes.pichinguillo.rain && routes.pichinguillo.world && routes.pichinguillo.trafficHidden, JSON.stringify(routes));
+
+// 13) Sin errores de consola/página
+check('sin errores de consola/página', errors.length === 0, errors.slice(0, 3).join(' | '));
+
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} pruebas OK`);
+await p.close();
+await browser.close();
+server.close();
+process.exit(failed.length ? 1 : 0);

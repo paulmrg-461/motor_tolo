@@ -1,0 +1,8 @@
+Quaternius Bird / Pigeon models
+================================
+
+Archivo incluido: bird_jay.glb (Quaternius Bird, modelo CC0)
+Fuente: Poly Pizza — https://poly.pizza/m/gYYC0gYMnw
+Autor: Quaternius (https://quaternius.com)
+Licencia: Public Domain (CC0 1.0 Universal)
+https://creativecommons.org/publicdomain/zero/1.0/

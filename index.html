@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#070a13">
+  <title>MOTOR TOLO 3D — Carrera callejera a golpes</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="game"></canvas>
+  <div id="vignette"></div>
+  <div id="hurtFlash"></div>
+  <div id="lightningFlash"></div>
+  <div id="hitMarker"></div>
+  <div id="dmgLayer"></div>
+
+  <!-- Pantalla de carga -->
+  <div id="loading">
+    <div class="load-box">
+      <h1>MOTOR <span>TOLO</span> 3D</h1>
+      <p id="loadingText">CARGANDO MOTOS, PILOTOS Y CARRETERAS...</p>
+      <div class="load-bar"><div></div></div>
+      <small>CREADO POR DEVPAUL · 100% OFFLINE</small>
+    </div>
+  </div>
+
+  <!-- HUD de carrera -->
+  <div id="hud" class="hidden">
+    <div id="hudTop">
+      <div class="hud-chip" id="hudBrand">MOTOR TOLO 3D</div>
+      <div class="hud-chip route" id="hudRoute">MERCAYORK</div>
+      <div class="hud-chip pos" id="hudPos">1°/6</div>
+      <div class="hud-chip time" id="hudTime">0:00.0</div>
+      <button id="pauseBtn" class="icon-btn" title="Pausa (P / ESC)">II</button>
+    </div>
+    <div id="progressWrap">
+      <div id="progressBar">
+        <div id="progressFill"></div>
+        <div id="progressMarkers"></div>
+      </div>
+      <div class="progress-labels">
+        <span>SALIDA</span><span id="distLeft">FALTAN 2100 m</span><span>META</span>
+      </div>
+    </div>
+
+    <div id="leaderList"></div>
+
+    <div id="countdown" class="hidden">3</div>
+    <div id="crashBanner" class="hidden">¡CAÍDO! <b id="crashTimer">2.0</b>s</div>
+    <div id="toastLayer"></div>
+    <div id="subtitle" class="hidden"></div>
+
+    <div id="hudBottom">
+      <div class="hud-left">
+        <div class="meter-row">
+          <span class="meter-label">VIDA</span>
+          <div class="meter hp"><div id="hpFill"></div><div id="shieldFill"></div></div>
+          <b id="hpText">110</b>
+        </div>
+        <div class="meter-row small">
+          <span class="meter-label">NITRO</span>
+          <div class="meter nitro"><div id="nitroFill"></div></div>
+        </div>
+        <div id="weaponBox">
+          <span id="weaponIcon">👊</span>
+          <div class="weapon-text">
+            <b id="weaponName">PUÑOS</b>
+            <small id="weaponUses">∞ USOS</small>
+          </div>
+        </div>
+      </div>
+      <div class="hud-right">
+        <div id="speedometer">
+          <b id="speedNum">0</b>
+          <span>KM/H</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controles táctiles -->
+  <div id="touchControls">
+    <div class="touch-steer">
+      <button class="tbtn steer" data-touch="left" aria-label="Izquierda">◀</button>
+      <button class="tbtn steer" data-touch="right" aria-label="Derecha">▶</button>
+    </div>
+    <div class="touch-act">
+      <button class="tbtn hit" data-touch="punchL" aria-label="Golpe izquierda">👊</button>
+      <button class="tbtn hit" data-touch="punchR" aria-label="Golpe derecha">👊</button>
+      <button class="tbtn horn" data-touch="horn" aria-label="Bocina">📣</button>
+    </div>
+    <div class="touch-drive">
+      <button class="tbtn boost" data-touch="boost" aria-label="Nitro">🔥</button>
+      <button class="tbtn brake" data-touch="brake" aria-label="Frenar">🛑</button>
+      <button class="tbtn accel" data-touch="accel" aria-label="Acelerar">🏍️</button>
+    </div>
+  </div>
+
+  <!-- Menú principal / garaje -->
+  <div id="menu" class="overlay">
+    <div class="menu-wrap">
+      <header class="logo">
+        <h1>MOTOR <span>TOLO</span> 3D</h1>
+        <p>CARRERA CALLEJERA A GOLPES · CREADO POR DEVPAUL</p>
+      </header>
+      <div class="menu-grid">
+        <section class="panel garage-panel">
+          <div class="panel-title">PILOTO Y MOTO</div>
+          <div class="rider-select">
+            <button id="riderPrev" class="arrow" aria-label="Piloto anterior">‹</button>
+            <div id="riderCard"></div>
+            <button id="riderNext" class="arrow" aria-label="Siguiente piloto">›</button>
+          </div>
+          <div class="palette-label">PINTURA DE MOTO</div>
+          <div id="paletteRow"></div>
+        </section>
+        <section class="panel route-panel">
+          <div class="panel-title">RUTA Y DIFICULTAD</div>
+          <div id="routeTabs"></div>
+          <div id="routeInfo"></div>
+          <div class="diff-row" id="diffRow"></div>
+        </section>
+      </div>
+      <div class="menu-actions">
+        <button id="startBtn" class="big-btn">🔥 ¡ARRIBA AL ASFALTO! <small>ENTER</small></button>
+      </div>
+      <div class="menu-footer">
+        <button id="helpBtn" class="ghost-btn">📖 CÓMO SE JUEGA</button>
+        <button id="recordsBtn" class="ghost-btn">🏆 RÉCORDS</button>
+        <button id="muteBtn" class="ghost-btn">🔊 SONIDO</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pausa -->
+  <div id="pauseModal" class="overlay hidden">
+    <div class="modal">
+      <h2>PAUSA</h2>
+      <p>La carrera está detenida. Tomate un tinto y seguí.</p>
+      <div class="modal-actions">
+        <button id="resumeBtn" class="big-btn">SEGUIR CORRIENDO</button>
+        <button id="pauseRestartBtn" class="ghost-btn">REINICIAR CARRERA</button>
+        <button id="pauseMenuBtn" class="ghost-btn">VOLVER AL GARAJE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Resultados -->
+  <div id="resultsModal" class="overlay hidden">
+    <div class="modal results-modal">
+      <div id="resultsKicker">META</div>
+      <h2 id="resultsTitle">¡PRIMER PUESTO!</h2>
+      <div id="resultsSub"></div>
+      <div id="resultsStats"></div>
+      <div id="resultsBoard"></div>
+      <div class="modal-actions">
+        <button id="retryBtn" class="big-btn">🔁 CORRER OTRA VEZ</button>
+        <button id="resultsMenuBtn" class="ghost-btn">VOLVER AL GARAJE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ayuda -->
+  <div id="helpModal" class="overlay hidden">
+    <div class="modal">
+      <h2>CÓMO SE JUEGA</h2>
+      <div id="helpContent"></div>
+      <div class="modal-actions">
+        <button id="helpCloseBtn" class="big-btn">LISTO</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Récords -->
+  <div id="recordsModal" class="overlay hidden">
+    <div class="modal">
+      <h2>RÉCORDS DEL BARRIO</h2>
+      <div id="recordsContent"></div>
+      <div class="modal-actions">
+        <button id="recordsCloseBtn" class="big-btn">LISTO</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="game.bundle.js"></script>
+</body>
+</html>

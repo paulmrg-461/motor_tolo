@@ -1,0 +1,788 @@
+// ============================================================
+//  Personajes 3D realistas con esqueleto y animaciones (GLB)
+//  Assets: Quaternius — Universal Base Characters + Universal Animation Library (CC0)
+//  Se cargan embebidos en el bundle para funcionar offline y desde file://
+// ============================================================
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
+import maleGlb from '../assets/models/player_male.glb';
+import femaleGlb from '../assets/models/player_female.glb';
+import animGlb from '../assets/models/player_anims.glb';
+
+const LOOP_CLIPS = [
+  'Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop',
+  'Crouch_Idle_Loop', 'Idle_Talking_Loop', 'Dance_Loop', 'Push_Loop',
+];
+const ONCE_CLIPS = [
+  'Hit_Chest', 'Hit_Head', 'Death01', 'Punch_Cross', 'Punch_Jab',
+  'Roll', 'Jump_Start', 'Jump_Loop', 'Jump_Land',
+];
+
+const ALL_HAIR = [
+  'Hair_SimpleParted', 'Hair_Buzzed', 'Hair_Beard', 'Hair_Long',
+  'Hair_Buns', 'Hair_BuzzedFemale',
+];
+
+const KIT_REGIONS = {
+  jersey: (x, y, z) => y >= 1.02 && y <= 1.54 && (Math.abs(x) <= 0.27 || (y >= 1.28 && Math.abs(x) <= 0.50)),
+  shorts: (x, y, z) => y >= 0.66 && y <= 1.06,
+  socks: (x, y, z) => y >= 0.10 && y <= 0.38,
+  boots: (x, y, z) => y <= 0.12,
+};
+const KIT_OFFSETS = { jersey: 0.010, shorts: 0.012, socks: 0.008, boots: 0.014 };
+
+let ASSETS = null;
+let loadPromise = null;
+
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const _q = new THREE.Quaternion();
+
+function toArrayBuffer(src) {
+  // Compatible con navegadores viejos, WebView de Android y Electron:
+  // decodificamos la data URL base64 sin depender de Uint8Array.fromBase64.
+  if (typeof src === 'string') {
+    const comma = src.indexOf(',');
+    const b64 = comma >= 0 ? src.slice(comma + 1) : src;
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  }
+  return src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength);
+}
+
+function parseGlb(u8) {
+  const loader = new GLTFLoader();
+  return new Promise((resolve, reject) => {
+    try {
+      loader.parse(toArrayBuffer(u8), '', resolve, reject);
+    } catch (e) {
+      reject(e);
+    }
+  });
+}
+
+function buildKitGeometry(body, predicate, offset) {
+  const g = body.geometry;
+  const pos = g.attributes.position;
+  const norm = g.attributes.normal;
+  const uv = g.attributes.uv;
+  const si = g.attributes.skinIndex;
+  const sw = g.attributes.skinWeight;
+  const idx = g.index;
+  const triCount = idx ? idx.count / 3 : pos.count / 3;
+  const P = [], N = [], U = [], SI = [], SW = [];
+  for (let t = 0; t < triCount; t++) {
+    const ia = idx ? idx.getX(t * 3) : t * 3;
+    const ib = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+    const ic = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+    if (!predicate(pos.getX(ia), pos.getY(ia), pos.getZ(ia)) ||
+        !predicate(pos.getX(ib), pos.getY(ib), pos.getZ(ib)) ||
+        !predicate(pos.getX(ic), pos.getY(ic), pos.getZ(ic))) continue;
+    const verts = [ia, ib, ic];
+    for (const vi of verts) {
+      P.push(pos.getX(vi) + norm.getX(vi) * offset, pos.getY(vi) + norm.getY(vi) * offset, pos.getZ(vi) + norm.getZ(vi) * offset);
+      N.push(norm.getX(vi), norm.getY(vi), norm.getZ(vi));
+      if (uv) U.push(uv.getX(vi), uv.getY(vi));
+      if (si) SI.push(si.getX(vi), si.getY(vi), si.getZ(vi), si.getW(vi));
+      if (sw) SW.push(sw.getX(vi), sw.getY(vi), sw.getZ(vi), sw.getW(vi));
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  if (U.length) geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  if (SI.length) {
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
+    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4));
+  }
+  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
+  return geo;
+}
+
+function chestBounds(jerseyGeo) {
+  const pos = jerseyGeo.attributes.position;
+  let minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    if (y > 1.12 && y < 1.44 && Math.abs(x) < 0.16) {
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+    }
+  }
+  return { front: maxZ + 0.008, back: minZ - 0.008 };
+}
+
+function smoothRange(a, b, x) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+function morphPoint(x, y, z, f) {
+  if (!f) return [x, y, z];
+  let nx = x, ny = y, nz = z;
+  const ax = Math.abs(x);
+  // torso / cintura / panza / brazos
+  if (y >= 0.78 && y <= 1.58) {
+    if (y > 1.24 && ax > 0.27) {
+      const e = smoothRange(0.27, 0.36, ax) * (1 - smoothRange(0.78, 0.92, ax));
+      const k = 1 + f * 0.14 * e;
+      ny = 1.4 + (y - 1.4) * k;
+      nz = z * k;
+    } else {
+      const env = smoothRange(0.78, 0.92, y) * (1 - smoothRange(1.46, 1.58, y));
+      const k = 1 + f * 0.18 * env;
+      nx = x * k;
+      nz = z * k;
+      if (f > 0 && z > -0.04) {
+        const bulge = Math.exp(-Math.pow((y - 1.08) / 0.24, 2)) * smoothRange(-0.04, 0.07, z);
+        nz += f * 0.085 * bulge;
+      }
+    }
+  }
+  // piernas (pantalón corto, muslos, pantorrillas y botines)
+  if (y < 0.78) {
+    const legEnv = 1 - smoothRange(0.66, 0.78, y);
+    if (legEnv > 0) {
+      const cx = x >= 0 ? 0.102 : -0.102;
+      const k = 1 + f * 0.14 * legEnv;
+      nx = cx + (x - cx) * k;
+      nz = z * k;
+    }
+  }
+  return [nx, ny, nz];
+}
+
+function morphedGeometry(src, f) {
+  if (!f) return src;
+  const geo = src.clone();
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const [x, y, z] = morphPoint(pos.getX(i), pos.getY(i), pos.getZ(i), f);
+    pos.setXYZ(i, x, y, z);
+  }
+  pos.needsUpdate = true;
+  if (geo.index) geo.computeVertexNormals();
+  else geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
+  return geo;
+}
+
+function buildCustomHair(body, style, material) {
+  const headIdx = body.skeleton.bones.findIndex((b) => b.name === 'Head');
+  if (headIdx < 0) return null;
+  let blobs;
+  if (style === 'receding') {
+    // entradas: pelo a los costados y atrás, frente y corona despejadas
+    blobs = [
+      [-0.102, 1.745, -0.01, 0.055, 0.078, 0.082],
+      [0.102, 1.745, -0.01, 0.055, 0.078, 0.082],
+      [0, 1.725, -0.075, 0.105, 0.082, 0.062],
+      [-0.062, 1.755, -0.05, 0.06, 0.062, 0.055],
+      [0.062, 1.755, -0.05, 0.06, 0.062, 0.055],
+    ];
+  } else {
+    // afro grande y redondo
+    blobs = [
+      [0, 1.845, -0.015, 0.15, 0.145, 0.135],
+      [-0.108, 1.78, -0.005, 0.092, 0.102, 0.096],
+      [0.108, 1.78, -0.005, 0.092, 0.102, 0.096],
+      [-0.063, 1.905, 0.005, 0.086, 0.08, 0.08],
+      [0.063, 1.905, 0.005, 0.086, 0.08, 0.08],
+      [0, 1.77, -0.088, 0.125, 0.11, 0.08],
+      [0, 1.9, 0.062, 0.095, 0.058, 0.052],
+      [-0.088, 1.695, -0.025, 0.078, 0.075, 0.075],
+      [0.088, 1.695, -0.025, 0.078, 0.075, 0.075],
+      [0, 1.895, -0.06, 0.095, 0.08, 0.08],
+    ];
+  }
+  const P = [], N = [], SI = [], SW = [];
+  const base = new THREE.IcosahedronGeometry(1, 2);
+  const bp = base.attributes.position, bn = base.attributes.normal;
+  for (const [cx, cy, cz, sx, sy, sz] of blobs) {
+    for (let i = 0; i < bp.count; i++) {
+      const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
+      P.push(cx + x * sx, cy + y * sy, cz + z * sz);
+      const nx = bn.getX(i) / sx, ny = bn.getY(i) / sy, nz = bn.getZ(i) / sz;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      N.push(nx / l, ny / l, nz / l);
+      SI.push(headIdx, 0, 0, 0);
+      SW.push(1, 0, 0, 0);
+    }
+  }
+  base.dispose();
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4));
+  geo.computeBoundingSphere();
+  const mesh = new THREE.SkinnedMesh(geo, material);
+  mesh.name = `CustomHair_${style}`;
+  mesh.frustumCulled = false;
+  mesh.castShadow = true;
+  mesh.bind(body.skeleton, body.bindMatrix);
+  mesh.bindMode = body.bindMode || 'attached';
+  mesh.position.copy(body.position);
+  mesh.quaternion.copy(body.quaternion);
+  mesh.scale.copy(body.scale);
+  body.parent.add(mesh);
+  return mesh;
+}
+
+export async function loadRiggedAssets() {
+  if (ASSETS) return ASSETS;
+  if (loadPromise) return loadPromise;
+  loadPromise = (async () => {
+    const [male, female, anim] = await Promise.all([
+      parseGlb(maleGlb), parseGlb(femaleGlb), parseGlb(animGlb),
+    ]);
+    const clips = {};
+    for (const clip of anim.animations) clips[clip.name] = clip;
+    const templates = { male: male.scene, female: female.scene };
+    const morphs = {};
+    for (const gender of ['male', 'female']) {
+      const root = templates[gender];
+      let body = null;
+      root.traverse((o) => {
+        if (o.isSkinnedMesh && o.material && /Superhero/i.test(o.material.name || '')) body = o;
+      });
+      if (!body) throw new Error(`No se encontró el cuerpo ${gender} en los modelos 3D`);
+      const baseKits = {};
+      for (const key of Object.keys(KIT_REGIONS)) {
+        baseKits[key] = buildKitGeometry(body, KIT_REGIONS[key], KIT_OFFSETS[key]);
+      }
+      const variants = {};
+      for (const [bodyType, f] of [['normal', 0], ['thin', -1], ['fat', 1]]) {
+        const kitGeos = {};
+        for (const key of Object.keys(baseKits)) kitGeos[key] = morphedGeometry(baseKits[key], f);
+        variants[bodyType] = {
+          bodyGeo: morphedGeometry(body.geometry, f),
+          kitGeos,
+          bounds: chestBounds(kitGeos.jersey),
+        };
+      }
+      morphs[gender] = variants;
+    }
+    ASSETS = { templates, clips, morphs };
+    return ASSETS;
+  })();
+  try {
+    return await loadPromise;
+  } catch (e) {
+    loadPromise = null;
+    throw e;
+  }
+}
+
+export function hasRiggedAssets() {
+  return !!ASSETS;
+}
+
+function hexCss(hex) {
+  return '#' + ((hex >>> 0) & 0xffffff).toString(16).padStart(6, '0');
+}
+
+function skinTint(skin) {
+  if (skin === undefined || skin === null) return new THREE.Color(1, 1, 1);
+  const r = ((skin >> 16) & 255) / 255;
+  const g = ((skin >> 8) & 255) / 255;
+  const b = (skin & 255) / 255;
+  return new THREE.Color(
+    Math.min(1.5, Math.max(0.28, r / 0.78)),
+    Math.min(1.5, Math.max(0.28, g / 0.58)),
+    Math.min(1.5, Math.max(0.28, b / 0.43)),
+  );
+}
+
+function canvasTexture(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  draw(ctx, w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function numberTexture(num, color) {
+  return canvasTexture(128, 128, (ctx) => {
+    ctx.clearRect(0, 0, 128, 128);
+    ctx.fillStyle = color;
+    ctx.font = '900 90px Arial Black, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.lineWidth = 8;
+    ctx.strokeText(String(num), 64, 70);
+    ctx.fillText(String(num), 64, 70);
+  });
+}
+
+function nameTexture(name, color) {
+  return canvasTexture(256, 64, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = color;
+    ctx.font = '900 34px Arial Black, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const text = String(name || '').toUpperCase();
+    const size = Math.min(34, Math.floor(2000 / Math.max(6, text.length)));
+    ctx.font = `900 ${size}px Arial Black, Arial, sans-serif`;
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.lineWidth = 5;
+    ctx.strokeText(text, w / 2, h / 2 + 2);
+    ctx.fillText(text, w / 2, h / 2 + 2);
+  });
+}
+
+function crestTexture(color) {
+  return canvasTexture(64, 64, (ctx) => {
+    ctx.clearRect(0, 0, 64, 64);
+    ctx.beginPath();
+    ctx.arc(32, 32, 26, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.beginPath();
+    ctx.moveTo(32, 18); ctx.lineTo(37, 28); ctx.lineTo(48, 29); ctx.lineTo(40, 37);
+    ctx.lineTo(42, 48); ctx.lineTo(32, 42); ctx.lineTo(22, 48); ctx.lineTo(24, 37);
+    ctx.lineTo(16, 29); ctx.lineTo(27, 28); ctx.closePath(); ctx.fill();
+  });
+}
+
+function skinnedPlaneGeometry(cx, cy, w, h, z, front, spineIdx) {
+  const x0 = cx - w / 2, x1 = cx + w / 2;
+  const y0 = cy - h / 2, y1 = cy + h / 2;
+  let P, U;
+  if (front) {
+    P = [x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z];
+    U = [0, 0, 1, 0, 1, 1, 0, 1];
+  } else {
+    P = [x1, y0, z, x0, y0, z, x0, y1, z, x1, y1, z];
+    U = [0, 0, 1, 0, 1, 1, 0, 1];
+  }
+  const SI = [];
+  const SW = [];
+  for (let i = 0; i < 4; i++) {
+    SI.push(spineIdx, 0, 0, 0);
+    SW.push(1, 0, 0, 0);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4));
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function addDecals(root, body, gender, bodyType, cfg, team) {
+  const spineIdx = body.skeleton.bones.findIndex((b) => b.name === 'spine_03');
+  if (spineIdx < 0) return;
+  const b = ASSETS.morphs[gender]?.[bodyType]?.bounds || { front: 0.15, back: -0.16 };
+  const accentCss = hexCss(team.accent);
+  const whiteCss = '#ffffff';
+  const numColor = accentCss;
+  const nameColor = whiteCss;
+  const decals = [];
+  const makeDecal = (cx, cy, w, h, z, front, map, name) => {
+    const mat = new THREE.MeshBasicMaterial({
+      map, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    });
+    const mesh = new THREE.SkinnedMesh(skinnedPlaneGeometry(cx, cy, w, h, z, front, spineIdx), mat);
+    mesh.name = name;
+    mesh.frustumCulled = false;
+    mesh.bind(body.skeleton, body.bindMatrix);
+    mesh.bindMode = body.bindMode || 'attached';
+    mesh.position.copy(body.position);
+    mesh.quaternion.copy(body.quaternion);
+    mesh.scale.copy(body.scale);
+    body.parent.add(mesh);
+    decals.push(mesh);
+    return mesh;
+  };
+  if (cfg.number !== undefined) {
+    const frontNumTex = numberTexture(cfg.number, numColor);
+    const backNumTex = numberTexture(cfg.number, numColor);
+    makeDecal(0, 1.21, 0.17, 0.17, b.front, true, frontNumTex, 'Decal_front_num');
+    makeDecal(0, 1.19, 0.22, 0.22, b.back, false, backNumTex, 'Decal_back_num');
+  }
+  const nameTex = nameTexture(cfg.name, nameColor);
+  makeDecal(0, 1.335, 0.38, 0.075, b.back, false, nameTex, 'Decal_name');
+  const crest = crestTexture(accentCss);
+  makeDecal(-0.085, 1.325, 0.065, 0.065, b.front, true, crest, 'Decal_crest');
+  return decals;
+}
+
+function makeTagSprite(text, color) {
+  const tex = canvasTexture(256, 96, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const r = 18;
+    ctx.fillStyle = 'rgba(8,10,16,0.72)';
+    ctx.beginPath();
+    ctx.moveTo(10 + r, 16);
+    ctx.arcTo(w - 10, 16, w - 10, h - 16, r);
+    ctx.arcTo(w - 10, h - 16, 10, h - 16, r);
+    ctx.arcTo(10, h - 16, 10, 16, r);
+    ctx.arcTo(10, 16, w - 10, 16, r);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.font = '900 40px Arial Black, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, w / 2, h / 2 + 2);
+  });
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthWrite: false, depthTest: false,
+  }));
+  sprite.scale.set(1.5, 0.56, 1);
+  return sprite;
+}
+
+function rigPlay(rig, name, { loop = true, fade = 0.14, timeScale = 1, force = false } = {}) {
+  const act = rig.actions[name];
+  if (!act) return false;
+  if (!force && loop && rig.currentName === name && rig.currentAction === act) {
+    act.setEffectiveTimeScale(timeScale);
+    return true;
+  }
+  const prev = rig.currentAction;
+  act.reset();
+  act.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+  act.clampWhenFinished = !loop;
+  act.enabled = true;
+  act.setEffectiveTimeScale(timeScale);
+  act.setEffectiveWeight(1);
+  if (fade > 0) act.fadeIn(fade);
+  act.play();
+  if (prev && prev !== act) {
+    if (fade > 0) prev.fadeOut(fade);
+    else prev.stop();
+  }
+  rig.currentAction = act;
+  rig.currentName = name;
+  return true;
+}
+
+export function makeRiggedCharacter(cfg, teamId, opts = {}) {
+  if (!ASSETS) return null;
+  try {
+    const team = { accent: cfg.accent ?? 0xffd23f, color: cfg.shirt ?? 0xff4b42, dark: cfg.shorts ?? 0x1b2436 };
+    const isGK = !!cfg.gk;
+    const gender = (cfg.gender === 'female' || cfg.female === true) ? 'female' : 'male';
+    const bodyType = ['thin', 'fat'].includes(cfg.bodyType) ? cfg.bodyType : 'normal';
+    const group = new THREE.Group();
+    const bodyGroup = new THREE.Group();
+    group.add(bodyGroup);
+
+    const root = skeletonClone(ASSETS.templates[gender]);
+    root.traverse((o) => {
+      if (!o.isMesh && !o.isSkinnedMesh) return;
+      o.frustumCulled = false;
+      o.castShadow = true;
+      o.receiveShadow = false;
+    });
+    bodyGroup.add(root);
+
+    let body = null;
+    const matCache = new Map();
+    const hairColor = new THREE.Color(cfg.hair ?? 0x2a1a12);
+    const tint = skinTint(cfg.skin);
+    root.traverse((o) => {
+      if (!o.isMesh && !o.isSkinnedMesh) return;
+      const orig = o.material;
+      if (!orig) return;
+      let m = matCache.get(orig);
+      if (!m) {
+        m = orig.clone();
+        const name = orig.name || '';
+        if (/Superhero/i.test(name)) {
+          m.color.copy(tint);
+          m.roughness = 0.62;
+          m.metalness = 0;
+        } else if (/Hair/i.test(name)) {
+          m.color.copy(hairColor);
+          m.roughness = 0.82;
+          m.metalness = 0;
+        } else if (/Eye/i.test(name)) {
+          m.color.set(0xffffff);
+          m.roughness = 0.35;
+        }
+        m.needsUpdate = true;
+        matCache.set(orig, m);
+      }
+      o.material = m;
+      if (o.isSkinnedMesh && /Superhero/i.test(orig.name || '')) body = o;
+    });
+    if (!body) return null;
+
+    // complexión: flaco, normal o gordo (geometría adaptada)
+    const morph = ASSETS.morphs[gender]?.[bodyType] || ASSETS.morphs[gender].normal;
+    body.geometry = morph.bodyGeo;
+
+    // peinado y barba según el jugador
+    const style = cfg.hairStyle || (gender === 'female' ? 'long' : 'short');
+    const customHairStyle = (style === 'afro' || style === 'curly' || style === 'dreads')
+      ? 'afro'
+      : (style === 'receding' ? 'receding' : null);
+    let chosenHair = null;
+    if (style === 'bald' || customHairStyle) {
+      chosenHair = null;
+    } else if (style === 'long') {
+      chosenHair = 'Hair_Long';
+    } else if (style === 'straight') {
+      chosenHair = gender === 'female' ? 'Hair_Long' : 'Hair_SimpleParted';
+    } else if (style === 'bun') {
+      chosenHair = 'Hair_Buns';
+    } else if (style === 'short') {
+      chosenHair = gender === 'female' ? 'Hair_BuzzedFemale' : (cfg.number % 2 === 1 ? 'Hair_Buzzed' : 'Hair_SimpleParted');
+    } else {
+      chosenHair = gender === 'female' ? 'Hair_Long' : 'Hair_SimpleParted';
+    }
+    const showBeard = gender === 'male' && (!!cfg.beard || !!cfg.mustache);
+    root.traverse((o) => {
+      if (!o.isMesh || !/^Hair_/.test(o.name)) return;
+      if (o.name === 'Hair_Beard') o.visible = showBeard;
+      else o.visible = o.name === chosenHair;
+    });
+    if (customHairStyle) {
+      const customMat = new THREE.MeshStandardMaterial({
+        color: cfg.hair ?? 0x1b1410, roughness: 0.9, metalness: 0,
+      });
+      buildCustomHair(body, customHairStyle, customMat);
+    }
+
+    // ropa de fútbol: camiseta, pantalón, medias y botines
+    const kitGeos = morph.kitGeos;
+    const kitMats = {
+      jersey: new THREE.MeshStandardMaterial({ color: cfg.shirt, roughness: 0.72, metalness: 0.02 }),
+      shorts: new THREE.MeshStandardMaterial({ color: cfg.shorts, roughness: 0.82, metalness: 0.01 }),
+      socks: new THREE.MeshStandardMaterial({ color: cfg.socks ?? 0xf4f4f4, roughness: 0.86, metalness: 0 }),
+      boots: new THREE.MeshStandardMaterial({ color: cfg.shoe ?? 0x252a33, roughness: 0.55, metalness: 0.08 }),
+    };
+    const kitMeshes = {};
+    for (const key of Object.keys(kitGeos)) {
+      const mesh = new THREE.SkinnedMesh(kitGeos[key], kitMats[key]);
+      mesh.name = `Kit_${key}`;
+      mesh.castShadow = true;
+      mesh.receiveShadow = false;
+      mesh.frustumCulled = false;
+      mesh.bind(body.skeleton, body.bindMatrix);
+      mesh.bindMode = body.bindMode || 'attached';
+      mesh.position.copy(body.position);
+      mesh.quaternion.copy(body.quaternion);
+      mesh.scale.copy(body.scale);
+      body.parent.add(mesh);
+      kitMeshes[key] = mesh;
+    }
+
+    // números, nombre y escudo pegados al torso
+    addDecals(root, body, gender, bodyType, cfg, team);
+
+    // animaciones
+    const mixer = new THREE.AnimationMixer(root);
+    const actions = {};
+    const clipNames = [];
+    for (const name of [...LOOP_CLIPS, ...ONCE_CLIPS]) {
+      const clip = ASSETS.clips[name];
+      if (!clip) continue;
+      const act = mixer.clipAction(clip);
+      act.enabled = true;
+      actions[name] = act;
+      clipNames.push(name);
+    }
+    const rig = {
+      gender,
+      mixer,
+      actions,
+      clipNames,
+      currentAction: null,
+      currentName: null,
+      oneShotName: null,
+      oneShotTimer: 0,
+      replayAction: null,
+      deadPlayed: false,
+      stunPlayed: false,
+      hitActive: false,
+      swingActive: false,
+      lastHitFlash: 0,
+      bones: {
+        thighR: root.getObjectByName('thigh_r') || null,
+        calfR: root.getObjectByName('calf_r') || null,
+        footR: root.getObjectByName('foot_r') || null,
+        spine: root.getObjectByName('spine_03') || null,
+      },
+      playLoop(name, fade = 0.14, timeScale = 1) {
+        return rigPlay(this, name, { loop: true, fade, timeScale });
+      },
+      playOnce(name, fade = 0.07, timeScale = 1) {
+        if (!actions[name]) return false;
+        rigPlay(this, name, { loop: false, fade, timeScale, force: true });
+        this.oneShotName = name;
+        this.oneShotTimer = actions[name].getClip().duration / Math.max(0.1, timeScale);
+        return true;
+      },
+      playDead(immediate = false, timeScale = 0.9) {
+        const act = actions['Death01'];
+        if (!act) return false;
+        if (this.currentName === 'Death01' && this.currentAction === act) return true;
+        rigPlay(this, 'Death01', { loop: false, fade: immediate ? 0 : 0.08, timeScale, force: true });
+        this.oneShotName = 'Death01';
+        this.oneShotTimer = act.getClip().duration / Math.max(0.1, timeScale);
+        if (immediate) {
+          act.time = act.getClip().duration;
+          act.paused = true;
+          this.mixer.update(0);
+        }
+        return true;
+      },
+      reset() {
+        this.mixer.stopAllAction();
+        this.currentAction = null;
+        this.currentName = null;
+        this.oneShotName = null;
+        this.oneShotTimer = 0;
+        this.replayAction = null;
+        this.deadPlayed = false;
+        this.stunPlayed = false;
+        this.hitActive = false;
+        this.swingActive = false;
+        this.lastHitFlash = 0;
+        rigPlay(this, 'Idle_Loop', { loop: true, fade: 0, timeScale: 1 });
+      },
+    };
+    rig.reset();
+
+    // sombra de contacto, anillo, estrellas, etiqueta y carga
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.47, 20),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.012;
+    group.add(shadow);
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.50, 0.59, 24),
+      new THREE.MeshBasicMaterial({ color: team.accent, transparent: true, opacity: 0, depthWrite: false })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.018;
+    group.add(ring);
+
+    const stars = new THREE.Group();
+    stars.position.y = 1.96;
+    stars.visible = false;
+    const starMat = new THREE.MeshStandardMaterial({ color: 0xffe14a, emissive: 0xffaa00, emissiveIntensity: 2, roughness: 0.5 });
+    for (let i = 0; i < 3; i++) {
+      const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.06, 0), starMat);
+      st.castShadow = false;
+      stars.add(st);
+    }
+    group.add(stars);
+
+    const chargeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.66, 0.77, 28, 1, 0, 0.01),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide })
+    );
+    chargeRing.rotation.x = -Math.PI / 2;
+    chargeRing.position.y = 0.025;
+    chargeRing.visible = false;
+    group.add(chargeRing);
+
+    const tag = makeTagSprite(opts.tag || cfg.name, team.accent === 0xffd23f ? '#ffd23f' : '#38e8ff');
+    tag.position.y = 2.36;
+    tag.visible = !!opts.showTag;
+    group.add(tag);
+
+    const hand = root.getObjectByName('hand_r');
+    const itemAnchor = new THREE.Group();
+    itemAnchor.name = 'ItemAnchor';
+    if (hand) {
+      hand.add(itemAnchor);
+      itemAnchor.position.set(0, 0.075, 0.02);
+    } else {
+      bodyGroup.add(itemAnchor);
+      itemAnchor.position.set(0.33, 1.05, 0.18);
+    }
+
+    const dummyA = new THREE.Object3D();
+    const dummyB = new THREE.Object3D();
+    group.userData.parts = {
+      bodyGroup,
+      torso: kitMeshes.jersey,
+      head: root.getObjectByName('Head') || dummyA,
+      skull: null,
+      leftLeg: dummyA, rightLeg: dummyB,
+      leftThigh: dummyA, rightThigh: dummyB,
+      leftShin: dummyA, rightShin: dummyB,
+      leftArm: dummyA, rightArm: dummyB,
+      leftUpperArm: dummyA, rightUpperArm: dummyB,
+      leftForearm: dummyA, rightForearm: dummyB,
+      itemAnchor, shadow, ring, stars, chargeRing, tag,
+      rig,
+    };
+    group.userData.rig = rig;
+    group.userData.rigged = true;
+    group.userData.team = teamId;
+    group.userData.isGK = isGK;
+    group.userData.cfg = cfg;
+    group.userData.runPhase = Math.random() * Math.PI * 2;
+    // Recursos propios del jugador (geometrías únicas, materiales clonados y
+    // texturas de decals/tag). Las geometrías base y texturas del GLB son
+    // compartidas y NO se deben disponer al reconstruir jugadores.
+    const sharedGeos = new Set();
+    const sharedTexs = new Set();
+    const template = ASSETS.templates[gender];
+    if (template) {
+      template.traverse((o) => {
+        if (o.geometry) sharedGeos.add(o.geometry);
+        const list = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        for (const m of list) if (m.map) sharedTexs.add(m.map);
+      });
+    }
+    const morphSet = ASSETS.morphs[gender]?.[bodyType];
+    if (morphSet) {
+      if (morphSet.bodyGeo) sharedGeos.add(morphSet.bodyGeo);
+      for (const kg of Object.values(morphSet.kitGeos || {})) sharedGeos.add(kg);
+    }
+    const geos = new Set(), mats = new Set(), texs = new Set();
+    group.traverse((o) => {
+      if (o.geometry && !sharedGeos.has(o.geometry)) geos.add(o.geometry);
+      const list = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (const m of list) {
+        mats.add(m);
+        if (m.map && !sharedTexs.has(m.map)) texs.add(m.map);
+      }
+    });
+    group.userData.owned = { geometries: [...geos], materials: [...mats], textures: [...texs] };
+    return group;
+  } catch (e) {
+    console.warn('No se pudo construir el personaje 3D:', e);
+    return null;
+  }
+}
+
+export function applyRigKick(rig, kickAnim) {
+  if (!rig || kickAnim <= 0) return;
+  const t = 1 - kickAnim / 0.26;
+  const k = Math.sin(Math.max(0, Math.min(1, t)) * Math.PI);
+  const { thighR, calfR, footR } = rig.bones;
+  if (thighR) thighR.quaternion.multiply(_q.setFromAxisAngle(AXIS_X, -1.15 * k));
+  if (calfR) calfR.quaternion.multiply(_q.setFromAxisAngle(AXIS_X, 0.65 * k));
+  if (footR) footR.quaternion.multiply(_q.setFromAxisAngle(AXIS_X, 0.28 * k));
+}

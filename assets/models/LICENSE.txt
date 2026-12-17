@@ -1,0 +1,31 @@
+Modelos 3D de personas y animaciones para TOLO CALLEJERO 3D
+==========================================================
+
+Archivos incluidos (optimizados para el juego):
+- player_male.glb
+- player_female.glb
+- player_anims.glb
+- dog_shiba.glb  (Quaternius — Ultimate Animated Animal Pack)
+- bird_jay.glb   (Quaternius — Bird, vía Poly Pizza)
+
+Fuente original:
+- Universal Base Characters (Standard) — Quaternius
+  https://quaternius.com/packs/universalbasecharacters.html
+- Universal Animation Library (Standard) — Quaternius
+  https://quaternius.com/packs/universalanimationlibrary.html
+- Ultimate Animated Animal Pack — Quaternius
+  https://quaternius.com/packs/ultimateanimatedanimals.html
+- Bird (Quaternius) — Poly Pizza
+  https://poly.pizza/m/gYYC0gYMnw
+
+Licencia: CC0 1.0 Universal (Public Domain Dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Se incluyen los archivos originales de licencia en:
+- assets/models/LICENSE_Universal_Base_Characters.txt
+- assets/models/LICENSE_Universal_Animation_Library.txt
+
+Modelos y animaciones por @Quaternius (https://quaternius.com).
+Optimización: texturas reducidas a 1024/256 px, mapas normales/roughness
+eliminados, animaciones recortadas a las usadas por el juego y mallas de
+ropa, pelo y números agregadas en tiempo de ejecución.
