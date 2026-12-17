@@ -336,6 +336,7 @@ export class Game {
       invuln: isPlayer ? 0.8 : 0.4,
       attackCd: 0, attackAnim: 0, attackSide: 0,
       attackCharging: false, attackCharge: 0, chargeSide: 0, _chargeSndCd: 0,
+      slowTimer: 0, stunTimer: 0,
       pitch: 0,
       hitFlash: 0, bumperCd: 0, carCd: 0,
       finished: false, finishPlace: 0, finishTime: 0,
@@ -497,6 +498,8 @@ export class Game {
     cop.attackAnim = Math.max(0, cop.attackAnim - dt);
     cop.ramCd = Math.max(0, cop.ramCd - dt);
     cop.invuln = Math.max(0, cop.invuln - dt);
+    cop.slowTimer = Math.max(0, (cop.slowTimer || 0) - dt);
+    cop.stunTimer = Math.max(0, (cop.stunTimer || 0) - dt);
     if (cop.crashed) {
       this.updateCrashedState(cop, dt);
       return;
@@ -754,6 +757,7 @@ export class Game {
     r.crashRiderVel?.set(0, 0, 0);
     r.crashRiderSpin?.set(0, 0, 0);
     if (r.attackCharging) { r.attackCharging = false; r.attackCharge = 0; r.chargeSide = 0; }
+    r.slowTimer = 0; r.stunTimer = 0;
     lean.rotation.x = 0; lean.rotation.z = 0; lean.position.y = 0;
     r.pitch = 0;
   }
@@ -1103,6 +1107,8 @@ export class Game {
       r.invuln = Math.max(0, r.invuln - dt);
       r.bumperCd = Math.max(0, r.bumperCd - dt);
       r.carCd = Math.max(0, r.carCd - dt);
+      r.slowTimer = Math.max(0, (r.slowTimer || 0) - dt);
+      r.stunTimer = Math.max(0, (r.stunTimer || 0) - dt);
       if (r.attackAnim > 0) r.attackAnim = Math.max(0, r.attackAnim - dt);
 
       if (r.crashed) {
@@ -1151,10 +1157,12 @@ export class Game {
     }
     const targetMax = aiMax * rubber;
     const sling = r.isPlayer && this.slingshot > 0 && !r.crashed;
-    const capSpeed = targetMax * (sling ? 1.085 : 1);
+    const statusMul = Math.max(0.3, (r.stunTimer > 0 ? 0.5 : 1) * (r.slowTimer > 0 ? 0.66 : 1));
+    const stunned = r.stunTimer > 0;
+    const capSpeed = targetMax * (sling ? 1.085 : 1) * statusMul;
     let maxSpeed = capSpeed * (r.boosting ? BOOST_MULT : 1);
 
-    if (c.boost && r.boost > 3 && r.speed > 7) {
+    if (c.boost && r.boost > 3 && r.speed > 7 && !stunned) {
       if (!r.boosting) {
         r.boosting = true;
         if (r.isPlayer) {
@@ -1170,9 +1178,11 @@ export class Game {
       r.boost = Math.min(100, r.boost + BOOST_REGEN * dt);
     }
 
-    if (c.accel && !c.brake) {
-      const acc = (r.boosting ? 26 : r.accel) * (sling ? 1.24 : 1);
+    if (c.accel && !c.brake && !stunned) {
+      const acc = (r.boosting ? 26 : r.accel) * (sling ? 1.24 : 1) * statusMul;
       r.speed += acc * Math.max(0.06, 1 - (r.speed / maxSpeed) * 0.88) * dt;
+    } else if (stunned) {
+      r.speed -= 9 * dt;
     } else if (c.brake) {
       r.speed -= 34 * dt;
     } else {
@@ -1182,7 +1192,7 @@ export class Game {
     r.speed = clamp(r.speed, 0, maxSpeed);
 
     // manejo lateral con inercia y cabeceo de suspensión
-    const targetSteer = clamp(c.steer || 0, -1, 1);
+    const targetSteer = clamp(c.steer || 0, -1, 1) * (stunned ? 0.25 : 1);
     r.steer = damp(r.steer, targetSteer, 8.5, dt);
     r.x += r.steer * (3.45 + r.speed * 0.082) * dt;
     if (c.brake) r.pitch = damp(r.pitch, -0.085, 8, dt);
@@ -1240,6 +1250,9 @@ export class Game {
     b.wheelF.rotation.x -= spin;
     b.wheelR.rotation.x -= spin;
     b.wheelF.rotation.y = r.steer * 0.22;
+    // chispitas de taser / agua en el rival con estado alterado
+    if (r.stunTimer > 0 && chance(dt * 22)) this.fx.sparks({ x: cx + r.x, y: 1.05, z: -r.distance }, 0x66d9ff, 2, 4);
+    else if (r.slowTimer > 0 && chance(dt * 12)) this.fx.sparks({ x: cx + r.x, y: 0.9, z: -r.distance }, 0xbfe7ff, 1, 3);
     // rocío de lluvia levanta la rueda trasera en la ruta mojada
     if (route.rain && !this.lowQuality && r.speed > 9 && chance(dt * (r.isPlayer ? 34 : 14))) {
       this.fx.spray({ x: cx + r.x - r.steer * 0.18, y: 0.18, z: -r.distance + 0.82 }, r.isPlayer ? 2 : 1, r.speed);
@@ -1318,6 +1331,9 @@ export class Game {
 
     if (r.finished) {
       return { accel: false, brake: true, steer: 0 };
+    }
+    if (r.stunTimer > 0) {
+      return { accel: false, brake: false, steer: 0, boost: false };
     }
 
     // elegir carril objetivo: esquivar tráfico, buscar armas o adelantar
@@ -1607,7 +1623,7 @@ export class Game {
   // ---------------------------------------------------------
   updatePlayerAttack(dt, ctrl, player = this.player) {
     if (!player) return;
-    if (player.crashed || player.finished || this.state !== 'race') {
+    if (player.crashed || player.finished || this.state !== 'race' || player.stunTimer > 0) {
       if (player.attackCharging) { player.attackCharging = false; player.attackCharge = 0; player.chargeSide = 0; }
       return;
     }
@@ -1796,7 +1812,7 @@ export class Game {
   //  Combate
   // ---------------------------------------------------------
   attemptAttack(racer, side, powerMult = 1, charge = 0) {
-    if (!racer || racer.crashed || racer.attackCd > 0 || racer.finished) return false;
+    if (!racer || racer.crashed || racer.attackCd > 0 || racer.finished || racer.stunTimer > 0) return false;
     if (this.state !== 'race') return false;
     charge = clamp(Number(charge) || 0, 0, 1);
     powerMult = clamp(Number(powerMult) || 1, 0.5, 2.2);
@@ -1853,6 +1869,8 @@ export class Game {
       if (dmg > 0) {
         target.hp = Math.max(0, target.hp - dmg);
         target.hitFlash = 0.28;
+        if (w.slow) target.slowTimer = Math.max(target.slowTimer || 0, w.slow);
+        if (w.stun) target.stunTimer = Math.max(target.stunTimer || 0, w.stun);
         const knock = w.knock || 0.5;
         const knockPower = (1 + charge * 1.9) / Math.max(0.68, stability);
         target.speed *= Math.max(0.3, 1 - (0.12 + charge * 0.14) * knock * knockPower);

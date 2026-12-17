@@ -22,7 +22,16 @@ CONTROLES
   Mando: RT acelerar, LT frenar, stick manejar, X/B golpear, A nitro, Y bocina.
   Tactil: botones en pantalla (se activan solos en Android o con ?touch=1).
 
-ARMAS Y OBJETOS
+ARMAS Y OBJETOS (21)
+  Palo Grueso, Cadena, Martillo, Casco (escudo), Chancla, Pepino Cohombro,
+  Bocina (bocinazo en area), Presa de Pavo (recupera vida), Extintor (area
+  que frena), Silla, Taser (aturde y bloquea ataques), Mortadela Voladora,
+  Ladrillo, Pescado (frena), Sarten, Manguera (area que frena), Rastrillo
+  (frena), Bolillo de Tombo, Globo de Agua (area que frena), Bomba de Humo
+  (aturde en area) y Cascara de Platano (resbala y frena).
+  Se agarran pasando por encima y tienen usos limitados.
+
+ARMAS CLASICAS
   Palo Grueso, Cadena, Martillo, Casco (escudo), Chancla, Pepino Cohombro,
   Bocina (golpe en area) y Presa de Pavo (recupera vida).
   Se agarran pasando por encima y tienen usos limitados.

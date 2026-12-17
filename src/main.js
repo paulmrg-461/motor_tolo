@@ -10,7 +10,7 @@ import { Game } from './game.js';
 import { UI } from './ui.js';
 import { loadRiggedAssets } from './rigged.js';
 import { roadCenter, roadSlope } from './world.js';
-import { RIDERS } from './const.js';
+import { RIDERS, WEAPONS } from './const.js';
 import { clamp, damp } from './utils.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -326,7 +326,7 @@ async function boot() {
 
   // API de depuración y pruebas
   window.__TOLO__ = {
-    game, ui, audio, input, fx, scene, renderer, camera, THREE, lowQuality, RIDERS, composer, bloomPass, updateEnvironment,
+    game, ui, audio, input, fx, scene, renderer, camera, THREE, lowQuality, RIDERS, WEAPONS, composer, bloomPass, updateEnvironment,
     step(seconds = 0.1, dt = 1 / 60) {
       const n = Math.max(1, Math.ceil(seconds / dt));
       for (let i = 0; i < n; i++) {

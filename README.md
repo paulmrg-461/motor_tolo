@@ -58,7 +58,7 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **41 pilotos diversos + La Tomba:** están todos los personajes del fútbol callejero, ahora en moto: los 12 originales (Vitor Tolo, Jorge Nitales, Juanca Corrales, Andres Bravolas, Lola Mera, Edgar Gajo, Cilia Pretel Gallo, Davincho Chito, Elsa Polindo, Aquiles Castro, Rosa Mesa, Hetor Toleado Rico) y los demás cracks: Juan Erexion, Larry Capija, Larry Canonga, Mari Conazo, Elver Gadura, Steven Oso, Luchin Bolanos, Gabriel Cholillo, Yola Rayo, Benito Camelo, Robert Galarga, Elsa Capunta, Yositoko Tukuka, Ailen Tejas, Elba Ginon, Elvio Lao, Kerry Copito, Zoila Cerda, Monica Galindo, Paco Gerte, Rosa Melpito, Susana Oria, Teodoro Elano, Rosa Melcacho, Alma Marcela Gozo, Ema Maria Rico, Ana Lisa Melano, Cesar Noso y Debora Melo. Hombres y mujeres, pieles y complexiones distintas (grandes, hábiles, gorditos y flacos) repartidos en sus equipos/barrios (Verdes, Amarillos, Rosadas, Naranjas, Morados y Dorados), con stats propias y selector rápido en el garaje.
 - **Motos 3D procedurales:** sport, cruiser y touring con llantas, motor, escape, farol, espejos, alforjas, número y llama de nitro. Se pueden pintar en 8 colores + color original del piloto.
 - **Combate:** puñetazos a izquierda y derecha; los golpes bajan vida, empujan y muestran números de daño. Si la vida llega a cero, el rival cae y vuelve en unos segundos.
-- **8 objetos / armas:** 🪵 Palo Grueso, ⛓️ Cadena, 🔨 Martillo, 🪖 Casco (escudo azul + cabezazo), 🩴 Chancla, 🥒 Pepino Cohombro, 📣 Bocina (bocinazo en área) y 🍗 Presa de Pavo (recupera vida). Se recogen pasando por encima; tienen usos limitados.
+- **21 objetos / armas (los mismos del fútbol):** pasá por encima para agarrarlos. 🪵 Palo Grueso, ⛓️ Cadena, 🔨 Martillo, 🪖 Casco (escudo), 🩴 Chancla, 🥒 Pepino Cohombro, 📣 Bocina (bocinazo en área), 🍗 Presa de Pavo (recupera vida), 🧯 Extintor (área que frena), 🪑 Silla, ⚡ Taser (aturde y bloquea ataques), 🥓 Mortadela Voladora, 🧱 Ladrillo, 🐟 Pescado (frena), 🍳 Sartén, 🚿 Manguera (área que frena), 🧹 Rastrillo (frena), 🥖 Bolillo de Tombo, 🎈 Globo de Agua (área que frena), 💣 Bomba de Humo (aturde en área) y 🍌 Cáscara de Plátano (resbala y frena). Todos tienen modelo 3D, icono, usos y sonido propios; los efectos de **aturdimiento** y **resbalón** reducen velocidad/control y se ven con chispitas.
 - **Tráfico y peligros:** autos lentos por los carriles que se reciclan, choques con daño y derrape en la barrera. En la ruta nocturna caen rayos que lastiman a los rivales.
 - **Copa del Barrio (campeonato de 4 fechas):** modo copa con MercaYork → Palo Grande → Pichinguillo → El Chochal. Puntos por fecha **10-7-5-3-2-1**, tabla general persistente, siguiente fecha desde resultados, campeón con trofeo y contador de copas. Mientras la copa está activa quedan fijos piloto, ruta y dificultad; podés abandonarla desde el menú para volver al modo amistoso.
 - **Peso y resistencia reales:** los pilotos **grandes/gorditos** tienen más vida, reciben menos daño, aguantan más los empujones y necesitan más carga para ser desmontados; los **chiquitos/flacos** son más frágiles y salen volando antes, pero su moto **acelera y corre más** porque pesan menos. La diferencia se ve en el modelo 3D, las barras del garaje y las estadísticas internas.
@@ -113,7 +113,7 @@ moto, estilo, nombre, número y colores de equipo/barrio.
 
 ## Pruebas
 
-`npm test` levanta Chromium headless y valida 45 pruebas de humo:
+`npm test` levanta Chromium headless y valida 47 pruebas de humo:
 
 - arranque, carga y menú;
 - 6 motos 3D con pilotos GLB y garaje;
@@ -132,7 +132,8 @@ moto, estilo, nombre, número y colores de equipo/barrio.
 - movimiento realista: inclinación de moto/piloto y cabeceo al frenar;
 - Copa del Barrio completa: 4 fechas, puntos, tabla persistente, campeón, nueva copa y abandono;
 - modo táctil en 844×390 con botones etiquetados y sin solapes;
-- calidad alta: compositor bloom, entorno PMREM, sombras reales y pintura física; sin errores de consola.
+- 21 objetos con modelos 3D, taser que aturde, extintor y bomba en área;
+- calidad alta: compositor bloom, entorno PMREM, sombras reales, MSAA, mapas de asfalto y pintura física; sin errores de consola.
 
 ## Créditos
 

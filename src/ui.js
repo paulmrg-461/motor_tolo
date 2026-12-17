@@ -606,7 +606,7 @@ export class UI {
     $('helpContent').innerHTML = `
       <p style="margin:0 0 6px">Llegá primero a la meta en la moto, pero acá <b>se vale todo</b>: repartí golpes, agarrá armas y esquivá el tráfico.</p>
       <div class="help-grid">${keys}</div>
-      <div class="help-tip"><b>ARMAS:</b> pasá por encima de los objetos brillantes para agarrarlos. 🪵 Palo, ⛓️ Cadena, 🔨 Martillo, 🪖 Casco (escudo), 🩴 Chancla, 🥒 Pepino, 📣 Bocina (golpe en área) y 🍗 Presa de Pavo (recupera vida).</div>
+      <div class="help-tip"><b>ARMAS · 21 OBJETOS:</b> pasá por encima de los brillantes para agarrarlos. 🪵 Palo, ⛓️ Cadena, 🔨 Martillo, 🪖 Casco (escudo), 🩴 Chancla, 🥒 Pepino, 📣 Bocina (área), 🍗 Presa de Pavo (cura vida), 🧯 Extintor (área + frena), 🪑 Silla, ⚡ Taser (aturde), 🥓 Mortadela, 🧱 Ladrillo, 🐟 Pescado (frena), 🍳 Sartén, 🚿 Manguera (área + frena), 🧹 Rastrillo (frena), 🥖 Bolillo, 🎈 Globo (área + frena), 💣 Bomba (aturde en área) y 🍌 Plátano (resbala y frena).</div>
       <div class="help-tip"><b>NITRO:</b> con ESPACIO o el botón 🔥 acelerás al máximo; se recarga solo. La bocina/pepo de guerra de la tecla F empuja a los rivales cercanos.</div>
       <div class="help-tip"><b>GOLPE CARGADO:</b> mantené Q/E (o el botón 👊) para cargar el golpe; al soltar pega mucho más duro y, si la carga es suficiente, <b>desmonta al rival</b>. Los grandotes y gorditos aguantan más; los chiquitos y flacos salen volando más fácil, pero su moto corre y acelera un poco más.</div>
       <div class="help-tip"><b>OJO:</b> si te tiran al piso volvés en un par de segundos. Si agarrás el casco te protege el siguiente golpe. En la ruta nocturna caen rayos...</div>

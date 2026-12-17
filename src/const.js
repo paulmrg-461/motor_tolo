@@ -398,11 +398,66 @@ export const WEAPONS = {
     id: 'pavo', name: 'Presa de Pavo', icon: '🍗', damage: 0, heal: 38,
     reach: 0, cooldown: 0, uses: 1, pickupOnly: true,
   },
+  extintor: {
+    id: 'extintor', name: 'Extintor', icon: '🧯', damage: 8, reach: 4.2, cooldown: 1.05,
+    uses: 3, hitSound: 'spray', knock: 0.6, area: true, slow: 2.2,
+  },
+  silla: {
+    id: 'silla', name: 'Silla', icon: '🪑', damage: 30, reach: 2.35, cooldown: 0.68,
+    uses: 2, hitSound: 'chair', knock: 1.55,
+  },
+  taser: {
+    id: 'taser', name: 'Taser', icon: '⚡', damage: 12, reach: 2.6, cooldown: 0.85,
+    uses: 2, hitSound: 'zap', knock: 0.5, stun: 1.35,
+  },
+  mortadela: {
+    id: 'mortadela', name: 'Mortadela Voladora', icon: '🥓', damage: 16, reach: 3.1, cooldown: 0.5,
+    uses: 3, hitSound: 'slap', knock: 0.8,
+  },
+  ladrillo: {
+    id: 'ladrillo', name: 'Ladrillo', icon: '🧱', damage: 38, reach: 2.0, cooldown: 0.9,
+    uses: 1, hitSound: 'brick', knock: 1.9,
+  },
+  pescado: {
+    id: 'pescado', name: 'Pescado', icon: '🐟', damage: 15, reach: 2.35, cooldown: 0.42,
+    uses: 5, hitSound: 'fish', knock: 0.7, slow: 1.8,
+  },
+  sarten: {
+    id: 'sarten', name: 'Sartén', icon: '🍳', damage: 26, reach: 2.2, cooldown: 0.55,
+    uses: 4, hitSound: 'pan', knock: 1.25,
+  },
+  manguera: {
+    id: 'manguera', name: 'Manguera', icon: '🚿', damage: 5, reach: 4.0, cooldown: 1.0,
+    uses: 3, hitSound: 'hose', knock: 0.5, area: true, slow: 2.4,
+  },
+  rastrillo: {
+    id: 'rastrillo', name: 'Rastrillo', icon: '🧹', damage: 14, reach: 2.5, cooldown: 0.55,
+    uses: 4, hitSound: 'rake', knock: 0.8, slow: 1.6,
+  },
+  bolillo: {
+    id: 'bolillo', name: 'Bolillo de Tombo', icon: '🥖', damage: 14, reach: 2.5, cooldown: 0.36,
+    uses: 6, hitSound: 'baton', knock: 0.75,
+  },
+  globo: {
+    id: 'globo', name: 'Globo de Agua', icon: '🎈', damage: 6, reach: 4.2, cooldown: 0.95,
+    uses: 2, hitSound: 'splash', knock: 0.9, area: true, slow: 2.6,
+  },
+  bomba: {
+    id: 'bomba', name: 'Bomba de Humo', icon: '💣', damage: 5, reach: 4.5, cooldown: 1.15,
+    uses: 2, hitSound: 'smoke', knock: 0.6, area: true, stun: 1.2,
+  },
+  platano: {
+    id: 'platano', name: 'Cáscara de Plátano', icon: '🍌', damage: 10, reach: 2.1, cooldown: 0.45,
+    uses: 3, hitSound: 'slap', knock: 0.6, slow: 2.2,
+  },
 };
 
 export const PICKUP_POOL = [
-  ['palo', 16], ['cadena', 12], ['martillo', 9], ['chancla', 13],
-  ['pepino', 12], ['casco', 13], ['bocina', 8], ['pavo', 12],
+  ['palo', 11], ['cadena', 8], ['martillo', 6], ['chancla', 9],
+  ['pepino', 8], ['casco', 8], ['bocina', 5], ['pavo', 8],
+  ['extintor', 7], ['silla', 6], ['taser', 4], ['mortadela', 7],
+  ['ladrillo', 4], ['pescado', 7], ['sarten', 5], ['manguera', 6],
+  ['rastrillo', 6], ['bolillo', 8], ['globo', 5], ['bomba', 4], ['platano', 7],
 ];
 
 export const SPONSORS = [

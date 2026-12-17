@@ -531,6 +531,73 @@ const trafficHit = await p.evaluate(() => {
 });
 check('tráfico en la vía y choque con auto', trafficHit.cars >= 4 && trafficHit.speedDrop && trafficHit.hpDrop && trafficHit.moved, JSON.stringify(trafficHit));
 
+const weaponsTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player, W = T.WEAPONS;
+  const itemKeys = Object.keys(W).filter((k) => k !== 'fists');
+  const bad = [];
+  let healed = false;
+  for (const k of itemKeys) {
+    const def = W[k];
+    pl.hp = Math.round(pl.maxHp * 0.5);
+    if (def.heal) {
+      const before = pl.hp;
+      g.givePickup(pl, { type: k });
+      if (pl.hp > before) healed = true;
+    } else {
+      g.givePickup(pl, { type: k });
+      if (pl.weapon !== k || !pl.heldWeapon || !pl.heldWeapon.children.length) bad.push(k);
+    }
+  }
+  // limpiar arma y preparar duelo
+  pl.weapon = 'fists'; pl.uses = Infinity; g.attachWeapon(pl);
+  g.state = 'race'; g.heat = 0; g.copCooldown = 9; g.deactivateCop();
+  const rivals = g.racers.filter((r) => !r.isPlayer);
+  const [rA, rB] = rivals;
+  const setup = (target) => {
+    for (const r of g.racers) {
+      if (r !== pl && r !== target && r !== rB) { r.distance = 1600; r.x = -6; r.crashed = false; r.finished = false; }
+    }
+    pl.distance = 500; pl.x = 0; pl.speed = 22; pl.crashed = false; pl.finished = false; pl.hp = pl.maxHp;
+    pl.stunTimer = 0; pl.slowTimer = 0; pl.attackCd = 0; pl.attackCharging = false; pl.attackCharge = 0;
+    target.distance = 500; target.x = 1.05; target.hp = target.maxHp; target.shield = 0; target.crashed = false;
+    target.finished = false; target.slowTimer = 0; target.stunTimer = 0; target.attackCd = 0; target.weapon = 'fists';
+  };
+  // taser: aturde e impide atacar
+  setup(rA);
+  g.givePickup(pl, { type: 'taser' }); pl.attackCd = 0;
+  const stunHit = g.attemptAttack(pl, 1);
+  const stun = { hit: stunHit, timer: rA.stunTimer, slowed: rA.slowTimer, hpDrop: rA.maxHp - rA.hp };
+  rA.attackCd = 0; rA.distance = pl.distance; rA.x = pl.x + 1.0;
+  const stunnedCantAttack = g.attemptAttack(rA, -1, 1, 0) === false;
+  // extintor: área que frena a varios
+  pl.weapon = 'fists'; g.attachWeapon(pl);
+  for (const r of [rA, rB]) { r.distance = pl.distance; r.x = pl.x - 1.2; r.hp = r.maxHp; r.crashed = false; r.finished = false; r.slowTimer = 0; r.stunTimer = 0; }
+  rB.x = pl.x - 2.2;
+  g.givePickup(pl, { type: 'extintor' }); pl.attackCd = 0;
+  const extHit = g.attemptAttack(pl, -1);
+  const ext = { hit: extHit, slowA: rA.slowTimer, slowB: rB.slowTimer, stunA: rA.stunTimer };
+  // bomba: aturde en área a varios
+  pl.weapon = 'fists'; g.attachWeapon(pl);
+  for (const r of [rA, rB]) { r.distance = pl.distance; r.x = pl.x - 1.2; r.hp = r.maxHp; r.slowTimer = 0; r.stunTimer = 0; }
+  rB.x = pl.x - 2.1;
+  g.givePickup(pl, { type: 'bomba' }); pl.attackCd = 0;
+  const bombHit = g.attemptAttack(pl, -1);
+  const bomb = { hit: bombHit, stunA: rA.stunTimer, stunB: rB.stunTimer };
+  // limpiar para las pruebas siguientes
+  pl.weapon = 'fists'; pl.uses = Infinity; g.attachWeapon(pl);
+  for (const r of g.racers) { r.crashed = false; r.finished = false; r.slowTimer = 0; r.stunTimer = 0; r.attackCd = 0; r.hp = r.maxHp; }
+  pl.hp = pl.maxHp; pl.stunTimer = 0; pl.slowTimer = 0; pl.attackCharging = false; pl.attackCharge = 0;
+  g.deactivateCop(); g.heat = 0; g.copCooldown = 9;
+  return {
+    total: itemKeys.length, bad, healed,
+    allHaveIcon: itemKeys.every((k) => W[k].icon && W[k].name && W[k].uses > 0),
+    hasNew: ['extintor', 'silla', 'taser', 'mortadela', 'ladrillo', 'pescado', 'sarten', 'manguera', 'rastrillo', 'bolillo', 'globo', 'bomba', 'platano'].every((k) => itemKeys.includes(k)),
+    stun, stunnedCantAttack, ext, bomb,
+  };
+});
+check('21 objetos del fútbol con modelos 3D, curación y efectos', weaponsTest.total === 21 && weaponsTest.bad.length === 0 && weaponsTest.healed && weaponsTest.allHaveIcon && weaponsTest.hasNew, JSON.stringify({ total: weaponsTest.total, bad: weaponsTest.bad, healed: weaponsTest.healed }));
+check('efectos de armas: taser aturde, extintor frena en área y bomba aturde a varios', weaponsTest.stun.hit && weaponsTest.stun.timer > 0.8 && weaponsTest.stun.slowed === 0 && weaponsTest.stun.hpDrop > 0 && weaponsTest.stunnedCantAttack && weaponsTest.ext.hit && weaponsTest.ext.slowA > 1.5 && weaponsTest.ext.slowB > 1.5 && weaponsTest.ext.stunA === 0 && weaponsTest.bomb.hit && weaponsTest.bomb.stunA > 0.8 && weaponsTest.bomb.stunB > 0.8, JSON.stringify({ stun: weaponsTest.stun, ext: weaponsTest.ext, bomb: weaponsTest.bomb }));
+
 const voiceCheck = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game;
   const v = g.audio.voice;

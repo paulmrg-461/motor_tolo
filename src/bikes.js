@@ -385,6 +385,174 @@ export function makeWeaponModel(type) {
       g.rotation.z = 0.15;
       break;
     }
+    case 'extintor': {
+      const red = mat(0xd8342b, { roughness: 0.38, metalness: 0.35, envMapIntensity: 1.0 });
+      g.add(mesh(new THREE.CylinderGeometry(0.12, 0.13, 0.48, 14), red, 0, 0.34, 0));
+      g.add(mesh(new THREE.SphereGeometry(0.12, 12, 8), red, 0, 0.58, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.16, 8), metal, 0, 0.69, 0));
+      const hose = mesh(new THREE.TorusGeometry(0.15, 0.022, 6, 12, Math.PI * 1.3), dark, 0.12, 0.52, 0);
+      hose.rotation.z = -0.5;
+      g.add(hose);
+      const gauge = mesh(new THREE.CircleGeometry(0.055, 12), accent, 0, 0.42, -0.132);
+      gauge.rotation.y = Math.PI;
+      g.add(gauge);
+      g.add(mesh(new THREE.BoxGeometry(0.1, 0.035, 0.05), accent, 0, 0.74, 0));
+      g.rotation.z = -0.12;
+      break;
+    }
+    case 'silla': {
+      const steel = mat(0xc7ccd6, { roughness: 0.25, metalness: 0.85 });
+      const seatMat = mat(0x8b1e1e, { roughness: 0.7 });
+      g.add(mesh(new THREE.BoxGeometry(0.42, 0.08, 0.42), seatMat, 0, 0.5, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.42, 0.5, 0.08), seatMat, 0, 0.78, 0.17));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const leg = mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.5, 6), steel, sx * 0.17, 0.25, sz * 0.17);
+        g.add(leg);
+      }
+      g.add(mesh(new THREE.BoxGeometry(0.36, 0.03, 0.36), steel, 0, 0.14, 0));
+      g.rotation.z = 0.18;
+      break;
+    }
+    case 'taser': {
+      const body = mat(0xf4c21c, { roughness: 0.45, metalness: 0.2 });
+      g.add(mesh(new THREE.BoxGeometry(0.16, 0.26, 0.18), body, 0, 0.35, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.12, 0.22, 0.12), dark, 0, 0.17, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.1, 0.06, 0.09), dark, 0, 0.37, -0.13));
+      for (const sx of [-1, 1]) {
+        const prong = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.14, 6), metal, sx * 0.04, 0.38, -0.22);
+        prong.rotation.x = Math.PI / 2;
+        g.add(prong);
+        g.add(mesh(new THREE.SphereGeometry(0.018, 6, 5), new THREE.MeshBasicMaterial({ color: 0x66e5ff }), sx * 0.04, 0.38, -0.29));
+      }
+      g.rotation.z = -0.15;
+      break;
+    }
+    case 'mortadela': {
+      const ham = mat(0xd97889, { roughness: 0.55 });
+      const body = mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.62, 14), ham, 0, 0.44, 0);
+      body.rotation.x = Math.PI / 2;
+      g.add(body);
+      for (const sz of [-0.33, 0.33]) {
+        g.add(mesh(new THREE.TorusGeometry(0.085, 0.02, 6, 12), mat(0xf4e4d4, { roughness: 0.75 }), 0, 0.44, sz));
+      }
+      g.add(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.22, 5), metal, 0, 0.25, 0.44));
+      g.rotation.x = 0.2;
+      break;
+    }
+    case 'ladrillo': {
+      const brick = mat(0xa9432d, { roughness: 0.9 });
+      g.add(mesh(new THREE.BoxGeometry(0.28, 0.18, 0.5), brick, 0, 0.42, 0));
+      for (const sx of [-0.045, 0.045]) {
+        g.add(mesh(new THREE.BoxGeometry(0.055, 0.2, 0.075), dark, sx, 0.42, -0.06));
+        g.add(mesh(new THREE.BoxGeometry(0.055, 0.2, 0.075), dark, sx, 0.42, 0.14));
+      }
+      g.rotation.z = 0.25;
+      break;
+    }
+    case 'pescado': {
+      const fishMat = mat(0x7fa9c9, { roughness: 0.35, metalness: 0.25 });
+      const body = mesh(new THREE.SphereGeometry(0.16, 12, 9), fishMat, 0, 0.46, 0);
+      body.scale.set(0.8, 0.72, 1.9);
+      g.add(body);
+      const tail = mesh(new THREE.ConeGeometry(0.13, 0.24, 3), fishMat, 0, 0.46, 0.36);
+      tail.rotation.x = Math.PI / 2;
+      tail.rotation.y = Math.PI / 6;
+      g.add(tail);
+      g.add(mesh(new THREE.SphereGeometry(0.025, 6, 5), dark, 0.09, 0.52, -0.16));
+      const fin = mesh(new THREE.ConeGeometry(0.05, 0.14, 4), fishMat, 0, 0.62, -0.02);
+      fin.rotation.z = 0.3;
+      g.add(fin);
+      g.rotation.x = -0.25;
+      break;
+    }
+    case 'sarten': {
+      const iron = mat(0x23262d, { roughness: 0.42, metalness: 0.7 });
+      const pan = mesh(new THREE.CylinderGeometry(0.26, 0.23, 0.065, 18), iron, 0, 0.46, -0.08);
+      pan.rotation.x = 0.35;
+      g.add(pan);
+      const handle = mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.62, 8), wood, 0, 0.3, 0.55);
+      handle.rotation.x = -0.55;
+      g.add(handle);
+      const eggWhite = mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.018, 16), mat(0xf7f3e6, { roughness: 0.45 }), 0, 0.5, -0.08);
+      eggWhite.rotation.x = 0.35;
+      g.add(eggWhite);
+      g.add(mesh(new THREE.SphereGeometry(0.065, 10, 7), mat(0xffc928, { roughness: 0.4 }), 0.02, 0.54, -0.12));
+      g.rotation.z = 0.12;
+      break;
+    }
+    case 'manguera': {
+      const green = mat(0x2e8b57, { roughness: 0.6 });
+      const coil = mesh(new THREE.TorusGeometry(0.23, 0.055, 7, 16, Math.PI * 1.45), green, 0, 0.38, 0);
+      coil.rotation.y = Math.PI / 2;
+      coil.rotation.z = 0.4;
+      g.add(coil);
+      const nozzle = mesh(new THREE.CylinderGeometry(0.045, 0.065, 0.24, 8), metal, 0.02, 0.64, 0.28);
+      nozzle.rotation.x = 0.9;
+      g.add(nozzle);
+      const nozzleRing = mesh(new THREE.TorusGeometry(0.06, 0.014, 5, 10), accent, 0.02, 0.72, 0.36);
+      nozzleRing.rotation.x = 0.9;
+      g.add(nozzleRing);
+      break;
+    }
+    case 'rastrillo': {
+      g.add(mesh(new THREE.CylinderGeometry(0.028, 0.036, 1.15, 8), wood, 0, 0.58, 0));
+      const head = mesh(new THREE.BoxGeometry(0.46, 0.07, 0.09), metal, 0, 1.15, 0);
+      g.add(head);
+      for (let i = 0; i < 6; i++) {
+        const tooth = mesh(new THREE.CylinderGeometry(0.014, 0.01, 0.2, 5), metal, -0.2 + i * 0.08, 1.26, 0);
+        g.add(tooth);
+      }
+      g.rotation.z = 0.16;
+      break;
+    }
+    case 'bolillo': {
+      const bread = mat(0xd7a354, { roughness: 0.85 });
+      const loaf = mesh(new THREE.CapsuleGeometry(0.085, 0.62, 5, 10), bread, 0, 0.48, 0);
+      loaf.scale.set(1, 1, 0.78);
+      g.add(loaf);
+      for (let i = 0; i < 3; i++) {
+        const slash = mesh(new THREE.BoxGeometry(0.17, 0.018, 0.03), mat(0xf0cf8a, { roughness: 0.8 }), 0, 0.44 + i * 0.14, -0.07);
+        slash.rotation.z = 0.35;
+        g.add(slash);
+      }
+      g.rotation.z = -0.2;
+      break;
+    }
+    case 'globo': {
+      const balloon = mesh(new THREE.SphereGeometry(0.22, 14, 10), new THREE.MeshPhysicalMaterial({
+        color: 0x3aa8ff, roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.78,
+        clearcoat: 1, clearcoatRoughness: 0.08,
+      }), 0, 0.48, 0);
+      balloon.scale.set(1.0, 1.12, 0.92);
+      g.add(balloon);
+      const knot = mesh(new THREE.ConeGeometry(0.06, 0.11, 6), mat(0x2c86d8, { roughness: 0.4 }), 0, 0.22, 0);
+      knot.rotation.x = Math.PI;
+      g.add(knot);
+      g.rotation.z = 0.1;
+      break;
+    }
+    case 'bomba': {
+      g.add(mesh(new THREE.SphereGeometry(0.2, 14, 10), mat(0x20242c, { roughness: 0.38, metalness: 0.45 }), 0, 0.42, 0));
+      g.add(mesh(new THREE.CylinderGeometry(0.055, 0.07, 0.12, 8), dark, 0, 0.64, 0));
+      const fuse = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.18, 5), mat(0xcdb07a, { roughness: 0.9 }), 0.04, 0.75, 0);
+      fuse.rotation.z = -0.45;
+      g.add(fuse);
+      g.add(mesh(new THREE.SphereGeometry(0.03, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffd23f }), 0.1, 0.82, 0));
+      g.add(mesh(new THREE.BoxGeometry(0.42, 0.03, 0.03), accent, 0, 0.48, 0));
+      break;
+    }
+    case 'platano': {
+      const yellow = mat(0xffd23f, { roughness: 0.58 });
+      const peel = mesh(new THREE.TorusGeometry(0.24, 0.055, 7, 14, Math.PI * 1.1), yellow, 0, 0.42, 0);
+      peel.rotation.x = Math.PI / 2;
+      peel.rotation.z = 0.5;
+      g.add(peel);
+      const stem = mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.12, 6), mat(0x5a4a22, { roughness: 0.8 }), 0.2, 0.46, 0.2);
+      stem.rotation.z = -0.6;
+      g.add(stem);
+      g.rotation.z = 0.2;
+      break;
+    }
     default: {
       const glove = mesh(new THREE.SphereGeometry(0.14, 10, 8), mat(0xd9534f, { roughness: 0.8 }), 0, 0.4, 0);
       g.add(glove);
