@@ -27,6 +27,45 @@ function rider(o) {
   };
 }
 
+const FOOTBALL_TEAMS = {
+  verde: { label: 'VERDES PANADERAS', color: 0x2fa84f, dark: 0x145c2a, accent: 0xffd23f },
+  amarillo: { label: 'AMARILLOS BUCARACHESTER', color: 0xffd23f, dark: 0x8a6a00, accent: 0x2f6df6 },
+  rosa: { label: 'ROSADAS PAISA FE', color: 0xff5b8d, dark: 0x8f1d47, accent: 0x38e8ff },
+  naranja: { label: 'NARANJAS CALLEJERAS', color: 0xff8a2a, dark: 0x8a3d00, accent: 0xffffff },
+  morado: { label: 'MORADOS DEL BARRIO', color: 0x8b5cf6, dark: 0x3b1d7a, accent: 0x38e8ff },
+  dorado: { label: 'DORADOS DEL CHOCO', color: 0xffb703, dark: 0x8a5a00, accent: 0x1b2440 },
+};
+
+// Los demás cracks del fútbol callejero, ahora también sobre dos ruedas.
+function squadRider(id, full, teamKey, o = {}) {
+  const t = FOOTBALL_TEAMS[teamKey];
+  const size = o.size || 'normal';
+  const bodyType = o.bodyType || 'normal';
+  return rider({
+    id,
+    name: full.toUpperCase(),
+    full,
+    team: t.label,
+    gender: o.gender || 'male',
+    size,
+    bodyType,
+    build: o.build ?? 1,
+    skin: o.skin,
+    hair: o.hair,
+    hairStyle: o.hairStyle || 'short',
+    beard: !!o.beard,
+    mustache: !!o.mustache,
+    number: o.number ?? 7,
+    shirt: t.color,
+    shorts: t.dark,
+    accent: t.accent,
+    bikeColor: o.bikeColor ?? t.color,
+    bikeAccent: o.bikeAccent ?? t.accent,
+    bikeStyle: o.bikeStyle || (bodyType === 'fat' ? 'cruiser' : size === 'small' ? 'sport' : 'touring'),
+    bio: o.bio || `Crack de ${t.label}: llegó del fútbol callejero a romperla en moto.`,
+  });
+}
+
 // Personajes diversos: los mismos nombres queridos del barrio, ahora en moto.
 export const RIDERS = [
   rider({
@@ -106,6 +145,159 @@ export const RIDERS = [
     mustache: true, shirt: 0x2fa84f, shorts: 0x173a22, accent: 0xffd23f,
     bikeColor: 0x15803d, bikeAccent: 0xffd23f, number: 13, bikeStyle: 'cruiser',
     bio: 'Leyenda del rebusque sobre dos ruedas.',
+  }),
+
+  // ---- Los demás personajes del fútbol callejero (41 pilotos en total) ----
+  // Verdes Panaderas
+  squadRider('juanerexion', 'Juan Erexion', 'verde', {
+    size: 'small', bodyType: 'thin', build: 0.98, skin: 0x3f2519, hair: 0x100c0a,
+    hairStyle: 'afro', number: 10, beard: false,
+    bio: 'Extremo verdugo de las panaderías: pura velocidad y regate en moto.',
+  }),
+  squadRider('larrycapija', 'Larry Capija', 'verde', {
+    size: 'normal', bodyType: 'normal', build: 1.0, skin: 0xf7d3b5, hair: 0x4a2f1c,
+    hairStyle: 'bald', number: 5, beard: true,
+    bio: 'El capo de las panaderas: cabeza fría y mano pesada.',
+  }),
+  squadRider('larrycanonga', 'Larry Canonga', 'verde', {
+    size: 'big', bodyType: 'fat', build: 1.06, skin: 0x5c3622, hair: 0x120e0c,
+    hairStyle: 'straight', number: 9,
+    bio: 'Canonga de verdad: donde pone la moto, nadie pasa.',
+  }),
+  squadRider('mariconazo', 'Mari Conazo', 'verde', {
+    gender: 'female', size: 'small', bodyType: 'normal', build: 0.95, skin: 0xffe3cc,
+    hair: 0x2a1a12, hairStyle: 'long', number: 1,
+    bio: 'La reina de las panaderas: se mete por cualquier hueco.',
+  }),
+  // Amarillos Bucarachester
+  squadRider('elvergadura', 'Elver Gadura', 'amarillo', {
+    size: 'big', bodyType: 'fat', build: 1.04, skin: 0x3a2318, hair: 0x0d0b0a,
+    hairStyle: 'afro', number: 7, mustache: true,
+    bio: 'Elver Gadura, el músculo amarillo que empuja sin pedir permiso.',
+  }),
+  squadRider('stevenoso', 'Steven Oso', 'amarillo', {
+    size: 'big', bodyType: 'fat', build: 1.02, skin: 0xffe0c4, hair: 0x6b4a2e,
+    hairStyle: 'straight', number: 3, beard: true,
+    bio: 'Oso de Bucarachester: abraza la curva y no suelta el acelerador.',
+  }),
+  squadRider('luchinbolanos', 'Luchin Bolanos', 'amarillo', {
+    size: 'small', bodyType: 'thin', build: 1.02, skin: 0x2f1c14, hair: 0x0b0a09,
+    hairStyle: 'bald', number: 11,
+    bio: 'Luchín es puro nervio: pasa pegado al tráfico como si nada.',
+  }),
+  squadRider('gabrielcholillo', 'Gabriel Cholillo', 'amarillo', {
+    size: 'normal', bodyType: 'normal', build: 1.0, skin: 0xb57a52, hair: 0x24170f,
+    hairStyle: 'receding', number: 9, beard: true,
+    bio: 'El Cholillo corre fino y golpea con la precisión de un reloj.',
+  }),
+  squadRider('yolarayo', 'Yola Rayo', 'amarillo', {
+    gender: 'female', size: 'small', bodyType: 'thin', build: 0.96, skin: 0x8a5738,
+    hair: 0x1a120e, hairStyle: 'bun', number: 1,
+    bio: 'Yola Rayo: literalmente un rayo amarillo sobre ruedas.',
+  }),
+  // Rosadas Paisa Fe
+  squadRider('benitocamelo', 'Benito Camelo', 'rosa', {
+    size: 'small', bodyType: 'thin', build: 0.96, skin: 0xffead4, hair: 0x3a2416,
+    hairStyle: 'straight', number: 9, beard: false,
+    bio: 'Benito Camelo llega con hambre de podio y una sonrisa tramposa.',
+  }),
+  squadRider('robertgalarga', 'Robert Galarga', 'rosa', {
+    size: 'big', bodyType: 'fat', build: 1.04, skin: 0x3c2318, hair: 0x100c0a,
+    hairStyle: 'afro', number: 10, mustache: true,
+    bio: 'Galarga es pesado como bolsa de arena y empuja con todo.',
+  }),
+  squadRider('elsacapunta', 'Elsa Capunta', 'rosa', {
+    gender: 'female', size: 'big', bodyType: 'fat', build: 0.95, skin: 0xd9a077,
+    hair: 0x1a120e, hairStyle: 'long', number: 1,
+    bio: 'La jefa de las Paisa Fe: frena tarde y acelera temprano.',
+  }),
+  squadRider('yositokotukuka', 'Yositoko Tukuka', 'rosa', {
+    gender: 'female', size: 'normal', bodyType: 'normal', build: 1.0, skin: 0x3a2418,
+    hair: 0x0d0b0a, hairStyle: 'bun', number: 5,
+    bio: 'Yositoko sabe esperar el momento y aparecer en la última curva.',
+  }),
+  squadRider('ailentejas', 'Ailen Tejas', 'rosa', {
+    gender: 'female', size: 'small', bodyType: 'thin', build: 0.95, skin: 0xffe4cf,
+    hair: 0x18110c, hairStyle: 'straight', number: 3,
+    bio: 'Ailen Tejas es liviana, rápida y difícil de alcanzar.',
+  }),
+  // Morados del Barrio
+  squadRider('elbaginon', 'Elba Ginon', 'morado', {
+    gender: 'female', size: 'small', bodyType: 'thin', build: 0.95, skin: 0x6b3f28,
+    hair: 0x14100c, hairStyle: 'long', number: 7,
+    bio: 'Elba Ginon maneja con clase y no le regala nada a nadie.',
+  }),
+  squadRider('elviolao', 'Elvio Lao', 'morado', {
+    size: 'normal', bodyType: 'normal', build: 1.0, skin: 0xc98d63, hair: 0x1a120e,
+    hairStyle: 'receding', number: 10, beard: true,
+    bio: 'Elvio Lao es el cerebro del pelotón morado: calcula y ejecuta.',
+  }),
+  squadRider('kerrycopito', 'Kerry Copito', 'morado', {
+    gender: 'female', size: 'small', bodyType: 'thin', build: 0.95, skin: 0xf7d2b2,
+    hair: 0x24170f, hairStyle: 'straight', number: 5,
+    bio: 'Kerry Copito es pura agilidad: se cuela donde nadie cabe.',
+  }),
+  squadRider('zoilacerda', 'Zoila Cerda', 'morado', {
+    gender: 'female', size: 'big', bodyType: 'fat', build: 1.02, skin: 0x3a2318,
+    hair: 0x0d0b0a, hairStyle: 'afro', number: 9,
+    bio: 'Zoila Cerda aguanta lo que le tiren y responde con intereses.',
+  }),
+  squadRider('monicagalindo', 'Monica Galindo', 'morado', {
+    gender: 'female', size: 'big', bodyType: 'fat', build: 1.02, skin: 0x5e3a24,
+    hair: 0x2a1a12, hairStyle: 'bun', number: 1,
+    bio: 'Mónica Galindo es el ancla del equipo morado: firme y sin miedo.',
+  }),
+  // Dorados del Chocó
+  squadRider('pacogerte', 'Paco Gerte', 'dorado', {
+    size: 'big', bodyType: 'fat', build: 1.04, skin: 0x4b2d1d, hair: 0x0e0c0a,
+    hairStyle: 'afro', number: 7, mustache: true,
+    bio: 'Paco Gerte, el dorado bravo del Chocó: pega fuerte y corre más.',
+  }),
+  squadRider('rosamelpito', 'Rosa Melpito', 'dorado', {
+    gender: 'female', size: 'small', bodyType: 'thin', build: 0.95, skin: 0xd9a077,
+    hair: 0x120e0c, hairStyle: 'long', number: 10,
+    bio: 'Rosa Melpito es esbelta, rápida y no perdona una recta.',
+  }),
+  squadRider('susanaoria', 'Susana Oria', 'dorado', {
+    gender: 'female', size: 'normal', bodyType: 'normal', build: 1.0, skin: 0x8a5738,
+    hair: 0x2a1a12, hairStyle: 'straight', number: 5,
+    bio: 'Susana Oria mantiene el ritmo y aparece cuando hay que aparecer.',
+  }),
+  squadRider('teodoroelano', 'Teodoro Elano', 'dorado', {
+    size: 'small', bodyType: 'thin', build: 0.96, skin: 0x3a2418, hair: 0x0d0b0a,
+    hairStyle: 'bald', number: 9, beard: true,
+    bio: 'Teodoro Elano corre como alma que lleva el diablo.',
+  }),
+  squadRider('rosamelcacho', 'Rosa Melcacho', 'dorado', {
+    gender: 'female', size: 'big', bodyType: 'fat', build: 1.02, skin: 0xc98d63,
+    hair: 0x18110c, hairStyle: 'bun', number: 1,
+    bio: 'Rosa Melcacho es el tanque dorado: empuja y deja huella.',
+  }),
+  // Naranjas Callejeras
+  squadRider('almamarcelagozo', 'Alma Marcela Gozo', 'naranja', {
+    gender: 'female', size: 'normal', bodyType: 'normal', build: 1.0, skin: 0x5a3521,
+    hair: 0x0e0c0a, hairStyle: 'bun', number: 7,
+    bio: 'Alma Marcela Gozo le pone sazón a cada curva.',
+  }),
+  squadRider('emamariarico', 'Ema Maria Rico', 'naranja', {
+    gender: 'female', size: 'small', bodyType: 'thin', build: 0.95, skin: 0x342017,
+    hair: 0x0c0a09, hairStyle: 'long', number: 10,
+    bio: 'Ema María Rico es chiquita pero deja a todos atrás.',
+  }),
+  squadRider('analisamelano', 'Ana Lisa Melano', 'naranja', {
+    gender: 'female', size: 'normal', bodyType: 'normal', build: 1.0, skin: 0xf7d2b2,
+    hair: 0x2a1a12, hairStyle: 'straight', number: 5,
+    bio: 'Ana Lisa Melano analiza la pista y ataca en el momento justo.',
+  }),
+  squadRider('cesarnoso', 'Cesar Noso', 'naranja', {
+    size: 'big', bodyType: 'fat', build: 1.04, skin: 0x5a3521, hair: 0x1a120e,
+    hairStyle: 'afro', number: 9, mustache: true,
+    bio: 'César Noso es el peso pesado naranja: aguanta y responde.',
+  }),
+  squadRider('deboramelo', 'Debora Melo', 'naranja', {
+    gender: 'female', size: 'big', bodyType: 'fat', build: 1.02, skin: 0x5e3a24,
+    hair: 0x120e0c, hairStyle: 'bun', number: 1,
+    bio: 'Débora Melo cierra el paso y defiende su carril con uñas y dientes.',
   }),
 ];
 

@@ -42,7 +42,7 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 
 - **Carrera 6 motos:** 1 jugador humano + 5 rivales con IA que aceleran, derrapan, usan nitro, esquivan tráfico, buscan armas y atacan.
 - **4 rutas colombianas inspiradas en el barrio:** MercaYork (atardecer capitalino), Palo Grande (carretera entre árboles), El Chochal (noche con rayos) y Pichinguillo (lluvia junto al río). Cada una tiene longitud, curvas, tráfico, clima y récord propio.
-- **12 pilotos diversos + La Tomba:** Vitor Tolo, Jorge Nitales, Juanca Corrales, Andres Bravolas, Lola Mera, Edgar Gajo, Cilia Pretel Gallo, Davincho Chito, Elsa Polindo, Aquiles Castro, Rosa Mesa y Hetor Toleado Rico. Hombres y mujeres, pieles y complexiones distintas (grandes, hábiles, gorditos y flacos) con estadísticas propias.
+- **41 pilotos diversos + La Tomba:** están todos los personajes del fútbol callejero, ahora en moto: los 12 originales (Vitor Tolo, Jorge Nitales, Juanca Corrales, Andres Bravolas, Lola Mera, Edgar Gajo, Cilia Pretel Gallo, Davincho Chito, Elsa Polindo, Aquiles Castro, Rosa Mesa, Hetor Toleado Rico) y los demás cracks: Juan Erexion, Larry Capija, Larry Canonga, Mari Conazo, Elver Gadura, Steven Oso, Luchin Bolanos, Gabriel Cholillo, Yola Rayo, Benito Camelo, Robert Galarga, Elsa Capunta, Yositoko Tukuka, Ailen Tejas, Elba Ginon, Elvio Lao, Kerry Copito, Zoila Cerda, Monica Galindo, Paco Gerte, Rosa Melpito, Susana Oria, Teodoro Elano, Rosa Melcacho, Alma Marcela Gozo, Ema Maria Rico, Ana Lisa Melano, Cesar Noso y Debora Melo. Hombres y mujeres, pieles y complexiones distintas (grandes, hábiles, gorditos y flacos) repartidos en sus equipos/barrios (Verdes, Amarillos, Rosadas, Naranjas, Morados y Dorados), con stats propias y selector rápido en el garaje.
 - **Motos 3D procedurales:** sport, cruiser y touring con llantas, motor, escape, farol, espejos, alforjas, número y llama de nitro. Se pueden pintar en 8 colores + color original del piloto.
 - **Combate:** puñetazos a izquierda y derecha; los golpes bajan vida, empujan y muestran números de daño. Si la vida llega a cero, el rival cae y vuelve en unos segundos.
 - **8 objetos / armas:** 🪵 Palo Grueso, ⛓️ Cadena, 🔨 Martillo, 🪖 Casco (escudo azul + cabezazo), 🩴 Chancla, 🥒 Pepino Cohombro, 📣 Bocina (bocinazo en área) y 🍗 Presa de Pavo (recupera vida). Se recogen pasando por encima; tienen usos limitados.
@@ -54,7 +54,7 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **Nitro:** acelera por encima del máximo durante unos segundos, con llama de escape visible y recarga automática. La tecla F hace sonar la bocina y empuja a los rivales cercanos.
 - **Comentarista en español con las frases originales del barrio:** voz del sistema (Web Speech API en español) con respaldo interno meSpeak es-LA offline. Incluye las frases del casco **“Saca las panochas, saca las panochas”**, del gordito **“No le encuentran el rotico del culo al gordo” / “Maten a ese hijueputa”**, las de la orilla **“Por la orilla, por la orilla, que se recupere Portilla”**, la de llegar al arco **“Por el medio, por el medio que Portilla ya no tiene remedio”**, Palo Grueso, Presa de Pavo, Pepino, Bocina, Chancla, Chocante, Bocina, enfermera, contrincantes y todas las del comentarista callejero. Subtítulos en pantalla si activás/está visible.
 - **HUD completo:** posición, tiempo, barra de progreso con puntos de los 6 pilotos, tablero de posiciones con vida, velocímetro, vida + escudo, nitro, arma y usos, avisos y subtítulos.
-- **Garaje:** selector de piloto con tarjeta de estadísticas (aguante, velocidad, fuerza), pintura de moto, ruta y dificultad (Fácil, Normal, Duro).
+- **Garaje:** selector de piloto con flechas y lista rápida de los 41 pilotos, tarjeta de estadísticas (aguante, velocidad, fuerza), equipo/barrio, pintura de moto, ruta y dificultad (Fácil, Normal, Duro).
 - **Taller del Barrio (mejoras):** ganás monedas por puesto, KOs, golpes, armas, roces, racha máxima y récords. En el taller mejorás **⚙️ Motor** (+2,5% velocidad máxima por nivel), **🛡️ Carrocería** (+8 vida máxima) y **💪 Mano Dura** (+7% daño), hasta nivel 5 cada uno. Las monedas y mejoras quedan guardadas en `localStorage` y se aplican a tu piloto en la siguiente carrera.
 - **Récords persistentes (localStorage):** mejor tiempo y puesto por ruta, carreras, victorias, KOs totales, victorias por piloto, monedas y mejoras del taller.
 - **Móvil:** controles táctiles sin solaparse, calidad adaptada con `?low=1`, y modo táctil automático. `?touch=1` fuerza controles táctiles.
@@ -78,7 +78,7 @@ moto, estilo, nombre, número y colores de equipo/barrio.
 
 - arranque, carga y menú;
 - 6 motos 3D con pilotos GLB y garaje;
-- cambio de piloto (incluye a Andres Bravolas gordo y moreno), pintura y ruta;
+- cambio de piloto (incluye a Andres Bravolas gordo y moreno y a los 41 pilotos del fútbol), pintura y ruta;
 - ayuda, récords, taller con monedas/mejoras y pausa;
 - cuenta regresiva, aceleración, HUD y manejo con límite de barrera;
 - nitro, recogida de armas, combate con palo, escudo del casco, bocina en área, KO y reaparición;

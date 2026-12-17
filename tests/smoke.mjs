@@ -124,6 +124,45 @@ await p.evaluate(() => {
   T.step(0.05);
 });
 
+// 2b) Todos los pilotos del fútbol callejero (41) en el garaje
+const allRiders = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, ui = T.ui;
+  const R = T.RIDERS;
+  const ids = new Set(R.map((r) => r.id));
+  const valid = R.every((r) => r.id && r.full && r.name === r.full.toUpperCase() && ['big', 'normal', 'small'].includes(r.size) &&
+    ['normal', 'thin', 'fat'].includes(r.bodyType) && typeof r.skin === 'number' && typeof r.bikeColor === 'number' && r.bio);
+  const wanted = ['Cesar Noso', 'Benito Camelo', 'Kerry Copito', 'Rosa Melpito', 'Juan Erexion', 'Larry Capija', 'Larry Canonga', 'Mari Conazo',
+    'Elver Gadura', 'Steven Oso', 'Luchin Bolanos', 'Gabriel Cholillo', 'Yola Rayo', 'Robert Galarga', 'Elsa Capunta', 'Yositoko Tukuka',
+    'Ailen Tejas', 'Elba Ginon', 'Elvio Lao', 'Zoila Cerda', 'Monica Galindo', 'Paco Gerte', 'Susana Oria', 'Teodoro Elano', 'Rosa Melcacho',
+    'Alma Marcela Gozo', 'Ema Maria Rico', 'Ana Lisa Melano', 'Debora Melo'];
+  const missing = wanted.filter((n) => !R.some((r) => r.full === n));
+  const sel = document.getElementById('riderQuick');
+  const opts = sel ? [...sel.options] : [];
+  const pick = (name) => {
+    const idx = R.findIndex((r) => r.full === name);
+    sel.value = String(idx);
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    return { full: g.player.cfg.full, team: g.player.cfg.team, card: document.getElementById('riderCard').textContent,
+      racers: g.racers.length, unique: new Set(g.racers.map((r) => r.cfg.id)).size,
+      playerVisible: g.racers.filter((r) => r.isPlayer).every((r) => r.group.visible),
+      rivalsHidden: g.racers.filter((r) => !r.isPlayer).every((r) => !r.group.visible) };
+  };
+  const cesar = pick('Cesar Noso');
+  const kerry = pick('Kerry Copito');
+  const rosa = pick('Rosa Melpito');
+  const benito = pick('Benito Camelo');
+  // volver a Vitor para las pruebas de carrera
+  pick('Vitor Tolo');
+  return {
+    count: R.length, unique: ids.size, valid, missing,
+    optCount: opts.length, cesar, kerry, rosa, benito,
+    restored: g.player.cfg.full, countLabel: document.getElementById('riderCount').textContent,
+    hiddenOk: g.racers.filter((r) => !r.isPlayer).every((r) => !r.group.visible),
+  };
+});
+check('41 pilotos del fútbol en moto con selector rápido y equipos', allRiders.count === 41 && allRiders.unique === 41 && allRiders.valid && allRiders.missing.length === 0 && allRiders.optCount === 41, JSON.stringify({ count: allRiders.count, missing: allRiders.missing }));
+check('elegir Cesar Noso, Kerry Copito, Rosa Melpito y Benito Camelo en el garaje', allRiders.cesar.full === 'Cesar Noso' && allRiders.cesar.team.includes('NARANJAS') && allRiders.cesar.card.includes('Cesar Noso') && allRiders.cesar.card.includes('NARANJAS') && allRiders.cesar.unique === 6 && allRiders.kerry.full === 'Kerry Copito' && allRiders.kerry.team.includes('MORADOS') && allRiders.rosa.full === 'Rosa Melpito' && allRiders.rosa.team.includes('DORADOS') && allRiders.benito.full === 'Benito Camelo' && allRiders.benito.team.includes('ROSADAS') && allRiders.restored === 'Vitor Tolo' && allRiders.countLabel.includes('1 / 41') && allRiders.hiddenOk, JSON.stringify({ cesar: allRiders.cesar.team, kerry: allRiders.kerry.team, rosa: allRiders.rosa.team, benito: allRiders.benito.team }));
+
 // 3) Ayuda y récords abren y cierran
 const modals = await p.evaluate(() => {
   document.getElementById('helpBtn').click();

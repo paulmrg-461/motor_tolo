@@ -288,6 +288,14 @@ body.touch-mode.racing #touchControls { display: block; }
   color: #ffd23f; font-size: 26px; font-weight: 900; line-height: 1; border: 1px solid rgba(255,255,255,0.12);
 }
 .arrow:hover { background: rgba(255,210,63,0.22); border-color: #ffd23f; }
+.panel-count { float: right; color: #9fe7ff; font-size: 8px; font-weight: 900; letter-spacing: 0.8px; }
+.rider-quick {
+  width: 100%; margin-bottom: 7px; padding: 6px 9px; border-radius: 8px;
+  background: rgba(5,8,16,0.72); color: #e9f0ff; border: 1px solid rgba(255,255,255,0.18);
+  font-family: Arial, sans-serif; font-size: 11px; font-weight: 800; outline: none;
+}
+.rider-quick:focus { border-color: #ffd23f; box-shadow: 0 0 0 2px rgba(255,210,63,0.22); }
+.rider-tag.team { background: rgba(255,255,255,0.08); color: #cfe0f7; }
 #riderCard {
   flex: 1; min-width: 0; background: rgba(5,8,16,0.55); border-radius: 10px; padding: 8px 10px;
   border: 1px solid rgba(255,255,255,0.1);

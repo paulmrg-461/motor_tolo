@@ -50,6 +50,7 @@ export class UI {
       nitroFill: $('nitroFill'), weaponIcon: $('weaponIcon'), weaponName: $('weaponName'), weaponUses: $('weaponUses'),
       distLeft: $('distLeft'), hudPos: $('hudPos'), hudTime: $('hudTime'), hudRoute: $('hudRoute'), hudHeat: $('hudHeat'),
       riderCard: $('riderCard'), paletteRow: $('paletteRow'), routeTabs: $('routeTabs'),
+      riderQuick: $('riderQuick'), riderCount: $('riderCount'),
       routeInfo: $('routeInfo'), diffRow: $('diffRow'), muteBtn: $('muteBtn'),
       upgradeModal: $('upgradeModal'), upgradeContent: $('upgradeContent'),
       menuCoins: $('menuCoins'), menuBest: $('menuBest'),
@@ -80,6 +81,13 @@ export class UI {
     click('startBtn', () => { g.audio.ui(); g.startRace(); });
     click('riderPrev', () => g.cycleRider(-1));
     click('riderNext', () => g.cycleRider(1));
+    if (this.el.riderQuick) {
+      this.el.riderQuick.addEventListener('change', () => {
+        g.audio.unlock();
+        g.audio.ui();
+        g.selectRider(Number(this.el.riderQuick.value));
+      });
+    }
     click('helpBtn', () => this.openHelp());
     click('recordsBtn', () => this.openRecords());
     click('tallerBtn', () => this.openUpgrades());
@@ -159,6 +167,7 @@ export class UI {
       `<span class="rider-tag ${cfg.size}">${size.label}</span>`,
       `<span class="rider-tag ${cfg.bodyType}">${bodyLabel}</span>`,
       `<span class="rider-tag">${cfg.gender === 'female' ? 'PILOTA' : 'PILOTO'} #${cfg.number}</span>`,
+      cfg.team ? `<span class="rider-tag team">${cfg.team}</span>` : '',
     ].join('');
     this.el.riderCard.innerHTML = `
       <div class="rider-name">${cfg.full}</div>
@@ -169,6 +178,16 @@ export class UI {
         <div class="stat spd">VELOCIDAD<div class="bar"><i style="width:${bar(spd, 1.08)}%"></i></div></div>
         <div class="stat pwr">FUERZA ${Math.round(pwr * 100)}<div class="bar"><i style="width:${bar(pwr, 1.34)}%"></i></div></div>
       </div>`;
+    // selector rápido de los 41 pilotos
+    if (this.el.riderQuick) {
+      if (this.el.riderQuick.options.length !== RIDERS.length) {
+        this.el.riderQuick.innerHTML = RIDERS.map((r, i) =>
+          `<option value="${i}">${String(i + 1).padStart(2, '0')} · ${r.full}${r.team ? ' — ' + r.team : ''}</option>`
+        ).join('');
+      }
+      this.el.riderQuick.value = String(g.riderIndex);
+    }
+    if (this.el.riderCount) this.el.riderCount.textContent = `${g.riderIndex + 1} / ${RIDERS.length}`;
     // paleta
     this.el.paletteRow.innerHTML = BIKE_PALETTES.map((p, i) => {
       const active = i === g.bikePalette ? ' active' : '';

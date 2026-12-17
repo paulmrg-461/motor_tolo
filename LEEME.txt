@@ -27,10 +27,17 @@ ARMAS Y OBJETOS
   Bocina (golpe en area) y Presa de Pavo (recupera vida).
   Se agarran pasando por encima y tienen usos limitados.
 
-PILOTOS
+PILOTOS (41)
   Vitor Tolo, Jorge Nitales, Juanca Corrales, Andres Bravolas (gordo y moreno),
   Lola Mera, Edgar Gajo, Cilia Pretel Gallo, Davincho Chito, Elsa Polindo,
-  Aquiles Castro, Rosa Mesa y Hetor Toleado Rico.
+  Aquiles Castro, Rosa Mesa, Hetor Toleado Rico y todos los del futbol:
+  Juan Erexion, Larry Capija, Larry Canonga, Mari Conazo, Elver Gadura,
+  Steven Oso, Luchin Bolanos, Gabriel Cholillo, Yola Rayo, Benito Camelo,
+  Robert Galarga, Elsa Capunta, Yositoko Tukuka, Ailen Tejas, Elba Ginon,
+  Elvio Lao, Kerry Copito, Zoila Cerda, Monica Galindo, Paco Gerte,
+  Rosa Melpito, Susana Oria, Teodoro Elano, Rosa Melcacho, Alma Marcela Gozo,
+  Ema Maria Rico, Ana Lisa Melano, Cesar Noso y Debora Melo.
+  En el garaje podes usar las flechas o la lista rapida.
 
 FRASES DEL COMENTARISTA
   Usa voz en espanol del sistema o meSpeak offline. Repite las frases originales:
