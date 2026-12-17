@@ -308,15 +308,28 @@ const steer = await p.evaluate(() => {
   g.debugControls = { accel: true, brake: false, steer: 1, boost: false, punchLeft: false, punchRight: false, horn: false };
   T.step(1.0);
   const xRight = pl.x;
+  const leanRight = pl.bike.lean.rotation.z;
+  const riderRight = pl.riderMount.rotation.z;
   T.step(3.0);
   const xLimit = pl.x;
   const limit = g.route.roadHalf - 0.78;
   g.debugControls.steer = -1;
   T.step(1.4);
   const xBack = pl.x;
-  return { xRight, xLimit, limit, xBack, shake: g.cameraShake };
+  g.debugControls.steer = 0;
+  g.debugControls.accel = false;
+  g.debugControls.brake = true;
+  const spBeforeBrake = pl.speed;
+  T.step(0.35);
+  const brakePitch = pl.pitch;
+  const spAfterBrake = pl.speed;
+  // volver a acelerar para dejar el estado prolijo
+  g.debugControls.brake = false;
+  g.debugControls.accel = true;
+  return { xRight, xLimit, limit, xBack, brakePitch, spAfterBrake, spBeforeBrake, leanRight, riderRight, shake: g.cameraShake };
 });
-check('el manejo lateral respeta la barrera de la carretera', steer.xRight > 1.5 && steer.xLimit <= steer.limit + 0.02 && steer.xBack < steer.xLimit - 1, JSON.stringify(steer));
+check('el manejo lateral respeta la barrera, inclina la moto y frena con cabeceo', steer.xRight > 1.5 && steer.xLimit <= steer.limit + 0.02 && steer.xBack < steer.xLimit - 1, JSON.stringify(steer));
+check('movimiento realista: piloto y moto se inclinan al doblar y hunden la horquilla al frenar', Math.abs(steer.leanRight) > 0.12 && Math.abs(steer.riderRight) > 0.025 && steer.brakePitch < -0.015 && steer.spAfterBrake < steer.spBeforeBrake, JSON.stringify({ leanRight: +steer.leanRight.toFixed(3), riderRight: +steer.riderRight.toFixed(3), brakePitch: +steer.brakePitch.toFixed(3) }));
 
 // 6) Nitro
 const nitro = await p.evaluate(() => {
@@ -413,6 +426,97 @@ check('el arma se rompe y vuelven los puños', combat.broken.weapon === 'fists' 
 check('KO del rival y reaparición con vida parcial', combat.ko.crashed && combat.ko.kos >= 1 && !combat.respawn.crashed && combat.respawn.hp >= 55 && combat.respawn.invuln > 0, JSON.stringify({ ko: combat.ko, respawn: combat.respawn }));
 check('casco da escudo, bloquea daño y golpea', combat.shield0 >= 25 && combat.shieldAfter === combat.shield0 - 10 && combat.hpAfterBlock === combat.hpBefore && combat.cascoHit, JSON.stringify({ shield0: combat.shield0, shieldAfter: combat.shieldAfter }));
 check('bocina golpea en área a varios rivales', combat.area && combat.areaDmg, JSON.stringify({ area: combat.area, areaDmg: combat.areaDmg }));
+
+// 7c) Peso, resistencia, golpe cargado (mantener) y caída real con piloto despedido
+const heavyTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  g.state = 'race'; g.heat = 0; g.copCooldown = 9; g.deactivateCop();
+  g.debugControls = null;
+  const weak = g.racers.find((r) => !r.isPlayer && r.size === 'small' && r.bodyType === 'thin') ||
+    g.racers.find((r) => !r.isPlayer && r.size === 'small');
+  const strong = g.racers.find((r) => !r.isPlayer && r.size === 'big' && r.bodyType === 'fat') ||
+    g.racers.find((r) => !r.isPlayer && r.size === 'big');
+  const stats = {
+    weakName: weak?.cfg.full, strongName: strong?.cfg.full,
+    weak: weak ? { stability: weak.stability, damageMul: weak.damageMul, hp: weak.maxHp, speed: weak.baseMaxSpeed, accel: weak.accel, scale: weak.riderMount.children[0]?.scale.x } : null,
+    strong: strong ? { stability: strong.stability, damageMul: strong.damageMul, hp: strong.maxHp, speed: strong.baseMaxSpeed, accel: strong.accel, scale: strong.riderMount.children[0]?.scale.x } : null,
+  };
+  const setup = (target) => {
+    for (const r of g.racers) {
+      if (r !== pl && r !== target) { r.distance = 1600; r.x = -6; r.crashed = false; r.finished = false; }
+    }
+    pl.distance = 300; pl.x = 0; pl.speed = 24; pl.crashed = false; pl.finished = false; pl.hp = pl.maxHp;
+    pl.shield = 0; pl.invuln = 0; pl.attackCd = 0; pl.attackCharging = false; pl.attackCharge = 0; pl.chargeSide = 0;
+    pl.weapon = 'fists'; pl.uses = Infinity; if (pl.heldWeapon) { g.attachWeapon(pl); }
+    target.distance = 300; target.x = 1.02; target.hp = target.maxHp; target.shield = 0; target.crashed = false;
+    target.finished = false; target.invuln = 0; target.crashTimer = 0; target.weapon = 'fists';
+    if (target.heldWeapon) { g.attachWeapon(target); }
+    g.updateRacerTag?.(target);
+  };
+  // media carga tumba a un flaquito pero no a un grandote
+  setup(weak);
+  pl.attackCd = 0;
+  const hitWeak = g.attemptAttack(pl, 1, 1 + 0.5 * 0.9, 0.5);
+  const weakDown = weak.crashed;
+  pl.attackCd = 0;
+  setup(strong);
+  const strongHp0 = strong.hp;
+  const hitStrong = g.attemptAttack(pl, 1, 1 + 0.5 * 0.9, 0.5);
+  const strongHalf = { hit: hitStrong, crashed: strong.crashed, hpDrop: strongHp0 - strong.hp };
+  // cargar botón sostenido (0.9 s) y soltar: golpe demoledor y piloto despedido
+  setup(strong);
+  pl.attackCd = 0;
+  const hold = { accel: false, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: true, punchLeftHeld: false, punchRightHeld: true, horn: false };
+  for (let i = 0; i < 18; i++) g.updatePlayerAttack(0.05, hold, pl);
+  T.ui.updateHUD(g);
+  const chargeHud = {
+    charging: pl.attackCharging, charge: +pl.attackCharge.toFixed(2),
+    active: document.getElementById('chargeMeter').classList.contains('active'),
+    heavyCls: document.getElementById('chargeMeter').classList.contains('heavy'),
+    label: document.getElementById('chargeLabel').textContent,
+    pct: document.getElementById('chargePct').textContent,
+    targetStillUp: !strong.crashed,
+  };
+  const release = { ...hold, punchRight: false, punchRightHeld: false };
+  g.updatePlayerAttack(0.05, release, pl);
+  T.ui.updateHUD(g);
+  const afterRelease = {
+    charging: pl.attackCharging, charge: pl.attackCharge,
+    label: document.getElementById('chargeLabel').textContent,
+    fill: document.getElementById('chargeFill').style.width,
+    crashed: strong.crashed, toast: T.ui.lastToast?.text || '',
+  };
+  // animación de caída: piloto separado de la moto, vuela/rueda y vuelve al reaparar
+  const rm = strong.riderMount;
+  const detached = strong.crashRiderDetached && rm.parent === strong.group && rm.parent !== strong.bike.lean;
+  const before = { x: rm.position.x, y: rm.position.y, z: rm.position.z, rz: rm.rotation.z, yaw: strong.group.rotation.y, dist: strong.distance, speed: strong.crashSpeed, leanZ: strong.bike.lean.rotation.z };
+  for (let i = 0; i < 5; i++) g.updateCrashedState(strong, 0.08);
+  const mid = { x: rm.position.x, y: rm.position.y, z: rm.position.z, rz: rm.rotation.z, yaw: strong.group.rotation.y, dist: strong.distance, speed: strong.crashSpeed, leanZ: strong.bike.lean.rotation.z, crashed: strong.crashed };
+  strong.crashTimer = 0.01;
+  const respawned = g.updateCrashedState(strong, 0.05);
+  const afterRespawn = { crashed: strong.crashed, attached: rm.parent === strong.bike.lean, pos: [rm.position.x, rm.position.y, rm.position.z], hp: strong.hp, invuln: strong.invuln, respawnedFlag: respawned };
+  // input: mantener devuelve held, soltar y toque rápido devuelven press
+  T.input.press('punchRight', true);
+  const in1 = T.input.poll();
+  const in2 = T.input.poll();
+  T.input.press('punchRight', false);
+  const in3 = T.input.poll();
+  T.input.press('punchLeft', true); T.input.press('punchLeft', false);
+  const in4 = T.input.poll();
+  const inputFlow = {
+    press1: in1.punchRight && in1.punchRightHeld, hold2: !in2.punchRight && in2.punchRightHeld,
+    release3: !in3.punchRightHeld && !in3.punchRight,
+    tap4: in4.punchLeft && !in4.punchLeftHeld,
+  };
+  // limpiar
+  g.deactivateCop(); g.heat = 0; g.copCooldown = 9; pl.attackCharging = false; pl.attackCharge = 0;
+  T.ui.updateHUD(g);
+  return { stats, hitWeak, weakDown, strongHalf, chargeHud, afterRelease, detached, before, mid, afterRespawn, inputFlow };
+});
+check('peso y resistencia: grandotes aguantan más, chiquitos corren más y resisten menos', heavyTest.stats.weak && heavyTest.stats.strong && heavyTest.stats.strong.stability > heavyTest.stats.weak.stability * 1.9 && heavyTest.stats.strong.hp > heavyTest.stats.weak.hp && heavyTest.stats.weak.speed > heavyTest.stats.strong.speed * 1.15 && heavyTest.stats.weak.accel > heavyTest.stats.strong.accel && heavyTest.stats.strong.damageMul < heavyTest.stats.weak.damageMul * 0.7 && heavyTest.stats.strong.scale > heavyTest.stats.weak.scale * 1.15, JSON.stringify(heavyTest.stats));
+check('golpe sostenido: media carga tumba al flaquito, el grandote aguanta y la carga completa lo desmonta', heavyTest.hitWeak && heavyTest.weakDown && heavyTest.strongHalf.hit && !heavyTest.strongHalf.crashed && heavyTest.strongHalf.hpDrop > 5 && heavyTest.chargeHud.charging && heavyTest.chargeHud.charge === 1 && heavyTest.chargeHud.active && heavyTest.chargeHud.heavyCls && heavyTest.chargeHud.label.includes('DEMOLEDOR') && heavyTest.chargeHud.pct === '100%' && heavyTest.chargeHud.targetStillUp && !heavyTest.afterRelease.charging && heavyTest.afterRelease.crashed && heavyTest.afterRelease.toast.includes('DEMOLEDOR') && heavyTest.afterRelease.label.includes('MANTENÉ') && heavyTest.afterRelease.fill === '0%', JSON.stringify({ stats: heavyTest.stats, charge: heavyTest.chargeHud, release: heavyTest.afterRelease }));
+check('caída real: piloto despedido de la moto, rueda y vuelve al reaparar', heavyTest.detached && heavyTest.mid.crashed && heavyTest.mid.dist > heavyTest.before.dist && Math.abs(heavyTest.mid.rz - heavyTest.before.rz) > 0.2 && Math.abs(heavyTest.mid.leanZ) > Math.abs(heavyTest.before.leanZ) + 0.2 && heavyTest.mid.speed < heavyTest.before.speed && heavyTest.afterRespawn.respawnedFlag && !heavyTest.afterRespawn.crashed && heavyTest.afterRespawn.attached && Math.abs(heavyTest.afterRespawn.pos[1] - 0.11) < 0.05 && heavyTest.afterRespawn.hp >= 55 && heavyTest.afterRespawn.invuln > 0, JSON.stringify({ before: heavyTest.before, mid: heavyTest.mid, respawn: heavyTest.afterRespawn }));
+check('entrada de golpe: mantener carga y soltar/tocar rápido dispara el golpe', heavyTest.inputFlow.press1 && heavyTest.inputFlow.hold2 && heavyTest.inputFlow.release3 && heavyTest.inputFlow.tap4, JSON.stringify(heavyTest.inputFlow));
 
 // 8) Bonche con auto de tráfico y frases en español (originales)
 const trafficHit = await p.evaluate(() => {

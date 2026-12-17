@@ -14,7 +14,7 @@ CONTROLES
   W / flecha arriba      Acelerar
   S / flecha abajo       Frenar
   A D / flechas          Manejar
-  Q / E (o J / K)        Golpear izquierda / derecha
+  Q / E (o J / K)        Golpear (mantener = golpe demoledor)
   ESPACIO o SHIFT        Nitro
   F (o H)                Bocina / pedo de guerra
   P o ESC                Pausa
@@ -46,6 +46,17 @@ FRASES DEL COMENTARISTA
   - Orilla: "Por la orilla, por la orilla, que se recupere Portilla".
   - Meta: "Por el medio, por el medio que Portilla ya no tiene remedio".
   - Palo, pavo, pepino, bocina, chancla, enfermera, golpes, KOs y mas.
+
+GOLPES CARGADOS, PESO Y CAIDAS
+  Mantene Q/E (o el boton de golpe) para cargar el golpe: la barra GOLPE
+  del HUD sube hasta 100% y al soltar pega hasta 1.9 veces mas fuerte.
+  Con carga suficiente el rival vuela de la moto aunque le quede vida.
+  Los grandotes y gorditos aguantan mas y necesitan mas carga; los
+  chiquitos y flacos salen volando antes, pero su moto corre y acelera
+  un poco mas porque pesan menos.
+  Al caer, el piloto sale despedido, gira, rebota y rueda por el asfalto
+  mientras la moto derrapa de costado. La moto y el piloto se inclinan al
+  doblar, hunden la horquilla al frenar y vibran con el motor.
 
 REBUFO, HONDA, RACHA Y ROCES
   Pegate detras de un rival en su carril para agarrar REBUFO: recarga nitro

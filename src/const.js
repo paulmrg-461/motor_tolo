@@ -7,17 +7,21 @@ export const GAME_TITLE = 'MOTOR TOLO 3D';
 export const MAX_RACERS = 6;
 
 export const RIDER_SIZES = {
-  big: { label: 'GRANDE', hp: 130, speed: 0.955, power: 1.18, scale: 1.06 },
-  normal: { label: 'NORMAL', hp: 110, speed: 1.0, power: 1.0, scale: 1.0 },
-  small: { label: 'HÁBIL', hp: 95, speed: 1.055, power: 0.9, scale: 0.95 },
+  big: { label: 'GRANDE', hp: 130, speed: 0.935, power: 1.2, scale: 1.08, stability: 1.32, damageTaken: 0.84 },
+  normal: { label: 'NORMAL', hp: 110, speed: 1.0, power: 1.0, scale: 1.0, stability: 1.0, damageTaken: 1.0 },
+  small: { label: 'HÁBIL', hp: 95, speed: 1.07, power: 0.88, scale: 0.92, stability: 0.78, damageTaken: 1.1 },
 };
 
-// Complexión extra: los gorditos aguantan más y embisten más duro.
+// Complexión extra: los gorditos aguantan más y embisten más duro;
+// los flacos y pequeños corren más porque pesan menos, pero aguantan menos.
 export const BODY_PROFILES = {
-  fat: { hp: 12, speed: 0.965, power: 1.12 },
-  thin: { hp: -4, speed: 1.025, power: 0.96 },
-  normal: { hp: 0, speed: 1.0, power: 1.0 },
+  fat: { hp: 12, speed: 0.955, power: 1.14, stability: 1.18, damageTaken: 0.88 },
+  thin: { hp: -4, speed: 1.03, power: 0.94, stability: 0.86, damageTaken: 1.09 },
+  normal: { hp: 0, speed: 1.0, power: 1.0, stability: 1.0, damageTaken: 1.0 },
 };
+
+export const CHARGE_TIME = 0.8;
+export const CHARGE_HEAVY = 0.55;
 
 function rider(o) {
   return {
@@ -423,7 +427,7 @@ export const KEY_HELP = [
   ['W / ↑', 'Acelerar'],
   ['S / ↓', 'Frenar'],
   ['A D / ← →', 'Manejar'],
-  ['Q / E', 'Golpear izquierda / derecha'],
+  ['Q / E', 'Golpear (mantener = demoledor)'],
   ['ESPACIO', 'Nitro'],
   ['F', 'Bocina / pedo de guerra'],
   ['P / ESC', 'Pausa'],

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {
   RIDERS, ROUTES, DIFFICULTIES, WEAPONS, PICKUP_POOL, SPONSORS,
   FART_PHRASES, RIDER_SIZES, BODY_PROFILES, STORAGE_KEY, COP_CFG,
-  UPGRADES, UPGRADE_COSTS, MAX_UPGRADE_LEVEL,
+  UPGRADES, UPGRADE_COSTS, MAX_UPGRADE_LEVEL, CHARGE_TIME, CHARGE_HEAVY,
 } from './const.js';
 import { clamp, damp, rand, randInt, chance, pick, dist2 } from './utils.js';
 import {
@@ -284,6 +284,11 @@ export class Game {
     const weaponLv = isPlayer ? clamp(up.weapon || 0, 0, MAX_UPGRADE_LEVEL) : 0;
     const maxHp = Math.round((size.hp + body.hp) * (isPlayer ? 1 : 1)) + armorLv * 8;
     const baseMax = 52 * size.speed * body.speed * (1 + engineLv * 0.025);
+    const stability = (size.stability ?? 1) * (body.stability ?? 1);
+    const damageMul = (size.damageTaken ?? 1) * (body.damageTaken ?? 1);
+    const accelBase = 14.2 +
+      (cfg.size === 'small' ? 1.05 : cfg.size === 'big' ? -0.85 : 0) +
+      (cfg.bodyType === 'fat' ? -0.3 : cfg.bodyType === 'thin' ? 0.25 : 0);
     const racer = {
       id: idx, cfg, full: cfg.full, name: cfg.name, isPlayer,
       size: cfg.size, bodyType: cfg.bodyType,
@@ -294,12 +299,19 @@ export class Game {
       maxHp, hp: maxHp, shield: 0,
       baseMaxSpeed: baseMax,
       power: size.power * body.power * (1 + weaponLv * 0.07),
-      accel: 14.2 + (cfg.size === 'small' ? 0.8 : cfg.size === 'big' ? -0.6 : 0),
+      accel: accelBase,
+      stability, damageMul,
       weapon: 'fists', uses: Infinity, heldWeapon: null,
       boost: 100, boosting: false,
       crashed: false, crashTimer: 0, crashSide: 1,
+      crashT: 0, crashSpeed: 0, crashYaw: 0, crashYawVel: 0, crashDriftX: 0,
+      crashRiderDetached: false,
+      crashRiderVel: new THREE.Vector3(),
+      crashRiderSpin: new THREE.Vector3(),
       invuln: isPlayer ? 0.8 : 0.4,
       attackCd: 0, attackAnim: 0, attackSide: 0,
+      attackCharging: false, attackCharge: 0, chargeSide: 0, _chargeSndCd: 0,
+      pitch: 0,
       hitFlash: 0, bumperCd: 0, carCd: 0,
       finished: false, finishPlace: 0, finishTime: 0,
       rank: 1, kos: 0, hits: 0, lowSaid: false,
@@ -431,8 +443,10 @@ export class Game {
     cop.boosting = false;
     cop.attackCd = 0;
     cop.attackAnim = 0;
+    cop.attackCharging = false; cop.attackCharge = 0;
     cop.lowSaid = false;
     cop.invuln = 0.6;
+    this.resetRacerRider(cop);
     this._copSide = chance(0.5) ? 1 : -1;
     cop._sideFlip = this.time + rand(2.4, 4.2);
     this._copSirenTimer = 0;
@@ -459,14 +473,7 @@ export class Game {
     cop.ramCd = Math.max(0, cop.ramCd - dt);
     cop.invuln = Math.max(0, cop.invuln - dt);
     if (cop.crashed) {
-      cop.crashTimer -= dt;
-      cop.speed = damp(cop.speed, 0, 9, dt);
-      cop.bike.lean.rotation.z = damp(cop.bike.lean.rotation.z, cop.crashSide * 1.3, 9, dt);
-      this.updateRacerVisual(cop, dt);
-      if (cop.crashTimer <= 0) {
-        this.deactivateCop();
-        this.copCooldown = 11;
-      }
+      this.updateCrashedState(cop, dt);
       return;
     }
     if (this.time > (cop._sideFlip || 0)) {
@@ -538,18 +545,9 @@ export class Game {
     this.updateRacerVisual(cop, dt);
   }
 
-  crashCop(cop, attacker) {
+  crashCop(cop, attacker, opts = {}) {
     if (!cop || cop.crashed) return;
-    cop.crashed = true;
-    cop.crashTimer = 2.2;
-    cop.crashSide = chance(0.5) ? -1 : 1;
-    cop.hp = 0;
-    cop.speed = 0;
-    cop.boosting = false;
-    cop.attackAnim = 0;
-    cop.bike.flame.visible = false;
-    this.fx.crash(cop._worldPos);
-    this.audio.crash();
+    this.beginCrashFall(cop, attacker, { ...opts, heavy: true });
     if (attacker?.isPlayer) {
       this.stats.cops = (this.stats.cops || 0) + 1;
       this.heat = Math.max(0, this.heat - 1);
@@ -687,6 +685,24 @@ export class Game {
     for (const car of this.traffic) if (car.group) car.group.visible = !menu;
   }
 
+  resetRacerRider(r) {
+    if (!r?.riderMount || !r.bike) return;
+    const rm = r.riderMount, lean = r.bike.lean;
+    if (rm.parent !== lean) {
+      rm.parent?.remove(rm);
+      lean.add(rm);
+    }
+    rm.position.set(0, 0.11, 0.12);
+    rm.rotation.set(0, 0, 0);
+    r.crashRiderDetached = false;
+    r.crashT = 0; r.crashSpeed = 0; r.crashYaw = 0; r.crashYawVel = 0; r.crashDriftX = 0;
+    r.crashRiderVel?.set(0, 0, 0);
+    r.crashRiderSpin?.set(0, 0, 0);
+    if (r.attackCharging) { r.attackCharging = false; r.attackCharge = 0; r.chargeSide = 0; }
+    lean.rotation.x = 0; lean.rotation.z = 0; lean.position.y = 0;
+    r.pitch = 0;
+  }
+
   placeRacersOnGrid(resetStats = false) {
     const lanes = this.laneCenters();
     const grid = [
@@ -703,6 +719,8 @@ export class Game {
       r.weapon = 'fists'; r.uses = Infinity;
       r.crashed = false; r.crashTimer = 0; r.invuln = 1.0;
       r.attackCd = 0; r.attackAnim = 0; r.attackSide = 0;
+      r.attackCharging = false; r.attackCharge = 0; r.chargeSide = 0; r._chargeSndCd = 0;
+      this.resetRacerRider(r);
       r.finished = false; r.finishPlace = 0; r.finishTime = 0;
       r.lowSaid = false; r.bumperCd = 0; r.carCd = 0;
       r.ai.targetX = r.x; r.ai.laneTimer = rand(1.0, 2.2); r.ai.boostTimer = rand(1, 4); r.ai.attackTimer = rand(0.6, 2);
@@ -936,8 +954,7 @@ export class Game {
     // controles del jugador
     const player = this.player;
     if (player) {
-      if (ctrl.punchLeft) this.attemptAttack(player, -1);
-      if (ctrl.punchRight) this.attemptAttack(player, 1);
+      this.updatePlayerAttack(dt, ctrl, player);
       if (ctrl.horn) this.hornBlast(player);
     }
     this._hornCd = Math.max(0, this._hornCd - dt);
@@ -950,11 +967,7 @@ export class Game {
       if (r.attackAnim > 0) r.attackAnim = Math.max(0, r.attackAnim - dt);
 
       if (r.crashed) {
-        r.crashTimer -= dt;
-        r.speed = damp(r.speed, 0, 8, dt);
-        r.bike.lean.rotation.z = damp(r.bike.lean.rotation.z, r.crashSide * 1.25, 9, dt);
-        if (r.crashTimer <= 0) this.respawnRacer(r);
-        this.updateRacerVisual(r, dt);
+        this.updateCrashedState(r, dt);
         continue;
       }
 
@@ -1029,10 +1042,13 @@ export class Game {
     if (!r.boosting && r.speed > capSpeed) r.speed -= 16 * dt;
     r.speed = clamp(r.speed, 0, maxSpeed);
 
-    // manejo lateral
+    // manejo lateral con inercia y cabeceo de suspensión
     const targetSteer = clamp(c.steer || 0, -1, 1);
     r.steer = damp(r.steer, targetSteer, 8.5, dt);
-    r.x += r.steer * (3.6 + r.speed * 0.075) * dt;
+    r.x += r.steer * (3.45 + r.speed * 0.082) * dt;
+    if (c.brake) r.pitch = damp(r.pitch, -0.085, 8, dt);
+    else if (c.accel) r.pitch = damp(r.pitch, r.boosting ? 0.058 : 0.024, 6, dt);
+    else r.pitch = damp(r.pitch, 0, 4.5, dt);
     const limit = route.roadHalf - 0.78;
     if (Math.abs(r.x) > limit) {
       const side = Math.sign(r.x);
@@ -1062,26 +1078,36 @@ export class Game {
   }
 
   updateRacerVisual(r, dt) {
+    if (r.crashed) { this.updateCrashVisual(r, dt); return; }
     const route = this.route;
     r.bob += dt * 12;
     const cx = roadCenter(route, r.distance);
     const yaw = roadYaw(route, r.distance);
-    r.group.position.set(cx + r.x, r.crashed ? 0.02 : Math.sin(r.bob * 0.7) * 0.014, -r.distance);
+    const speedRatio = clamp(r.speed / 42, 0, 1);
+    // vibración de motor + baches suaves a velocidad
+    const vib = (Math.sin(r.bob * 2.3 + r.id) * 0.010 + Math.sin(r.bob * 6.1) * 0.0045) * speedRatio;
+    r.group.position.set(cx + r.x, 0.02 + vib, -r.distance);
     r.group.rotation.y = yaw - r.steer * 0.1;
     const b = r.bike;
-    const speedRatio = clamp(r.speed / 42, 0, 1);
-    const targetLean = r.crashed ? r.crashSide * 1.25 : -r.steer * (0.24 + speedRatio * 0.27);
-    b.lean.rotation.z = damp(b.lean.rotation.z, targetLean, r.crashed ? 10 : 7, dt);
-    // caballito sutil al acelerar con nitro
-    const wheelie = (!r.crashed && r.boosting && r.speed > 18) ? 0.1 : 0;
-    b.lean.rotation.x = damp(b.lean.rotation.x, wheelie, 5.5, dt);
-    b.lean.position.y = damp(b.lean.position.y, wheelie > 0 ? 0.05 : 0, 5.5, dt);
+    const targetLean = -r.steer * (0.22 + speedRatio * 0.3) + Math.sin(r.bob * 1.3) * 0.008 * speedRatio;
+    b.lean.rotation.z = damp(b.lean.rotation.z, targetLean, 6.5, dt);
+    // caballito con nitro + cabeceo por aceleración/frenada
+    const wheelie = (r.boosting && r.speed > 18) ? 0.11 : 0;
+    b.lean.rotation.x = damp(b.lean.rotation.x, wheelie + (r.pitch || 0), 6.5, dt);
+    b.lean.position.y = damp(b.lean.position.y, (wheelie > 0 ? 0.05 : 0) + (r.pitch || 0) * 0.15, 5.5, dt);
     if (b.headGlow) b.headGlow.material.opacity = 0.78 + Math.sin(this.time * 9 + r.id) * 0.06;
     if (b.tailGlow) b.tailGlow.material.opacity = 0.65 + (r.boosting ? 0.3 : 0);
     const spin = r.speed * dt / 0.34;
     b.wheelF.rotation.x -= spin;
     b.wheelR.rotation.x -= spin;
     b.wheelF.rotation.y = r.steer * 0.22;
+    // el piloto acompaña la inclinación y se prepara al cargar el golpe
+    const rm = r.riderMount;
+    if (rm) {
+      const chargeWind = r.attackCharging ? (r.chargeSide || 1) * 0.16 * (0.28 + 0.72 * (r.attackCharge || 0)) : 0;
+      rm.rotation.z = damp(rm.rotation.z, -r.steer * 0.09 * speedRatio + chargeWind, 7, dt);
+      rm.rotation.x = damp(rm.rotation.x, r.boosting ? 0.035 : 0, 5, dt);
+    }
     b.flame.visible = !r.crashed && r.boosting && r.speed > 8;
     if (b.flame.visible) {
       const s = 0.85 + Math.random() * 0.55;
@@ -1291,8 +1317,12 @@ export class Game {
         const push = (1.28 - Math.abs(dX)) * 0.5;
         const dir = dX >= 0 ? 1 : -1;
         const limit = this.route.roadHalf - 0.78;
-        a.x = clamp(a.x - dir * push * dt * 3.2, -limit, limit);
-        b.x = clamp(b.x + dir * push * dt * 3.2, -limit, limit);
+        const ma = 1 / Math.max(0.55, a.stability || 1);
+        const mb = 1 / Math.max(0.55, b.stability || 1);
+        const wa = (2 * ma) / (ma + mb);
+        const wb = (2 * mb) / (ma + mb);
+        a.x = clamp(a.x - dir * push * dt * 3.2 * wa, -limit, limit);
+        b.x = clamp(b.x + dir * push * dt * 3.2 * wb, -limit, limit);
         if ((a.bumperCd <= 0 || b.bumperCd <= 0) && Math.abs(a.speed - b.speed) > 4) {
           const fast = a.speed > b.speed ? a : b;
           const slow = fast === a ? b : a;
@@ -1429,6 +1459,130 @@ export class Game {
   }
 
   // ---------------------------------------------------------
+  //  Golpe cargado (mantener), caídas y físicas de derrape
+  // ---------------------------------------------------------
+  updatePlayerAttack(dt, ctrl, player = this.player) {
+    if (!player) return;
+    if (player.crashed || player.finished || this.state !== 'race') {
+      if (player.attackCharging) { player.attackCharging = false; player.attackCharge = 0; player.chargeSide = 0; }
+      return;
+    }
+    const legacy = !('punchLeftHeld' in ctrl) && !('punchRightHeld' in ctrl);
+    if (legacy) {
+      if (ctrl.punchLeft) this.attemptAttack(player, -1, 1, 0);
+      if (ctrl.punchRight) this.attemptAttack(player, 1, 1, 0);
+      return;
+    }
+    const heldL = !!ctrl.punchLeftHeld;
+    const heldR = !!ctrl.punchRightHeld;
+    if (ctrl.punchLeft && !player.attackCharging) {
+      player.attackCharging = true; player.chargeSide = -1; player.attackCharge = 0;
+    } else if (ctrl.punchRight && !player.attackCharging) {
+      player.attackCharging = true; player.chargeSide = 1; player.attackCharge = 0;
+    }
+    if (!player.attackCharging) return;
+    const stillHeld = player.chargeSide < 0 ? heldL : heldR;
+    if (stillHeld) {
+      player.attackCharge = Math.min(1, (player.attackCharge || 0) + dt / CHARGE_TIME);
+      player._chargeSndCd = Math.max(0, (player._chargeSndCd || 0) - dt);
+      if (player._chargeSndCd <= 0) {
+        player._chargeSndCd = 0.13;
+        this.audio.charge?.(player.attackCharge);
+      }
+    } else {
+      const charge = player.attackCharge || 0;
+      const side = player.chargeSide || 1;
+      player.attackCharging = false;
+      player.attackCharge = 0;
+      player.chargeSide = 0;
+      this.attemptAttack(player, side, 1 + charge * 0.9, charge);
+    }
+  }
+
+  updateCrashedState(r, dt) {
+    r.crashTimer -= dt;
+    r.crashT = (r.crashT || 0) + dt;
+    const route = this.route;
+    r.crashSpeed = Math.max(0, (r.crashSpeed || 0) - (5.5 + (r.crashSpeed || 0) * 1.25) * dt);
+    r.distance += r.crashSpeed * dt;
+    r.x = clamp(r.x + (r.crashDriftX || 0) * dt, -(route.roadHalf - 0.82), route.roadHalf - 0.82);
+    r.crashDriftX = damp(r.crashDriftX || 0, 0, 1.6, dt);
+    r.crashYaw = (r.crashYaw || 0) + (r.crashYawVel || 0) * dt;
+    r.crashYawVel = damp(r.crashYawVel || 0, 0, 1.8, dt);
+    if (r.crashSpeed > 4) {
+      const wx = roadCenter(route, r.distance) + r.x;
+      if (chance(dt * 26)) this.fx.sparks({ x: wx, y: 0.28, z: -r.distance + 0.2 }, r.crashSide > 0 ? 0xffd23f : 0x9fe7ff, 2, 5);
+      if (chance(dt * 18)) this.fx.skidSmoke({ x: wx, y: 0.05, z: -r.distance + 0.4 });
+    }
+    this.updateCrashVisual(r, dt);
+    r._worldPos.set(roadCenter(route, r.distance) + r.x, 1.15, -r.distance);
+    if (r === this.cop) {
+      if (r.crashTimer <= 0) {
+        this.deactivateCop();
+        this.copCooldown = 11;
+        return true;
+      }
+      return false;
+    }
+    if (r.crashTimer <= 0) {
+      this.respawnRacer(r);
+      return true;
+    }
+    return false;
+  }
+
+  updateCrashVisual(r, dt) {
+    const route = this.route;
+    const cx = roadCenter(route, r.distance);
+    const yaw = roadYaw(route, r.distance);
+    const t = r.crashT || 0;
+    const hop = Math.max(0, Math.sin(Math.min(1, t / 0.4) * Math.PI)) * 0.12;
+    r.group.position.set(cx + r.x, 0.02 + hop, -r.distance);
+    r.group.rotation.y = yaw + (r.crashYaw || 0);
+    const b = r.bike;
+    b.lean.rotation.z = damp(b.lean.rotation.z, (r.crashSide || 1) * 1.48, 9, dt);
+    b.lean.rotation.x = damp(b.lean.rotation.x, -0.38 + Math.sin(t * 9) * 0.07 * Math.max(0, 1 - t / 1.2), 6, dt);
+    b.lean.position.y = damp(b.lean.position.y, 0.04, 6, dt);
+    if (b.flame) b.flame.visible = false;
+    if (b.headGlow) b.headGlow.material.opacity = 0.38;
+    if (b.tailGlow) b.tailGlow.material.opacity = 0.35;
+    const spin = (r.crashSpeed || 0) * dt / 0.34;
+    b.wheelF.rotation.x -= spin;
+    b.wheelR.rotation.x -= spin;
+    // piloto despedido: vuela, rebota y gira
+    if (r.crashRiderDetached && r.riderMount) {
+      const rm = r.riderMount;
+      r.crashRiderVel.y -= 13 * dt;
+      rm.position.addScaledVector(r.crashRiderVel, dt);
+      const groundY = 0.17;
+      if (rm.position.y <= groundY && r.crashRiderVel.y < 0) {
+        rm.position.y = groundY;
+        r.crashRiderVel.y *= -0.32;
+        r.crashRiderVel.x *= 0.68;
+        r.crashRiderVel.z *= 0.68;
+        r.crashRiderSpin.multiplyScalar(0.7);
+        if (Math.abs(r.crashRiderVel.y) < 0.85) r.crashRiderVel.y = 0;
+      }
+      if (rm.position.y <= groundY + 0.003) {
+        r.crashRiderSpin.x = damp(r.crashRiderSpin.x, 0, 3, dt);
+        r.crashRiderSpin.y = damp(r.crashRiderSpin.y, 0, 3, dt);
+        r.crashRiderSpin.z = damp(r.crashRiderSpin.z, 0, 3, dt);
+      }
+      rm.rotation.x += r.crashRiderSpin.x * dt;
+      rm.rotation.y += r.crashRiderSpin.y * dt;
+      rm.rotation.z += r.crashRiderSpin.z * dt;
+    }
+    if (r.hitFlash > 0) r.hitFlash = Math.max(0, r.hitFlash - dt * 5);
+    if (r.nameTag) {
+      if (r._tagDirty || Math.abs(r.hp - (r._lastTagHp ?? -1)) > 0.5 || r.crashed !== r._lastTagCrashed || r.weapon !== r._lastTagWeapon) {
+        r._tagDirty = false;
+        r._lastTagHp = r.hp; r._lastTagShield = r.shield; r._lastTagCrashed = r.crashed; r._lastTagWeapon = r.weapon;
+        this.updateRacerTag(r);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------
   //  Rebufo (drafting), honda (slingshot) y racha de combate
   // ---------------------------------------------------------
   updateDraft(dt) {
@@ -1496,16 +1650,18 @@ export class Game {
   // ---------------------------------------------------------
   //  Combate
   // ---------------------------------------------------------
-  attemptAttack(racer, side) {
+  attemptAttack(racer, side, powerMult = 1, charge = 0) {
     if (!racer || racer.crashed || racer.attackCd > 0 || racer.finished) return false;
     if (this.state !== 'race') return false;
+    charge = clamp(Number(charge) || 0, 0, 1);
+    powerMult = clamp(Number(powerMult) || 1, 0.5, 2.2);
     const def = WEAPONS[racer.weapon] || WEAPONS.fists;
     if (def.pickupOnly) { racer.weapon = 'fists'; racer.uses = Infinity; }
     const w = WEAPONS[racer.weapon] || WEAPONS.fists;
     racer.attackCd = w.cooldown;
     racer.attackAnim = 0.28;
     racer.attackSide = side;
-    this.audio.whoosh?.(0.5);
+    this.audio.whoosh?.(0.5 + charge * 0.8);
     let targets = [];
     const pool = (this.cop && this.cop.active && !this.cop.crashed) ? [...this.racers, this.cop] : this.racers;
     if (w.area) {
@@ -1537,7 +1693,8 @@ export class Game {
     let landed = 0;
     for (const target of targets) {
       const baseDmg = w.damage || 8;
-      let dmg = Math.max(1, Math.round(baseDmg * racer.power * rand(0.9, 1.12)));
+      const stability = target.stability || 1;
+      let dmg = Math.max(1, Math.round(baseDmg * racer.power * powerMult * (target.damageMul ?? 1) * rand(0.9, 1.12)));
       let absorbed = 0;
       if (target.shield > 0) {
         absorbed = Math.min(target.shield, dmg);
@@ -1550,16 +1707,21 @@ export class Game {
       }
       if (dmg > 0) {
         target.hp = Math.max(0, target.hp - dmg);
-        target.hitFlash = 0.22;
-        target.speed *= Math.max(0.55, 1 - 0.12 * (w.knock || 0.5));
+        target.hitFlash = 0.28;
+        const knock = w.knock || 0.5;
+        const knockPower = (1 + charge * 1.9) / Math.max(0.68, stability);
+        target.speed *= Math.max(0.3, 1 - (0.12 + charge * 0.14) * knock * knockPower);
         const dir = target.x >= racer.x ? 1 : -1;
-        target.x = clamp(target.x + dir * (0.35 + (w.knock || 0.5) * 0.55), -(this.route.roadHalf - 0.8), this.route.roadHalf - 0.8);
+        const push = (0.35 + knock * 0.55) * (1 + charge * 1.6) / Math.max(0.75, stability);
+        target.x = clamp(target.x + dir * push, -(this.route.roadHalf - 0.8), this.route.roadHalf - 0.8);
         if (target.nameTag) this.updateRacerTag(target);
       }
       const pos = target._worldPos;
       this.fx.hit(pos, side);
+      if (charge > 0.35) this.fx.sparks(pos, 0xff8a3d, 6 + Math.round(charge * 8), 7 + charge * 7);
       if (dmg > 0) {
-        this.fx.number({ x: pos.x, y: 2.0, z: pos.z }, `-${dmg}`, racer.isPlayer ? '#ffd23f' : '#ff7766');
+        const heavyColor = charge > 0.35;
+        this.fx.number({ x: pos.x, y: 2.0, z: pos.z }, `-${dmg}`, racer.isPlayer ? (heavyColor ? '#ff6b4a' : '#ffd23f') : '#ff7766');
         this.audio.hit(w.hitSound || 'default');
       } else {
         this.fx.number({ x: pos.x, y: 2.0, z: pos.z }, 'BLOQUEADO', '#66d9ff');
@@ -1573,15 +1735,24 @@ export class Game {
       }
       this.audio.commentHit?.(this.time, w.id === 'chancla' ? 'chancla' : null, target.cfg.full, racer.cfg.full);
       if (target.isPlayer) {
-        this.cameraShake = Math.max(this.cameraShake, 0.45 + (w.knock || 0) * 0.15);
+        this.cameraShake = Math.max(this.cameraShake, 0.45 + (w.knock || 0) * 0.15 + charge * 0.3);
         this.ui?.hurtFlash?.();
       } else if (racer.isPlayer) {
-        this.cameraShake = Math.max(this.cameraShake, 0.2);
+        this.cameraShake = Math.max(this.cameraShake, 0.2 + charge * 0.42);
         this.ui?.hitMarker?.();
       }
-      if (target.hp <= 0) {
-        if (target.isCop) this.crashCop(target, racer);
-        else this.crashRacer(target, racer);
+      // un golpe cargado fuerte desmonta al rival aunque le quede vida;
+      // los grandotes/gorditos aguantan más y los chiquitos salen volando antes.
+      const knockOff = dmg > 0 && charge >= 0.35 && charge * 1.35 >= stability * 0.72;
+      if (target.hp <= 0 || knockOff) {
+        const opts = { heavy: charge >= CHARGE_HEAVY || knockOff, charge };
+        if (target.isCop) this.crashCop(target, racer, opts);
+        else this.crashRacer(target, racer, opts);
+        if (racer.isPlayer && !target.isPlayer) {
+          this.ui?.toast?.(knockOff
+            ? `💥 ¡GOLPE DEMOLEDOR! ${target.cfg.name} VOLÓ DE LA MOTO`
+            : `💥 ¡${target.cfg.name} AL PISO!`, 'ko');
+        }
       } else if (target.hp / target.maxHp < 0.3 && !target.lowSaid) {
         target.lowSaid = true;
         this.audio.commentLowHealth?.(target.cfg.full, this.time);
@@ -1608,6 +1779,7 @@ export class Game {
       target.shield -= ab;
       left -= ab;
     }
+    if (left > 0) left = Math.max(1, Math.round(left * (target.damageMul ?? 1)));
     target.hp = Math.max(0, target.hp - left);
     if (target.nameTag) this.updateRacerTag(target);
     if (target.isPlayer) {
@@ -1617,20 +1789,57 @@ export class Game {
     if (target.hp <= 0) this.crashRacer(target, attacker);
   }
 
-  crashRacer(target, attacker) {
-    if (!target || target.crashed) return;
+  beginCrashFall(target, attacker, opts = {}) {
+    const heavy = !!opts.heavy;
+    const speed = Math.max(0, target.speed || 0);
+    let sideHit = attacker && attacker !== target ? Math.sign(target.x - attacker.x) : 0;
+    if (!sideHit) sideHit = chance(0.5) ? 1 : -1;
+    if (target.attackCharging) { target.attackCharging = false; target.attackCharge = 0; target.chargeSide = 0; }
+    if (target.heldWeapon) { mountWeaponOnRider(target.riderMount, null); target.heldWeapon = null; }
+    target.weapon = 'fists';
+    target.uses = Infinity;
     target.crashed = true;
-    target.crashTimer = 2.35;
-    target.crashSide = Math.random() < 0.5 ? -1 : 1;
+    target.crashTimer = 2.55 + (target.size === 'big' ? 0.25 : target.size === 'small' ? -0.15 : 0) + (heavy ? 0.15 : 0);
+    target.crashSide = sideHit;
+    target.crashT = 0;
+    target.crashSpeed = Math.max(8, speed) * (heavy ? 1.15 : 0.85);
+    target.crashYaw = 0;
+    target.crashYawVel = sideHit * rand(1.1, 2.5) * (heavy ? 1.45 : 1);
+    target.crashDriftX = sideHit * rand(1.1, 2.4) * (heavy ? 1.45 : 1);
     target.hp = 0;
     target.speed = 0;
     target.boosting = false;
     target.attackAnim = 0;
+    target.pitch = 0;
     if (target.shieldRing) target.shieldRing.visible = false;
     target.shield = 0;
-    target.x = clamp(target.x + target.crashSide * 0.35, -(this.route.roadHalf - 1), this.route.roadHalf - 1);
+    target.x = clamp(target.x + sideHit * (heavy ? 0.55 : 0.35), -(this.route.roadHalf - 1), this.route.roadHalf - 1);
+    if (target.bike?.flame) target.bike.flame.visible = false;
+    // el piloto sale despedido de la moto y rueda por el asfalto
+    const rm = target.riderMount;
+    if (rm) {
+      if (rm.parent !== target.group) {
+        rm.parent?.remove(rm);
+        target.group.add(rm);
+      }
+      target.crashRiderDetached = true;
+      rm.position.set(0, 0.34, 0.15);
+      rm.rotation.set(0, 0, 0);
+      target.crashRiderVel.set(
+        sideHit * rand(2.0, 4.2) + (heavy ? sideHit * 1.6 : 0),
+        rand(3.1, 4.6) + (heavy ? 1.2 : 0),
+        -rand(1.8, 4.2) - (heavy ? 2.4 : 0)
+      );
+      target.crashRiderSpin.set(rand(-5, 5), rand(-4, 4), sideHit * rand(4, 8) + (heavy ? sideHit * 3 : 0));
+    }
     this.fx.crash(target._worldPos);
+    if (heavy) this.fx.sparks(target._worldPos, 0xff8a3d, 12, 9);
     this.audio.crash();
+  }
+
+  crashRacer(target, attacker, opts = {}) {
+    if (!target || target.crashed) return;
+    this.beginCrashFall(target, attacker, opts);
     if (attacker && attacker !== target) {
       attacker.kos++;
       attacker.stats.kos++;
@@ -1640,7 +1849,7 @@ export class Game {
         this.addCombo(2);
         this.audio.commentKill?.(target.cfg.full, attacker.cfg.full, this.time);
         this.audio.commentMomentum?.(attacker.cfg.name, this.time);
-        this.ui?.toast?.(`¡${target.cfg.name} AL PISO!`, 'ko');
+        if (!opts.heavy) this.ui?.toast?.(`¡${target.cfg.name} AL PISO!`, 'ko');
       } else if (attacker.isCop) {
         this.audio.commentKill?.(target.cfg.full, 'La Tomba', this.time);
       } else {
@@ -1651,7 +1860,7 @@ export class Game {
     }
     if (target.isPlayer) {
       this.stats.crashes++;
-      this.cameraShake = Math.max(this.cameraShake, 0.95);
+      this.cameraShake = Math.max(this.cameraShake, opts.heavy ? 1.2 : 0.95);
       this.ui?.hurtFlash?.();
       this.ui?.toast?.('¡CAÍSTE! VOLVÉS EN UN PAR DE SEGUNDOS', 'danger');
       if (chance(0.55)) this.audio.commentNurse?.(this.time);
@@ -1665,6 +1874,7 @@ export class Game {
   respawnRacer(r) {
     r.crashed = false;
     r.crashTimer = 0;
+    r.crashT = 0; r.crashSpeed = 0; r.crashYaw = 0; r.crashYawVel = 0; r.crashDriftX = 0;
     r.hp = Math.max(55, Math.round(r.maxHp * 0.55));
     r.shield = 0;
     r.invuln = 2.0;
@@ -1674,9 +1884,10 @@ export class Game {
     r.x = clamp(r.x, -(this.route.roadHalf - 2.2), this.route.roadHalf - 2.2);
     r.weapon = 'fists';
     r.uses = Infinity;
+    r.attackCharging = false; r.attackCharge = 0; r.chargeSide = 0;
     r.lowSaid = false;
     if (r.heldWeapon) { mountWeaponOnRider(r.riderMount, null); r.heldWeapon = null; }
-    r.bike.lean.rotation.z = 0;
+    this.resetRacerRider(r);
     if (r.nameTag) this.updateRacerTag(r);
     if (r.isPlayer) this.ui?.toast?.('¡DE VUELTA EN LA MOTO!', 'go');
   }
@@ -1796,6 +2007,7 @@ export class Game {
     this.deactivateCop();
     this.drafting = false;
     this.slingshot = 0;
+    if (player) { player.attackCharging = false; player.attackCharge = 0; }
     this.updateRanks();
     const place = player.finishPlace || player.rank;
     this.state = 'finished';
@@ -1856,9 +2068,7 @@ export class Game {
         r.distance += r.speed * dt;
         this.updateRacerVisual(r, dt);
       } else {
-        r.crashTimer -= dt;
-        if (r.crashTimer <= 0) this.respawnRacer(r);
-        this.updateRacerVisual(r, dt);
+        this.updateCrashedState(r, dt);
       }
     }
     this.updateRanks();
@@ -1903,6 +2113,8 @@ export class Game {
       boost: p?.boost || 0,
       weapon: w,
       uses: p?.uses ?? Infinity,
+      attackCharging: !!p?.attackCharging,
+      attackCharge: p?.attackCharge || 0,
       crashed: !!p?.crashed,
       crashTimer: p?.crashTimer || 0,
       racers: (this.sortedRacers || this.racers).map((r) => ({

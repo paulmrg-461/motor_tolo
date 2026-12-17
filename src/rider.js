@@ -82,7 +82,7 @@ export function createRider(cfg) {
   const model = makeRiggedCharacter(cfg, 0, { showTag: false });
   if (!model) {
     const fb = makeFallbackRider(cfg);
-    fb.scale.setScalar(cfg.size === 'big' ? 0.86 : cfg.size === 'small' ? 0.78 : 0.82);
+    fb.scale.setScalar(cfg.size === 'big' ? 0.92 : cfg.size === 'small' ? 0.74 : 0.82);
     fb.rotation.y = Math.PI;
     fb.position.set(0, 0.1, 0.18);
     mount.add(fb);
@@ -98,7 +98,7 @@ export function createRider(cfg) {
     if (o.isSprite) o.visible = false;
   });
   poseRider(model);
-  const scale = cfg.size === 'big' ? 0.78 : cfg.size === 'small' ? 0.71 : 0.75;
+  const scale = cfg.size === 'big' ? 0.84 : cfg.size === 'small' ? 0.66 : 0.75;
   model.scale.setScalar(scale);
   model.rotation.y = Math.PI;
   model.position.set(0, 0.1, 0.22);

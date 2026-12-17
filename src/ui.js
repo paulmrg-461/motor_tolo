@@ -48,6 +48,7 @@ export class UI {
       leaderList: $('leaderList'), progressMarkers: $('progressMarkers'), progressFill: $('progressFill'),
       speedNum: $('speedNum'), hpFill: $('hpFill'), shieldFill: $('shieldFill'), hpText: $('hpText'),
       nitroFill: $('nitroFill'), weaponIcon: $('weaponIcon'), weaponName: $('weaponName'), weaponUses: $('weaponUses'),
+      chargeMeter: $('chargeMeter'), chargeFill: $('chargeFill'), chargeLabel: $('chargeLabel'), chargePct: $('chargePct'),
       distLeft: $('distLeft'), hudPos: $('hudPos'), hudTime: $('hudTime'), hudRoute: $('hudRoute'), hudHeat: $('hudHeat'),
       riderCard: $('riderCard'), paletteRow: $('paletteRow'), routeTabs: $('routeTabs'),
       riderQuick: $('riderQuick'), riderCount: $('riderCount'),
@@ -213,7 +214,7 @@ export class UI {
       <div class="rider-bio">${cfg.bio || ''}</div>
       <div class="rider-stats">
         <div class="stat hp">AGUANTE ${hp}<div class="bar"><i style="width:${bar(hp, 145)}%"></i></div></div>
-        <div class="stat spd">VELOCIDAD<div class="bar"><i style="width:${bar(spd, 1.08)}%"></i></div></div>
+        <div class="stat spd">VELOCIDAD<div class="bar"><i style="width:${bar(spd, 1.14)}%"></i></div></div>
         <div class="stat pwr">FUERZA ${Math.round(pwr * 100)}<div class="bar"><i style="width:${bar(pwr, 1.34)}%"></i></div></div>
       </div>`;
     // selector rápido de los 41 pilotos
@@ -514,6 +515,7 @@ export class UI {
       <div class="help-grid">${keys}</div>
       <div class="help-tip"><b>ARMAS:</b> pasá por encima de los objetos brillantes para agarrarlos. 🪵 Palo, ⛓️ Cadena, 🔨 Martillo, 🪖 Casco (escudo), 🩴 Chancla, 🥒 Pepino, 📣 Bocina (golpe en área) y 🍗 Presa de Pavo (recupera vida).</div>
       <div class="help-tip"><b>NITRO:</b> con ESPACIO o el botón 🔥 acelerás al máximo; se recarga solo. La bocina/pepo de guerra de la tecla F empuja a los rivales cercanos.</div>
+      <div class="help-tip"><b>GOLPE CARGADO:</b> mantené Q/E (o el botón 👊) para cargar el golpe; al soltar pega mucho más duro y, si la carga es suficiente, <b>desmonta al rival</b>. Los grandotes y gorditos aguantan más; los chiquitos y flacos salen volando más fácil, pero su moto corre y acelera un poco más.</div>
       <div class="help-tip"><b>OJO:</b> si te tiran al piso volvés en un par de segundos. Si agarrás el casco te protege el siguiente golpe. En la ruta nocturna caen rayos...</div>
       <div class="help-tip"><b>MANDO:</b> RT acelerar, LT frenar, stick manejar, X/B golpear izquierda/derecha, A nitro, Y bocina.</div>`;
     this.el.helpModal.classList.remove('hidden');
@@ -675,6 +677,17 @@ export class UI {
     this.el.weaponIcon.textContent = h.weapon.icon || '👊';
     this.el.weaponName.textContent = (h.weapon.name || 'Puños').toUpperCase();
     this.el.weaponUses.textContent = Number.isFinite(h.uses) ? `${h.uses} USOS` : 'SIEMPRE';
+    if (this.el.chargeMeter) {
+      const charging = !!h.attackCharging;
+      const charge = h.attackCharge || 0;
+      this.el.chargeMeter.classList.toggle('active', charging);
+      this.el.chargeMeter.classList.toggle('heavy', charging && charge >= 0.55);
+      this.el.chargeFill.style.width = Math.round(charge * 100) + '%';
+      this.el.chargePct.textContent = Math.round(charge * 100) + '%';
+      this.el.chargeLabel.textContent = !charging
+        ? 'GOLPE · MANTENÉ'
+        : charge >= 0.55 ? '¡GOLPE DEMOLEDOR!' : 'CARGANDO GOLPE…';
+    }
     const remaining = Math.max(0, Math.ceil(h.raceDistance - h.distance));
     this.el.distLeft.textContent = remaining > 0 ? `FALTAN ${remaining} m` : '¡META!';
     // barra de derrape / nitro visual en velocidad

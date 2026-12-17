@@ -631,3 +631,19 @@ body.touch-mode .hud-chip { padding: 4px 7px; font-size: 10px; }
   .menu-hint { margin: 6px 0 1px; }
   .menu-footer { margin-top: 7px; }
 }
+
+/* Barra de golpe cargado */
+.charge-meter { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,0.12); opacity: 0.72; transition: opacity 0.12s ease; }
+.charge-meter.active { opacity: 1; }
+.charge-head { display: flex; justify-content: space-between; align-items: center; font-size: 8px; font-weight: 900; letter-spacing: 0.45px; color: #9fb1d2; margin-bottom: 3px; }
+.charge-head b { color: #9fe7ff; font-variant-numeric: tabular-nums; font-size: 9px; }
+.charge-meter.active .charge-head span { color: #66e5ff; }
+.charge-meter.heavy .charge-head span { color: #ff7a54; text-shadow: 0 0 10px rgba(255,90,60,0.55); }
+.charge-meter.heavy .charge-head b { color: #ff7a54; }
+.charge-bar { position: relative; height: 7px; border-radius: 99px; background: rgba(255,255,255,0.13); overflow: visible; }
+.charge-bar i { display: block; height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg, #38e8ff, #ffd23f); transition: width 0.05s linear; }
+.charge-meter.heavy .charge-bar i { background: linear-gradient(90deg, #ffd23f, #ff5b42); box-shadow: 0 0 9px rgba(255,90,60,0.65); }
+.charge-bar .charge-mark { position: absolute; left: 55%; top: -2px; width: 2px; height: 11px; background: rgba(255,255,255,0.6); border-radius: 2px; pointer-events: none; }
+body.touch-mode .charge-meter { margin-top: 3px; padding-top: 3px; }
+body.touch-mode .charge-head { font-size: 7px; margin-bottom: 2px; }
+body.touch-mode .charge-bar { height: 6px; }

@@ -90,6 +90,12 @@ export class GameAudio {
     this._tone(180, 0.22, { type: 'triangle', gain: 0.07, slide: 0.45, delay: 0.08 });
   }
 
+  charge(level = 0) {
+    if (!this.ready) return;
+    this._tone(280 + level * 520, 0.055, { type: 'square', gain: 0.022 + level * 0.018, slide: 1.05 });
+    if (level >= 0.99) this._tone(990, 0.09, { type: 'triangle', gain: 0.035 });
+  }
+
   skid() {
     if (!this.ready) return;
     const now = performance.now();

@@ -31,6 +31,8 @@ export class InputManager {
     this.touchJust = {};
     this.padPrev = [];
     this.padConnected = false;
+    this._prevPunchL = false;
+    this._prevPunchR = false;
     this.touchDevice = detectTouch();
     this.padSteer = 0;
     this.anyKey = false;
@@ -105,7 +107,7 @@ export class InputManager {
       const eR = pr && !this.padPrev[1];
       const eH = horn && !this.padPrev[3];
       this.padPrev = pad.buttons.map((b) => b.pressed);
-      return { present: true, steer, accel, brake, boost, punchL: eL, punchR: eR, horn: eH };
+      return { present: true, steer, accel, brake, boost, punchL: eL, punchR: eR, horn: eH, plHeld: pl, prHeld: pr };
     } catch (e) {
       return { present: false, steer };
     }
@@ -126,13 +128,21 @@ export class InputManager {
     const t = this.touchHeld;
     if (t.left) steer -= 1;
     if (t.right) steer += 1;
+    const heldL = has(KEY_PUNCH_L) || !!t.punchL || !!pad.plHeld;
+    const heldR = has(KEY_PUNCH_R) || !!t.punchR || !!pad.prHeld;
+    const pressL = wasJust(KEY_PUNCH_L) || !!this.touchJust.punchL || !!pad.punchL || (heldL && !this._prevPunchL);
+    const pressR = wasJust(KEY_PUNCH_R) || !!this.touchJust.punchR || !!pad.punchR || (heldR && !this._prevPunchR);
+    this._prevPunchL = heldL;
+    this._prevPunchR = heldR;
     const ctrl = {
       accel: has(KEY_ACCEL) || !!t.accel || !!pad.accel,
       brake: has(KEY_BRAKE) || !!t.brake || !!pad.brake,
       steer: Math.max(-1, Math.min(1, steer)),
       boost: has(KEY_BOOST) || !!t.boost || !!pad.boost,
-      punchLeft: wasJust(KEY_PUNCH_L) || !!this.touchJust.punchL || !!pad.punchL,
-      punchRight: wasJust(KEY_PUNCH_R) || !!this.touchJust.punchR || !!pad.punchR,
+      punchLeft: pressL,
+      punchRight: pressR,
+      punchLeftHeld: heldL,
+      punchRightHeld: heldR,
       horn: wasJust(KEY_HORN) || !!this.touchJust.horn || !!pad.horn,
       pause: this.just.has('KeyP') || this.just.has('Escape'),
       mute: this.just.has('KeyM'),
