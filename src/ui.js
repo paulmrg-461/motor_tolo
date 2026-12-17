@@ -43,6 +43,11 @@ export class UI {
     this._toastTimers = [];
     this._hurtTimer = null;
     this.hurtCount = 0;
+    this.lastEvent = null;
+    this._eventQueue = [];
+    this._eventBusy = false;
+    this._eventTimer = null;
+    this._lastChallengeKey = '';
 
     this.el = {
       loading: $('loading'), menu: $('menu'), hud: $('hud'),
@@ -66,6 +71,9 @@ export class UI {
       speedFx: $('speedFx'),
       comboTag: $('comboTag'), draftHint: $('draftHint'), draftText: $('draftText'), draftBar: $('draftBar'),
       dmgLayer: $('dmgLayer'),
+      eventBanner: $('eventBanner'), challengeHud: $('challengeHud'),
+      furyTag: $('furyTag'), furyTime: $('furyTime'), furyBar: $('furyBar'),
+      menuChallenges: $('menuChallenges'), resultsChallenges: $('resultsChallenges'), progressWrap: $('progressWrap'),
     };
 
     this.bindEvents();
@@ -352,6 +360,7 @@ export class UI {
     this.renderRouteTabs();
     this.renderDifficulties();
     this.renderCupMode();
+    this.renderMenuChallenges();
     this.syncMute();
     const rec = this.game.records;
     if (this.el.menuCoins) this.el.menuCoins.textContent = `🪙 ${rec.coins || 0} MONEDAS`;
@@ -468,6 +477,12 @@ export class UI {
     this.el.speedFx?.classList.remove('fast', 'boost');
     this.el.comboTag?.classList.add('hidden');
     this.el.draftHint?.classList.add('hidden');
+    this.el.furyTag?.classList.add('hidden');
+    this.el.challengeHud?.classList.add('hidden');
+    this.el.progressWrap?.classList.remove('flash');
+    this._lastChallengeKey = '';
+    this._clearEventBanner();
+    document.body.classList.remove('fury');
     document.body.classList.add('racing');
     this._forceHud = true;
     this.hudAccum = 1;
@@ -494,7 +509,11 @@ export class UI {
     this.el.speedFx?.classList.remove('fast', 'boost');
     this.el.comboTag?.classList.add('hidden');
     this.el.draftHint?.classList.add('hidden');
-    document.body.classList.remove('racing');
+    this.el.furyTag?.classList.add('hidden');
+    this.el.challengeHud?.classList.add('hidden');
+    this.el.progressWrap?.classList.remove('flash');
+    this._clearEventBanner();
+    document.body.classList.remove('racing', 'fury');
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     this.refreshMenu();
   }
@@ -552,7 +571,11 @@ export class UI {
     this.el.speedFx?.classList.remove('fast', 'boost');
     this.el.comboTag?.classList.add('hidden');
     this.el.draftHint?.classList.add('hidden');
-    document.body.classList.remove('racing');
+    this.el.furyTag?.classList.add('hidden');
+    this.el.challengeHud?.classList.add('hidden');
+    this.el.progressWrap?.classList.remove('flash');
+    this._clearEventBanner();
+    document.body.classList.remove('racing', 'fury');
     let title = res.place === 1 ? '¡PRIMER PUESTO!' : res.place === 2 ? '¡SEGUNDO PUESTO!' : res.place === 3 ? '¡TERCER PUESTO!' : `PUESTO ${res.place}°`;
     let kicker = res.place === 1 ? '¡CAMPEÓN DE LA CARRERA!' : 'META';
     if (res.eliminated) {
@@ -566,12 +589,21 @@ export class UI {
     }
     $('resultsTitle').textContent = title;
     $('resultsKicker').textContent = kicker;
-    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙` : ''}${res.comboMax || res.nearMisses ? `<br><span style="color:#9fe7ff">RACHA MÁX x${res.comboMax || 0} · ROCES ${res.nearMisses || 0}</span>` : ''}`;
+    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙` : ''}${res.comboMax || res.nearMisses ? `<br><span style="color:#9fe7ff">RACHA MÁX x${res.comboMax || 0} · ROCES ${res.nearMisses || 0}${res.furyCount ? ` · 🔥 FURIA x${res.furyCount}` : ''}</span>` : ''}`;
     $('resultsStats').innerHTML = `
       <div class="res-stat"><b>${formatTime(res.time)}</b><span>TIEMPO</span></div>
       <div class="res-stat"><b>${res.kos}</b><span>KOs</span></div>
       <div class="res-stat"><b>${res.hits}</b><span>GOLPES</span></div>
       <div class="res-stat"><b>${res.topSpeed}</b><span>KM/H MÁX</span></div>`;
+    const rch = $('resultsChallenges');
+    if (rch) {
+      const list = res.challenges || [];
+      rch.innerHTML = list.length ? list.map((c) => {
+        const cls = c.done ? 'done' : c.failed ? 'failed' : '';
+        const st = c.done ? `✅ +${c.reward} 🪙` : c.failed ? '✖ FALLÓ' : `${c.progress || 0}/${c.target}`;
+        return `<div class="res-ch ${cls}"><span class="rc-ic">${c.icon}</span><span class="rc-txt">${c.label}</span><span class="rc-state">${st}</span></div>`;
+      }).join('') : '';
+    }
     $('resultsBoard').innerHTML = (res.board || []).slice(0, 6).map((row) => `
       <div class="res-row${row.isPlayer ? ' me' : ''}${row.dead ? ' dead' : ''}">
         <span class="rp">${row.dead ? '☠' : row.place + '°'}</span>
@@ -618,7 +650,9 @@ export class UI {
       <div class="help-tip"><b>NITRO:</b> con ESPACIO o el botón 🔥 acelerás al máximo; se recarga solo. La bocina/pepo de guerra de la tecla F empuja a los rivales cercanos.</div>
       <div class="help-tip"><b>GOLPE CARGADO:</b> mantené Q/E (o el botón 👊) para cargar el golpe; al soltar pega mucho más duro y, si la carga es suficiente, <b>desmonta al rival</b>. Los grandotes y gorditos aguantan más; los chiquitos y flacos salen volando más fácil, pero su moto corre y acelera un poco más.</div>
       <div class="help-tip"><b>OJO:</b> con un par de golpes o un objeto muy duro (palo, martillo, silla, sartén, ladrillo) te tiran de la moto; si te tiran al piso volvés en un par de segundos, pero <b>si te matan (vida en 0) quedás fuera y no te levantás más</b>. Si agarrás el casco te protege el siguiente golpe. En la ruta nocturna caen rayos...</div>
-      <div class="help-tip"><b>RUTAS LARGAS (10-15 MIN):</b> las carreras duran 41-55 km. Cuidado con el tráfico pesado y los <b>baches</b>: los hondos te hacen volar de la moto y los superficiales te merman la velocidad. Esquivarlos también hace la diferencia.</div>
+      <div class="help-tip"><b>RUTAS LARGAS (10-15 MIN):</b> las carreras duran 41-55 km, divididas en <b>4 tramos</b>; cada tramo superado te da +10 monedas y un empujón de nitro. Cuidado con el tráfico pesado y los <b>baches</b>: los hondos te hacen volar de la moto y los superficiales te merman la velocidad. Esquivarlos también hace la diferencia.</div>
+      <div class="help-tip"><b>🔥 FURIA CALLEJERA:</b> si armás una racha de <b>x4</b>, entrás en FURIA durante 7 segundos: +35% de daño, +6% velocidad máxima, más recarga de nitro y llama dorada. Golpeá seguido para mantenerla.</div>
+      <div class="help-tip"><b>🎯 RETOS DEL BARRIO:</b> cada carrera trae 3 retos (combate, habilidad y meta) con recompensa en monedas. Progresan en el HUD y se cobran al cruzar la meta; también los ves en el menú y en resultados.</div>
       <div class="help-tip" style="opacity:.78"><b>CRÉDITOS 3D:</b> motos de Poly by Google, Paul Spooner y jeremy vía Poly Pizza (CC BY 4.0); pilotos Quaternius (CC0).</div>
       <div class="help-tip"><b>MANDO:</b> RT acelerar, LT frenar, stick manejar, X/B golpear izquierda/derecha, A nitro, Y bocina.</div>`;
     this.el.helpModal.classList.remove('hidden');
@@ -643,7 +677,7 @@ export class UI {
         <div class="res-stat"><b>${rec.wins || 0}</b><span>VICTORIAS</span></div>
         <div class="res-stat"><b>${rec.kos || 0}</b><span>KOs TOTALES</span></div>
       </div>
-      <div class="coins-row">🪙 <b>${rec.coins || 0}</b> MONEDAS EN EL BOLSILLO · 🏆 ${rec.cups || 0} COPA${(rec.cups || 0) === 1 ? '' : 'S'} GANADA${(rec.cups || 0) === 1 ? '' : 'S'} · mejoras: ⚙️ ${rec.upgrades?.engine || 0}/5 · 🛡️ ${rec.upgrades?.armor || 0}/5 · 💪 ${rec.upgrades?.weapon || 0}/5</div>
+      <div class="coins-row">🪙 <b>${rec.coins || 0}</b> MONEDAS EN EL BOLSILLO · 🏆 ${rec.cups || 0} COPA${(rec.cups || 0) === 1 ? '' : 'S'} GANADA${(rec.cups || 0) === 1 ? '' : 'S'} · ✅ ${rec.challengesDone || 0} RETO${(rec.challengesDone || 0) === 1 ? '' : 'S'} · mejoras: ⚙️ ${rec.upgrades?.engine || 0}/5 · 🛡️ ${rec.upgrades?.armor || 0}/5 · 💪 ${rec.upgrades?.weapon || 0}/5</div>
       <h3 style="margin:4px 0 4px;color:#ffd23f;font-size:12px;letter-spacing:1px">MEJORES TIEMPOS</h3>${bestRows}
       <h3 style="margin:10px 0 4px;color:#ffd23f;font-size:12px;letter-spacing:1px">VICTORIAS POR PILOTO</h3>${riderRows}`;
     this.el.recordsModal.classList.remove('hidden');
@@ -653,6 +687,50 @@ export class UI {
   // ---------------------------------------------------------
   //  Avisos / subtítulos / flashes
   // ---------------------------------------------------------
+  eventBanner(text, kind = 'gold', duration = 1700) {
+    const el = this.el.eventBanner;
+    if (!el) return;
+    this.lastEvent = { text, kind, at: this.game.time };
+    this._eventQueue.push({ text, kind, duration });
+    if (!this._eventBusy) this._showNextEvent();
+  }
+
+  _showNextEvent() {
+    const el = this.el.eventBanner;
+    if (!el || !this._eventQueue.length) { this._eventBusy = false; return; }
+    const ev = this._eventQueue.shift();
+    this._eventBusy = true;
+    el.classList.remove('hidden', 'gold', 'cyan', 'fury', 'danger');
+    el.classList.add(ev.kind || 'gold');
+    el.textContent = ev.text;
+    el.style.animation = 'none';
+    void el.offsetWidth;
+    el.style.animation = '';
+    clearTimeout(this._eventTimer);
+    this._eventTimer = setTimeout(() => {
+      if (this._eventQueue.length) this._showNextEvent();
+      else { this._eventBusy = false; el.classList.add('hidden'); }
+    }, ev.duration || 1700);
+  }
+
+  _clearEventBanner() {
+    this._eventQueue = [];
+    this._eventBusy = false;
+    clearTimeout(this._eventTimer);
+    this.el.eventBanner?.classList.add('hidden');
+  }
+
+  renderMenuChallenges() {
+    const el = this.el.menuChallenges;
+    if (!el) return;
+    const list = this.game.challenges || [];
+    el.innerHTML = list.map((c) => `
+      <div class="mc-item" title="${c.label}">
+        <span class="mc-ic">${c.icon}</span>
+        <div class="mc-body"><b>${c.label}</b><small>RETO · +${c.reward} 🪙</small></div>
+      </div>`).join('');
+  }
+
   toast(text, kind = 'info') {
     if (this.lastToast && this.lastToast.text === text && (this.game.time - this.lastToast.at) < 1.2) return;
     this.lastToast = { text, kind, at: this.game.time };
@@ -770,9 +848,11 @@ export class UI {
       }
     }
     this.el.hudTime.textContent = formatTime(game.raceTime);
-    this.el.hudRoute.textContent = `${h.route.name} · ${DIFFICULTIES[game.difficulty].label}`;
+    this.el.hudRoute.textContent = `${h.route.name} · ${DIFFICULTIES[game.difficulty].label} · T${h.tramo || 1}/4`;
     const hpRatio = Math.max(0, Math.min(1, h.hp / h.maxHp));
     this.el.hpFill.style.width = (hpRatio * 100).toFixed(1) + '%';
+    this.el.hpFill.classList.toggle('critical', hpRatio > 0 && hpRatio < 0.3);
+    this.el.progressWrap?.classList.toggle('flash', (h.splitFlash || 0) > 0);
     this.el.hpText.textContent = String(Math.ceil(h.hp));
     const shieldRatio = Math.max(0, Math.min(1, h.shield / 35));
     this.el.shieldFill.style.width = (shieldRatio * 100).toFixed(1) + '%';
@@ -802,15 +882,45 @@ export class UI {
       }
       if (this.el.speedometer) this.el.speedometer.style.setProperty('--speed', Math.min(1, h.speed / 240).toFixed(3));
     }
-    // racha de combate
+    // racha de combate y furia callejera
+    const fury = h.state === 'race' && !!h.fury && (h.furyTimer || 0) > 0;
+    document.body.classList.toggle('fury', fury);
+    if (this.el.furyTag) {
+      if (fury) {
+        this.el.furyTag.classList.remove('hidden');
+        if (this.el.furyTime) this.el.furyTime.textContent = `${Math.max(0, h.furyTimer).toFixed(1)}s`;
+        if (this.el.furyBar) this.el.furyBar.style.width = `${Math.max(0, Math.min(100, (h.furyTimer / 7) * 100)).toFixed(1)}%`;
+      } else {
+        this.el.furyTag.classList.add('hidden');
+      }
+    }
     if (this.el.comboTag) {
       const combo = game.combo || 0;
       if (h.state === 'race' && combo >= 2 && (game.comboTimer || 0) > 0) {
         this.el.comboTag.classList.remove('hidden');
-        this.el.comboTag.textContent = `x${combo} RACHA CALLEJERA`;
+        this.el.comboTag.textContent = fury ? `🔥 x${combo} FURIA` : `x${combo} RACHA CALLEJERA`;
+        this.el.comboTag.classList.toggle('fury', fury);
       } else {
         this.el.comboTag.classList.add('hidden');
+        this.el.comboTag.classList.remove('fury');
       }
+    }
+    // retos del barrio en carrera
+    if (this.el.challengeHud) {
+      const list = game.challenges || [];
+      if (list.length) {
+        const html = list.map((c) => `
+          <div class="challenge-row${c.done ? ' done' : ''}${c.failed ? ' failed' : ''}">
+            <span class="ch-ic">${c.icon}</span>
+            <span class="ch-txt">${c.label}</span>
+            <span class="ch-prog">${c.done ? '✅' : c.failed ? '✖' : `${Math.min(c.target, Math.floor(c.progress || 0))}/${c.target}`}</span>
+          </div>`).join('');
+        if (html !== this._lastChallengeKey) {
+          this._lastChallengeKey = html;
+          this.el.challengeHud.innerHTML = html;
+        }
+      }
+      this.el.challengeHud.classList.toggle('hidden', !((h.state === 'race' || h.state === 'countdown') && list.length));
     }
     // rebufo / honda
     if (this.el.draftHint) {

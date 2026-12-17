@@ -44,6 +44,31 @@ function weightedPick(pool) {
   return pool[0][0];
 }
 
+function fmtSplit(sec) {
+  const t = Math.max(0, Number(sec) || 0);
+  const m = Math.floor(t / 60);
+  const s = t - m * 60;
+  return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
+}
+
+const CHALLENGE_COMBAT = [
+  (m) => ({ id: 'kos', icon: '💥', label: `Tumbá a ${1 + m} rival${m ? 'es' : ''}`, target: 1 + m, reward: 55 + m * 15 }),
+  (m) => ({ id: 'combo', icon: '🔥', label: `Alcanzá racha x${3 + m}`, target: 3 + m, reward: 50 + m * 15 }),
+  (m) => ({ id: 'hits', icon: '👊', label: `Conectá ${6 + m * 4} golpes`, target: 6 + m * 4, reward: 40 + m * 10 }),
+  (m) => ({ id: 'weaponsHit', icon: '🪵', label: `Golpeá ${1 + m} ve${m ? 'ces' : 'z'} con objeto`, target: 1 + m, reward: 45 + m * 10 }),
+  (m) => ({ id: 'fury', icon: '⚡', label: `Activá FURIA ${1 + m} ve${m ? 'ces' : 'z'}`, target: 1 + m, reward: 50 + m * 10 }),
+];
+const CHALLENGE_SKILL = [
+  (m) => ({ id: 'nearMiss', icon: '💨', label: `Rozá ${2 + m} autos sin chocar`, target: 2 + m, reward: 50 + m * 15 }),
+  (m) => ({ id: 'pickups', icon: '🎁', label: `Agarrá ${2 + m} objetos`, target: 2 + m, reward: 45 + m * 10 }),
+  (m) => ({ id: 'potholesDodged', icon: '🕳️', label: `Esquivá ${2 + m * 2} baches`, target: 2 + m * 2, reward: 45 + m * 10 }),
+  (m) => ({ id: 'topSpeed', icon: '🏎️', label: `Llegá a ${150 + m * 20} km/h`, target: 150 + m * 20, reward: 40 + m * 10 }),
+];
+const CHALLENGE_META = [
+  (m) => ({ id: 'finishTop', icon: '🏁', label: `Terminá entre los ${m === 2 ? 2 : 3} primeros`, target: m === 2 ? 2 : 3, reward: 80 + m * 15 }),
+  () => ({ id: 'noDeath', icon: '🛡️', label: 'Terminá vivo, sin morir', target: 1, reward: 75 }),
+];
+
 function loadRecords() {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
@@ -70,6 +95,8 @@ function loadRecords() {
           muted: raw.settings?.muted === true,
         },
         cups: Number.isFinite(raw.cups) ? Math.max(0, Math.floor(raw.cups)) : 0,
+        challengesDone: Number.isFinite(raw.challengesDone) ? Math.max(0, Math.floor(raw.challengesDone)) : 0,
+        challengeCoins: Number.isFinite(raw.challengeCoins) ? Math.max(0, Math.floor(raw.challengeCoins)) : 0,
         cupMode: raw.cupMode === true || (raw.cup && raw.cup.active === true),
         cup: (raw.cup && raw.cup.active === true && Array.isArray(raw.cup.standings) && raw.cup.standings.length === 6 &&
           Number.isInteger(raw.cup.stage) && raw.cup.stage >= 0 && raw.cup.stage < CUP_ROUTES.length)
@@ -88,7 +115,7 @@ function loadRecords() {
     lastRider: 0, lastRoute: ROUTES[0].id, difficulty: 'normal', palette: 0,
     coins: 0, upgrades: { engine: 0, armor: 0, weapon: 0 },
     settings: { music: 0.7, sfx: 0.85, voice: 0.95, subtitles: true, muted: false },
-    cups: 0, cupMode: false, cup: null,
+    cups: 0, cupMode: false, cup: null, challengesDone: 0, challengeCoins: 0,
   };
 }
 
@@ -140,7 +167,10 @@ export class Game {
     this._lightningTimer = rand(6, 10);
     this._hornCd = 0;
     this._ambientCd = rand(5, 9);
-    this.stats = { hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0, nearMisses: 0, comboMax: 0 };
+    this.stats = {
+      hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0, nearMisses: 0, comboMax: 0,
+      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0,
+    };
     this.drafting = false;
     this.draftTime = 0;
     this.draftTarget = null;
@@ -148,6 +178,12 @@ export class Game {
     this.combo = 0;
     this.comboTimer = 0;
     this.comboMax = 0;
+    this.furyTimer = 0;
+    this.tramo = 0;
+    this.checkpointTimes = [];
+    this._splitStartTime = 0;
+    this.splitFlash = 0;
+    this.challenges = [];
     this.cop = null;
     this.heat = 0;
     this.copCooldown = 0;
@@ -157,6 +193,7 @@ export class Game {
     this.riderWheelSpin = 0;
     this._tmpV = new THREE.Vector3();
     this._tmpV2 = new THREE.Vector3();
+    this.prepareChallenges();
     this.audio.setVenueAmbience(this.route.id);
     this.applySettings();
   }
@@ -429,6 +466,7 @@ export class Game {
     this.spawnPickups();
     this.spawnTraffic();
     this.spawnPotholes();
+    this.prepareChallenges();
   }
 
   // ---------------------------------------------------------
@@ -586,6 +624,7 @@ export class Game {
     this.beginCrashFall(cop, attacker, { ...opts, heavy: true });
     if (attacker?.isPlayer) {
       this.stats.cops = (this.stats.cops || 0) + 1;
+      this.advanceChallenge('kos', 1);
       this.heat = Math.max(0, this.heat - 1);
       this.audio.commentKill?.('La Tomba', attacker.cfg.full, this.time);
       this.audio.commentMomentum?.(attacker.cfg.name, this.time);
@@ -655,7 +694,7 @@ export class Game {
       mesh.position.set(roadCenter(route, s) + x, 0, -s);
       mesh.rotation.y = roadYaw(route, s) + rand(-0.25, 0.25);
       this.scene.add(mesh);
-      this.potholes.push({ x, distance: s, mesh, deep, radius: deep ? 0.84 : 0.7, active: true });
+      this.potholes.push({ x, distance: s, mesh, deep, radius: deep ? 0.84 : 0.7, active: true, _passedByPlayer: false, _hitPlayer: false });
       s += rand(62, 112);
     }
   }
@@ -721,6 +760,11 @@ export class Game {
     const playerDist = this.player?.distance || 0;
     for (const p of this.potholes) {
       if (!p.active) continue;
+      const pl = this.player;
+      if (pl && this.state === 'race' && !p._passedByPlayer && p.distance < pl.distance - 1.1 && p.distance > pl.distance - 6) {
+        p._passedByPlayer = true;
+        if (!p._hitPlayer && !pl.crashed && !pl.dead) this.advanceChallenge('potholesDodged', 1);
+      }
       if (p.distance < playerDist - 70 && this.state === 'race') {
         if (playerDist < this.raceDistance - 260) {
           const ns = Math.min(this.raceDistance - 60, playerDist + rand(130, 480));
@@ -729,6 +773,8 @@ export class Game {
             p.x = this.randomPotholeX();
             p.mesh.position.set(roadCenter(route, ns) + p.x, 0, -ns);
             p.mesh.rotation.y = roadYaw(route, ns) + rand(-0.25, 0.25);
+            p._passedByPlayer = false;
+            p._hitPlayer = false;
           }
         } else if (p.distance < playerDist - 140) {
           p.active = false;
@@ -739,6 +785,7 @@ export class Game {
       for (const r of this.racers) {
         if (r.crashed || r.finished || r.potholeCd > 0) continue;
         if (Math.abs(r.distance - p.distance) > 1.12 || Math.abs(r.x - p.x) > p.radius) continue;
+        if (r.isPlayer) p._hitPlayer = true;
         this.hitPothole(r, p);
       }
     }
@@ -792,7 +839,10 @@ export class Game {
     this._eventFlags = {};
     this._lightningTimer = rand(6, 10);
     this._ambientCd = rand(5, 9);
-    this.stats = { hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0, nearMisses: 0, comboMax: 0 };
+    this.stats = {
+      hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0, nearMisses: 0, comboMax: 0,
+      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0,
+    };
     this.drafting = false;
     this.draftTime = 0;
     this.draftTarget = null;
@@ -800,6 +850,12 @@ export class Game {
     this.combo = 0;
     this.comboTimer = 0;
     this.comboMax = 0;
+    this.furyTimer = 0;
+    this.tramo = 0;
+    this.checkpointTimes = [];
+    this._splitStartTime = 0;
+    this.splitFlash = 0;
+    this.prepareChallenges();
     this.cameraShake = 0;
     this._hornCd = 0;
     this.heat = 0;
@@ -953,6 +1009,8 @@ export class Game {
     this.slingshot = 0;
     this.combo = 0;
     this.comboTimer = 0;
+    this.furyTimer = 0;
+    this.splitFlash = 0;
     this.deactivateCop();
     this.placeRacersOnGrid(true);
     this.resetRaceEntities();
@@ -1057,6 +1115,7 @@ export class Game {
     this.saveRecords();
     this.setupRacers();
     this.setMenuVisibility();
+    this.prepareChallenges();
     this.ui?.refreshMenu?.();
     this.audio.ui();
   }
@@ -1092,6 +1151,7 @@ export class Game {
     this.difficulty = id;
     this.records.difficulty = id;
     this.saveRecords();
+    if (this.state === 'menu') this.prepareChallenges();
     this.ui?.refreshMenu?.();
   }
 
@@ -1224,6 +1284,8 @@ export class Game {
 
   updateRace(dt, ctrl) {
     const route = this.route;
+    this.furyTimer = Math.max(0, this.furyTimer - dt);
+    this.splitFlash = Math.max(0, this.splitFlash - dt);
     // controles del jugador
     const player = this.player;
     if (player) {
@@ -1269,6 +1331,8 @@ export class Game {
     this.updatePotholes(dt);
     // recoger armas
     this.updatePickups(dt);
+    // tramos de la ruta larga
+    this.updateCheckpoints();
     // posiciones y meta
     this.updateRanks();
     this.checkRaceContext(dt);
@@ -1292,7 +1356,8 @@ export class Game {
     const sling = r.isPlayer && this.slingshot > 0 && !r.crashed;
     const statusMul = Math.max(0.3, (r.stunTimer > 0 ? 0.5 : 1) * (r.slowTimer > 0 ? 0.66 : 1));
     const stunned = r.stunTimer > 0;
-    const capSpeed = targetMax * (sling ? 1.085 : 1) * statusMul;
+    const fury = r.isPlayer && this.furyTimer > 0 && !r.crashed;
+    const capSpeed = targetMax * (sling ? 1.085 : 1) * statusMul * (fury ? 1.06 : 1);
     let maxSpeed = capSpeed * (r.boosting ? BOOST_MULT : 1);
 
     if (c.boost && r.boost > 3 && r.speed > 7 && !stunned) {
@@ -1308,7 +1373,7 @@ export class Game {
       if (r.boost <= 0) r.boosting = false;
     } else {
       r.boosting = false;
-      r.boost = Math.min(100, r.boost + BOOST_REGEN * dt);
+      r.boost = Math.min(100, r.boost + (BOOST_REGEN + (fury ? 9 : 0)) * dt);
     }
 
     if (c.accel && !c.brake && !stunned) {
@@ -1347,6 +1412,7 @@ export class Game {
     r.distance += r.speed * dt;
     if (r.isPlayer) {
       this.stats.topSpeed = Math.max(this.stats.topSpeed, r.speed * 3.6);
+      this.advanceChallenge('topSpeed', Math.round(r.speed * 3.6), true);
       const wx = roadCenter(route, r.distance) + r.x;
       if (r.boosting && chance(0.5)) {
         this.fx.boost({ x: wx, y: 0.25, z: -r.distance + 0.9 });
@@ -1390,6 +1456,12 @@ export class Game {
     if (route.rain && !this.lowQuality && r.speed > 9 && chance(dt * (r.isPlayer ? 34 : 14))) {
       this.fx.spray({ x: cx + r.x - r.steer * 0.18, y: 0.18, z: -r.distance + 0.82 }, r.isPlayer ? 2 : 1, r.speed);
     }
+    if (!this.lowQuality && r.hp / r.maxHp < 0.3 && chance(dt * 9)) {
+      this.fx.skidSmoke({ x: cx + r.x, y: 0.72, z: -r.distance + 0.15 });
+    }
+    if (r.isPlayer && this.furyTimer > 0 && chance(dt * 30)) {
+      this.fx.sparks({ x: cx + r.x, y: 0.8, z: -r.distance - 0.25 }, 0xffb347, 2, 5);
+    }
     // el piloto acompaña la inclinación y se prepara al cargar el golpe
     const rm = r.riderMount;
     if (rm) {
@@ -1397,10 +1469,12 @@ export class Game {
       rm.rotation.z = damp(rm.rotation.z, -r.steer * 0.09 * speedRatio + chargeWind, 7, dt);
       rm.rotation.x = damp(rm.rotation.x, r.boosting ? 0.035 : 0, 5, dt);
     }
-    b.flame.visible = !r.crashed && r.boosting && r.speed > 8;
+    const furyFx = r.isPlayer && this.furyTimer > 0 && !r.crashed;
+    b.flame.visible = !r.crashed && (r.boosting || furyFx) && r.speed > 8;
     if (b.flame.visible) {
-      const s = 0.85 + Math.random() * 0.55;
+      const s = (0.85 + Math.random() * 0.55) * (furyFx ? 1.2 : 1);
       b.flame.scale.set(s, s, 0.8 + Math.random() * 0.6);
+      if (b.flame.material?.color) b.flame.material.color.setHex(furyFx ? 0xff9a3c : 0x66d9ff);
     }
     // pose del piloto: manos en el manubrio, carga y golpe con cada brazo
     if (r.riderMount) {
@@ -1711,6 +1785,7 @@ export class Game {
         if (dS > 0.8 && dS < 6.5 && dX >= halfW + 0.4 && dX < halfW + 1.6 && pl.speed > car.speed + 8) {
           car._nearMissedP = true;
           this.stats.nearMisses = (this.stats.nearMisses || 0) + 1;
+          this.advanceChallenge('nearMiss', 1);
           pl.boost = Math.min(100, pl.boost + 12);
           this.audio.whoosh?.(0.8);
           this.fx.sparks(pl._worldPos, 0xffd23f, 5, 4);
@@ -1772,6 +1847,7 @@ export class Game {
     const type = pickup.type;
     const def = WEAPONS[type];
     if (!def) return;
+    if (racer.isPlayer) this.advanceChallenge('pickups', 1);
     if (def.heal) {
       racer.hp = Math.min(racer.maxHp, racer.hp + def.heal);
       if (racer.isPlayer) this.audio.pickup();
@@ -1995,6 +2071,111 @@ export class Game {
     if (this.combo === 3 || this.combo === 6) {
       this.audio.commentMomentum?.(this.player.cfg.name, this.time);
     }
+    this.advanceChallenge('combo', this.combo, true);
+    if (this.combo >= 4) {
+      if (!(this.furyTimer > 0)) this.activateFury();
+      else this.furyTimer = Math.max(this.furyTimer, 4.5);
+    }
+  }
+
+  activateFury() {
+    if (!this.player || this.state !== 'race') return;
+    this.furyTimer = 7.0;
+    this.stats.furyCount = (this.stats.furyCount || 0) + 1;
+    this.audio.boost?.();
+    this.ui?.eventBanner?.('🔥 ¡FURIA CALLEJERA! +35% DAÑO · +VELOCIDAD · +NITRO', 'fury');
+    this.fx?.sparks?.(this.player._worldPos, 0xff9a3c, 22, 12);
+    this.advanceChallenge('fury', 1);
+  }
+
+  // ---------------------------------------------------------
+  //  Retos del Barrio
+  // ---------------------------------------------------------
+  buildChallenges() {
+    const m = this.difficulty === 'facil' ? 0 : this.difficulty === 'duro' ? 2 : 1;
+    const routeIdx = Math.max(0, ROUTES.findIndex((r) => r.id === this.routeId));
+    const seed = Math.abs(((this.records?.races || 0) * 3 + routeIdx * 2 + (this.riderIndex || 0) + m * 5) % 997);
+    const c = CHALLENGE_COMBAT[seed % CHALLENGE_COMBAT.length](m);
+    const sk = CHALLENGE_SKILL[(seed + routeIdx + Math.floor(seed / 3) + 1) % CHALLENGE_SKILL.length](m);
+    const mt = CHALLENGE_META[(seed + (this.riderIndex || 0) + routeIdx + 1) % CHALLENGE_META.length](m);
+    return [c, sk, mt];
+  }
+
+  prepareChallenges() {
+    this.challenges = this.buildChallenges().map((c) => ({
+      ...c, progress: 0, done: false, failed: false, _awarded: false,
+    }));
+    if (this.stats) {
+      this.stats.challengeCoins = 0;
+      this.stats.challengesDone = 0;
+    }
+  }
+
+  awardChallenge(ch, silent = false) {
+    if (!ch || ch._awarded) return;
+    ch._awarded = true;
+    this.stats.challengesDone = (this.stats.challengesDone || 0) + 1;
+    this.stats.challengeCoins = (this.stats.challengeCoins || 0) + ch.reward;
+    if (!silent) {
+      this.ui?.eventBanner?.(`✅ RETO: ${ch.label} · +${ch.reward} 🪙`, 'gold');
+      this.audio.pickup?.();
+      this.fx?.sparks?.(this.player?._worldPos, 0xffd23f, 8, 5);
+    }
+  }
+
+  completeChallenge(ch) {
+    if (!ch || ch.done || ch.failed) return;
+    ch.progress = ch.target;
+    ch.done = true;
+    this.awardChallenge(ch);
+  }
+
+  advanceChallenge(id, value = 1, absolute = false) {
+    if (!this.challenges) return;
+    const ch = this.challenges.find((c) => c.id === id);
+    if (!ch || ch.done || ch.failed) return;
+    const val = Number(value);
+    const n = Number.isFinite(val) ? val : 1;
+    ch.progress = absolute ? Math.max(ch.progress, Math.max(0, n)) : ch.progress + n;
+    if (ch.progress >= ch.target) {
+      ch.progress = ch.target;
+      ch.done = true;
+      this.awardChallenge(ch);
+    }
+  }
+
+  evaluateFinishChallenges(eliminated, place) {
+    if (!this.challenges) return;
+    for (const ch of this.challenges) {
+      if (ch.id === 'noDeath' && !ch.done && !ch.failed) {
+        if (eliminated) ch.failed = true;
+        else { ch.progress = ch.target; ch.done = true; this.awardChallenge(ch, true); }
+      } else if (ch.id === 'finishTop' && !ch.done && !ch.failed) {
+        if (eliminated || place > ch.target) ch.failed = true;
+        else { ch.progress = ch.target; ch.done = true; this.awardChallenge(ch, true); }
+      }
+    }
+  }
+
+  updateCheckpoints() {
+    const p = this.player;
+    if (!p || this.state !== 'race') return;
+    while (this.tramo < 3) {
+      const nextDist = this.raceDistance * ((this.tramo + 1) / 4);
+      if (p.distance < nextDist) break;
+      if (p.dead || p.eliminated) { this.tramo++; continue; }
+      this.tramo++;
+      const split = Math.max(0, this.raceTime - (this._splitStartTime || 0));
+      this._splitStartTime = this.raceTime;
+      this.checkpointTimes.push(+split.toFixed(2));
+      const bonus = 10;
+      this.stats.splitBonus = (this.stats.splitBonus || 0) + bonus;
+      this.stats.tramos = this.tramo;
+      this.splitFlash = 1.0;
+      p.boost = Math.min(100, (p.boost || 0) + 10);
+      this.audio.pass?.();
+      this.ui?.eventBanner?.(`🏁 TRAMO ${this.tramo}/4 · ${fmtSplit(split)} · +${bonus} 🪙`, 'cyan');
+    }
   }
 
   updateCombo(dt) {
@@ -2054,10 +2235,11 @@ export class Game {
       return false;
     }
     let landed = 0;
+    const furyMul = racer.isPlayer && this.furyTimer > 0 && !racer.crashed ? 1.35 : 1;
     for (const target of targets) {
       const baseDmg = w.damage || 8;
       const stability = target.stability || 1;
-      let dmg = Math.max(1, Math.round(baseDmg * racer.power * powerMult * (target.damageMul ?? 1) * rand(0.9, 1.12)));
+      let dmg = Math.max(1, Math.round(baseDmg * racer.power * powerMult * furyMul * (target.damageMul ?? 1) * rand(0.9, 1.12)));
       let absorbed = 0;
       if (target.shield > 0) {
         absorbed = Math.min(target.shield, dmg);
@@ -2071,7 +2253,7 @@ export class Game {
       if (dmg > 0) {
         target.hp = Math.max(0, target.hp - dmg);
         target.hitFlash = 0.28;
-        const hitBase = (baseDmg * (racer.power || 1) * powerMult) / 10;
+        const hitBase = (baseDmg * (racer.power || 1) * powerMult * furyMul) / 10;
         const hitImpact = hitBase * (1 + charge * 0.9);
         target.stagger = Math.min(9, (target.stagger || 0) + hitImpact);
         if (w.slow) target.slowTimer = Math.max(target.slowTimer || 0, w.slow);
@@ -2087,6 +2269,7 @@ export class Game {
       const pos = target._worldPos;
       this.fx.hit(pos, side);
       if (charge > 0.35) this.fx.sparks(pos, 0xff8a3d, 6 + Math.round(charge * 8), 7 + charge * 7);
+      if (furyMul > 1 && dmg > 0) this.fx.sparks(pos, 0xffb347, 6, 5);
       if (dmg > 0) {
         const heavyColor = charge > 0.35;
         this.fx.number({ x: pos.x, y: 2.0, z: pos.z }, `-${dmg}`, racer.isPlayer ? (heavyColor ? '#ff6b4a' : '#ffd23f') : '#ff7766');
@@ -2099,7 +2282,11 @@ export class Game {
       racer.stats.hits++;
       if (racer.isPlayer) {
         this.stats.hits++;
-        if (dmg > 0) this.addCombo(1);
+        if (dmg > 0) {
+          this.addCombo(1);
+          this.advanceChallenge('hits', 1);
+          if (w.id !== 'fists') this.advanceChallenge('weaponsHit', 1);
+        }
       }
       this.audio.commentHit?.(this.time, w.id === 'chancla' ? 'chancla' : null, target.cfg.full, racer.cfg.full);
       if (target.isPlayer) {
@@ -2228,6 +2415,7 @@ export class Game {
       attacker.stats.kos++;
       if (attacker.isPlayer) {
         this.stats.kos++;
+        this.advanceChallenge('kos', 1);
         this.heat = Math.min(4, (this.heat || 0) + 1);
         this.addCombo(2);
         this.audio.commentKill?.(target.cfg.full, attacker.cfg.full, this.time);
@@ -2407,6 +2595,8 @@ export class Game {
     this.updateRanks();
     const place = eliminated ? (player.finishPlace || this.racers.length) : (player.finishPlace || player.rank);
     this.state = 'finished';
+    this.furyTimer = 0;
+    this.splitFlash = 0;
     this._resultTimer = 0.7;
     this._resultShown = false;
     const prevBest = this.records.best?.[this.routeId];
@@ -2420,22 +2610,35 @@ export class Game {
     if (newRecord) {
       this.records.best[this.routeId] = { time: this.raceTime, place };
     }
+    this.evaluateFinishChallenges(eliminated, place);
+    const challengeCoins = this.stats.challengeCoins || 0;
+    const splitBonus = this.stats.splitBonus || 0;
+    this.records.challengesDone = (this.records.challengesDone || 0) + (this.stats.challengesDone || 0);
+    this.records.challengeCoins = (this.records.challengeCoins || 0) + challengeCoins;
     const placeBonus = [0, 120, 80, 60, 40, 25, 15][place] || 10;
     const nearBonus = (this.stats.nearMisses || 0) * 10;
     const comboBonus = (this.comboMax || 0) * 8;
-    const coinsEarned = placeBonus + this.stats.kos * 25 + this.stats.hits * 3 + this.stats.pickups * 5 + nearBonus + comboBonus + (newRecord ? 25 : 0);
+    const baseEarned = placeBonus + this.stats.kos * 25 + this.stats.hits * 3 + this.stats.pickups * 5 + nearBonus + comboBonus + splitBonus + (newRecord ? 25 : 0);
+    const coinsEarned = baseEarned + challengeCoins;
     this.records.coins = (this.records.coins || 0) + coinsEarned;
     this.saveRecords();
     this.results = {
       place, total: this.racers.length, time: this.raceTime,
       eliminated, dead: eliminated,
-      coinsEarned, coinsTotal: this.records.coins,
+      coinsEarned, coinsTotal: this.records.coins, challengeCoins, splitBonus,
       nearMisses: this.stats.nearMisses || 0, comboMax: this.comboMax || 0,
       bestTime: this.records.best[this.routeId]?.time || this.raceTime,
       newRecord, route: this.route.name, routeSub: this.route.sub,
       rider: player.cfg.full, kos: this.stats.kos, hits: this.stats.hits,
       pickups: this.stats.pickups, topSpeed: Math.round(this.stats.topSpeed),
       crashes: this.stats.crashes, difficulty: DIFFICULTIES[this.difficulty].label,
+      furyCount: this.stats.furyCount || 0, furyActiveTime: 0,
+      tramos: this.tramo, splits: this.checkpointTimes.slice(),
+      challengesDone: this.stats.challengesDone || 0,
+      challenges: (this.challenges || []).map((c) => ({
+        id: c.id, icon: c.icon, label: c.label, reward: c.reward,
+        progress: c.progress, target: c.target, done: !!c.done, failed: !!c.failed,
+      })),
       board: this.sortedRacers.map((r, i) => ({
         place: r.finished ? r.finishPlace : i + 1,
         name: r.cfg.name, time: r.finished ? r.finishTime : null, isPlayer: r.isPlayer, dead: !!r.dead,
@@ -2561,6 +2764,10 @@ export class Game {
       dead: !!p?.dead,
       eliminated: !!p?.eliminated,
       crashTimer: p?.crashTimer || 0,
+      fury: this.furyTimer > 0,
+      furyTimer: this.furyTimer || 0,
+      tramo: Math.min(4, (this.tramo || 0) + 1),
+      splitFlash: this.splitFlash || 0,
       racers: (this.sortedRacers || this.racers).map((r) => ({
         name: r.cfg.name, short: r.cfg.short || r.cfg.name.split(' ')[0], rank: r.rank,
         hp: r.hp, maxHp: r.maxHp, crashed: r.crashed, dead: !!r.dead, isPlayer: r.isPlayer,

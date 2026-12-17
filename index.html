@@ -43,6 +43,7 @@
       <div id="progressBar">
         <div id="progressFill"></div>
         <div id="progressMarkers"></div>
+        <div class="prog-splits"><i></i><i></i><i></i></div>
       </div>
       <div class="progress-labels">
         <span>SALIDA</span><span id="distLeft">FALTAN 44.1 km</span><span>META</span>
@@ -51,7 +52,10 @@
 
     <div id="leaderList"></div>
     <div id="comboTag" class="combo-tag hidden">x2 RACHA CALLEJERA</div>
+    <div id="furyTag" class="fury-tag hidden"><span>🔥 FURIA CALLEJERA</span><b id="furyTime">7.0s</b><div class="fury-bar"><i id="furyBar"></i></div></div>
     <div id="draftHint" class="draft-hint hidden"><span id="draftText">💨 REBUFO</span><div class="draft-bar"><i id="draftBar"></i></div></div>
+    <div id="eventBanner" class="event-banner hidden"></div>
+    <div id="challengeHud" class="challenge-hud hidden"></div>
 
     <div id="countdown" class="hidden">3</div>
     <div id="crashBanner" class="hidden"><span id="crashMsg">¡CAÍDO! VOLVÉS EN</span> <b id="crashTimer">2.0</b><span id="crashUnit">s</span></div>
@@ -137,6 +141,7 @@
           <div id="cupInfo" class="cup-info hidden"></div>
           <div id="routeTabs"></div>
           <div id="routeInfo"></div>
+          <div id="menuChallenges" class="menu-challenges"></div>
           <div class="diff-row" id="diffRow"></div>
           <div id="diffDesc" class="diff-desc"></div>
         </section>
@@ -181,6 +186,7 @@
       <h2 id="resultsTitle">¡PRIMER PUESTO!</h2>
       <div id="resultsSub"></div>
       <div id="resultsStats"></div>
+      <div id="resultsChallenges" class="results-challenges"></div>
       <div id="resultsBoard"></div>
       <div id="resultsCup" class="results-cup hidden"></div>
       <div class="modal-actions">

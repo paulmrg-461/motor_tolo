@@ -89,6 +89,18 @@ TRAFICO PESADO Y BACHES
   merman la velocidad y los hondos te tiran de la moto. Tambien afectan a
   los rivales y a la IA, que intenta esquivarlos.
 
+FURIA CALLEJERA, RETOS Y TRAMOS
+  - FURIA: al armar racha x4 entras en FURIA por 7 segundos: +35% dano,
+    +6% velocidad maxima, mas recarga de nitro, llama dorada y chispas.
+    Segui golpeando para mantenerla; el HUD muestra el tiempo restante.
+  - RETOS DEL BARRIO: cada carrera trae 3 retos (combate, habilidad y meta)
+    con recompensa en monedas. Se ven en el menu, progresan en el HUD
+    (izquierda), se cobran al cruzar la meta y aparecen en resultados.
+    Los retos completados quedan contados en Records.
+  - TRAMOS: las rutas de 41-55 km se dividen en 4 tramos. Cada tramo
+    superado muestra el split, da +10 monedas y +10 de nitro. La barra de
+    progreso marca los cortes de 25%, 50% y 75%.
+
 REBUFO, HONDA, RACHA Y ROCES
   Pegate detras de un rival en su carril para agarrar REBUFO: recarga nitro
   mas rapido y aparece una barra azul. Si aguantas y salis por un costado se
