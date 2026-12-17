@@ -12,6 +12,10 @@ import { loadRiggedAssets } from './rigged.js';
 import { roadCenter, roadSlope } from './world.js';
 import { RIDERS } from './const.js';
 import { clamp, damp } from './utils.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const canvas = document.getElementById('game');
 const params = new URLSearchParams(location.search);
@@ -71,11 +75,99 @@ async function boot() {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.08;
+  if (!lowQuality) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  }
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(64, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 950);
   camera.position.set(0, 3, 8);
+
+  // Postprocesado (bloom suave) y reflejos de entorno para calidad alta
+  let composer = null, bloomPass = null;
+  if (!lowQuality) {
+    const pr = Math.min(window.devicePixelRatio || 1, 1.5);
+    composer = new EffectComposer(renderer);
+    composer.setPixelRatio(pr);
+    composer.setSize(window.innerWidth, window.innerHeight);
+    composer.addPass(new RenderPass(scene, camera));
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.22, 0.36, 1.04);
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+  }
+
+  const pmrem = lowQuality ? null : new THREE.PMREMGenerator(renderer);
+  if (pmrem) pmrem.compileEquirectangularShader();
+  let envRT = null, envRouteId = null;
+
+  function makeEnvTexture(route) {
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 512;
+    const ctx = c.getContext('2d');
+    const hex = (v) => '#' + (v >>> 0).toString(16).padStart(6, '0').slice(-6);
+    const topC = new THREE.Color(route.sky.top);
+    const botC = new THREE.Color(route.sky.bottom);
+    const mid = botC.clone().lerp(topC, 0.5);
+    const grad = ctx.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, hex(topC.getHex()));
+    grad.addColorStop(0.44, hex(mid.getHex()));
+    grad.addColorStop(0.52, hex(botC.getHex()));
+    grad.addColorStop(0.6, '#3a3b3f');
+    grad.addColorStop(1, '#15171c');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1024, 512);
+    const sx = route.night ? 300 : route.weather === 'sunset' ? 760 : 640;
+    const sy = route.night ? 185 : route.weather === 'sunset' ? 248 : 160;
+    const rg = ctx.createRadialGradient(sx, sy, 2, sx, sy, route.weather === 'sunset' ? 190 : 130);
+    rg.addColorStop(0, 'rgba(255,255,255,1)');
+    rg.addColorStop(0.2, route.night ? 'rgba(170,200,255,0.7)' : route.weather === 'sunset' ? 'rgba(255,190,110,0.8)' : 'rgba(255,245,210,0.75)');
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, 1024, 512);
+    // franja de horizonte luminosa y ciudad lejana
+    ctx.fillStyle = route.night ? 'rgba(40,60,110,0.25)' : 'rgba(255,210,150,0.22)';
+    ctx.fillRect(0, 246, 1024, 34);
+    ctx.fillStyle = route.night ? 'rgba(8,12,24,0.8)' : 'rgba(40,42,55,0.55)';
+    for (let x = 0; x < 1024; x += 26) {
+      const h = 12 + ((x * 17) % 34);
+      ctx.fillRect(x, 290 - h, 18, h + 40);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  function updateEnvironment(route) {
+    if (!pmrem || !route || envRouteId === route.id) return;
+    envRouteId = route.id;
+    const tex = makeEnvTexture(route);
+    const rt = pmrem.fromEquirectangular(tex);
+    tex.dispose();
+    if (envRT) envRT.dispose();
+    envRT = rt;
+    scene.environment = rt.texture;
+    scene.environmentIntensity = route.night ? 0.5 : route.rain ? 0.72 : 0.82;
+    // sombras reales direccionales en PC de calidad alta
+    const w = game?.world;
+    if (!lowQuality && w?.sun) {
+      const sun = w.sun;
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(1024, 1024);
+      sun.shadow.camera.near = 1;
+      sun.shadow.camera.far = 170;
+      sun.shadow.camera.left = -46;
+      sun.shadow.camera.right = 46;
+      sun.shadow.camera.top = 46;
+      sun.shadow.camera.bottom = -46;
+      sun.shadow.bias = -0.00035;
+      sun.shadow.normalBias = 0.035;
+      if (!sun.target.parent) scene.add(sun.target);
+    }
+    if (!lowQuality && w?.road) w.road.receiveShadow = true;
+  }
 
   const audio = new GameAudio();
   const input = new InputManager();
@@ -83,6 +175,7 @@ async function boot() {
   document.body.classList.toggle('touch-mode', touchDevice);
 
   const game = new Game({ scene, camera, audio, input, fx });
+  game.envHook = (route) => updateEnvironment(route);
   const ui = new UI(game, audio);
   game.ui = ui;
   game.init(lowQuality);
@@ -153,17 +246,35 @@ async function boot() {
       camera.position.z += (Math.random() - 0.5) * shake * 0.4;
     }
     camera.lookAt(camTarget.x + (shake ? (Math.random() - 0.5) * shake * 0.3 : 0), camTarget.y, camTarget.z);
+    if (game.state !== 'menu' && !p.crashed) {
+      camera.rotateZ(-p.steer * 0.04 * clamp(p.speed / 45, 0, 1));
+    }
     if (Math.abs(camera.fov - fovCur) > 0.02) {
       camera.fov = fovCur;
       camera.updateProjectionMatrix();
+    }
+    if (!lowQuality && game.world?.sun?.castShadow) {
+      const sun = game.world.sun;
+      const px = roadCenter(route, p.distance) + p.x;
+      const pz = -p.distance;
+      sun.position.set(px - 30, 62, pz + 26);
+      if (sun.target) {
+        sun.target.position.set(px, 0, pz - 8);
+        sun.target.updateMatrixWorld();
+      }
     }
     firstCam = false;
   }
 
   function onResize() {
     const w = window.innerWidth, h = Math.max(1, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowQuality ? 1 : 1.5));
+    const pr = Math.min(window.devicePixelRatio || 1, lowQuality ? 1 : 1.5);
+    renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
+    if (composer) {
+      composer.setPixelRatio(pr);
+      composer.setSize(w, h);
+    }
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
@@ -172,6 +283,10 @@ async function boot() {
   // ---------------------------------------------------------
   //  Bucle principal
   // ---------------------------------------------------------
+  function renderFrame() {
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
+  }
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
@@ -181,12 +296,12 @@ async function boot() {
     audio.update(dt, game.state !== 'paused');
     updateCamera(dt);
     fx.updateNumbers(dt, camera);
-    renderer.render(scene, camera);
+    renderFrame();
   }
 
   // API de depuración y pruebas
   window.__TOLO__ = {
-    game, ui, audio, input, fx, scene, renderer, camera, THREE, lowQuality, RIDERS,
+    game, ui, audio, input, fx, scene, renderer, camera, THREE, lowQuality, RIDERS, composer, bloomPass, updateEnvironment,
     step(seconds = 0.1, dt = 1 / 60) {
       const n = Math.max(1, Math.ceil(seconds / dt));
       for (let i = 0; i < n; i++) {
@@ -199,14 +314,14 @@ async function boot() {
     },
     render() {
       updateCamera(0);
-      renderer.render(scene, camera);
+      renderFrame();
     },
     updateCamera,
   };
 
   // primer cuadro
   updateCamera(0);
-  renderer.render(scene, camera);
+  renderFrame();
   ui.onMenu();
   setLoading('LISTO');
   hideLoading();

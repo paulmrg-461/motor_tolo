@@ -512,15 +512,18 @@ export function makeRiggedCharacter(cfg, teamId, opts = {}) {
         const name = orig.name || '';
         if (/Superhero/i.test(name)) {
           m.color.copy(tint);
-          m.roughness = 0.62;
+          m.roughness = 0.55;
           m.metalness = 0;
+          m.envMapIntensity = 0.65;
         } else if (/Hair/i.test(name)) {
           m.color.copy(hairColor);
-          m.roughness = 0.82;
+          m.roughness = 0.78;
           m.metalness = 0;
+          m.envMapIntensity = 0.4;
         } else if (/Eye/i.test(name)) {
           m.color.set(0xffffff);
-          m.roughness = 0.35;
+          m.roughness = 0.28;
+          m.envMapIntensity = 0.8;
         }
         m.needsUpdate = true;
         matCache.set(orig, m);
@@ -569,10 +572,10 @@ export function makeRiggedCharacter(cfg, teamId, opts = {}) {
     // ropa de fútbol: camiseta, pantalón, medias y botines
     const kitGeos = morph.kitGeos;
     const kitMats = {
-      jersey: new THREE.MeshStandardMaterial({ color: cfg.shirt, roughness: 0.72, metalness: 0.02 }),
-      shorts: new THREE.MeshStandardMaterial({ color: cfg.shorts, roughness: 0.82, metalness: 0.01 }),
-      socks: new THREE.MeshStandardMaterial({ color: cfg.socks ?? 0xf4f4f4, roughness: 0.86, metalness: 0 }),
-      boots: new THREE.MeshStandardMaterial({ color: cfg.shoe ?? 0x252a33, roughness: 0.55, metalness: 0.08 }),
+      jersey: new THREE.MeshStandardMaterial({ color: cfg.shirt, roughness: 0.66, metalness: 0.03, envMapIntensity: 0.55 }),
+      shorts: new THREE.MeshStandardMaterial({ color: cfg.shorts, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.5 }),
+      socks: new THREE.MeshStandardMaterial({ color: cfg.socks ?? 0xf4f4f4, roughness: 0.82, metalness: 0, envMapIntensity: 0.4 }),
+      boots: new THREE.MeshStandardMaterial({ color: cfg.shoe ?? 0x252a33, roughness: 0.42, metalness: 0.15, envMapIntensity: 0.8 }),
     };
     const kitMeshes = {};
     for (const key of Object.keys(kitGeos)) {

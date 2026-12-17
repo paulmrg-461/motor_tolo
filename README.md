@@ -20,6 +20,8 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 
 - **Web/offline:** abrí `index.html` (o ejecutá `./JUGAR.sh` / `JUGAR.bat`), o levantá un servidor con `npm run serve` y entrá a `http://127.0.0.1:8099`.
 - **Pruebas:** `npm install` y luego `npm test` (requiere Chromium/Chrome).
+- **Windows nativo:** `windows/MOTOR-TOLO-3D-Setup.exe` (74 MB, instalador NSIS por usuario, Electron 32.3.3, acceso directo en escritorio/Inicio, sin navegador).
+- **Linux nativo:** `linux/MOTOR-TOLO-3D-x86_64.AppImage` (90 MB), `linux/motor-tolo-3d_1.0.0_amd64.deb` (72 MB) o `linux/MOTOR-TOLO-3D-linux-x64.tar.xz` (72 MB, incluye `install.sh` y `uninstall.sh`).
 - **Build web:** `npm run build` regenera `game.bundle.js` con los modelos GLB embebidos.
 - **APK Android:** `apk/MOTOR-TOLO-3D.apk` (3,6 MB, firmado release, Android 7+). Se regenera con `npm run build:apk` usando el Android SDK. La app usa WebView acelerado por hardware, pantalla completa horizontal, TTS nativo en español, controles táctiles y funciona 100% offline.
 
@@ -42,6 +44,7 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **Ciudad con vida:** fachadas iluminadas con ventanas encendidas, skyline lejano en capas, carteles neón (MERCA YORK, MOTOR TOLO, BARRIO, SABOR...), vallas de patrocinadores y farolas con halos cálidos.
 - **Carretera detallada:** textura de asfalto con desgaste de llantas, parches, grietas, doble línea amarilla, líneas blancas y reflejos de humedad en la ruta de lluvia; postes reflectores amarillos y barreras metálicas a los lados.
 - **Motos y pilotos cuidados:** sombras suaves, halos en el farol y la luz trasera, haz de luz y charco iluminado en la ruta nocturna, llama de nitro, caballito sutil al acelerar con nitro y humo de derrape.
+- **Calidad alta de escritorio (más realista):** reflejos de entorno **PMREM** generados para cada ruta (pintura, cromados, parabrisas y asfalto mojado reflejan el cielo), **bloom suave** con compositor HDR, **sombras direccionales reales** que siguen al jugador, pintura automotriz **clearcoat**, materiales físicos en motos/autos, inclinación de cámara al doblar y etiquetas de rivales que se desvanecen cuando están muy cerca de la cámara. En móvil/`?low=1` se desactiva para mantener rendimiento.
 - **Combate vistoso:** chispas redondas con brillo, humo suave, números de daño flotantes, destello de impacto, luces rojas/azules intermitentes de La Tomba y líneas de velocidad en pantalla al hacer nitro o correr a fondo.
 
 ## Dinámicas
@@ -83,6 +86,14 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **Táctil cuidado:** botones con etiqueta (`IZQ`, `DER`, `GOLPE`, `BOCINA`, `NITRO`, `FRENO`, `ACELERAR`), HUD reorganizado sin solapes, avisos en el hueco inferior central y menú compacto en dos columnas para celular horizontal.
 - **Accesibilidad:** respeto por `prefers-reduced-motion` (sin animaciones de líneas de velocidad ni saltos), foco visible y controles de formulario con `color-scheme: dark`.
 
+## Versiones nativas de Linux y Windows
+
+- **Windows (`windows/MOTOR-TOLO-3D-Setup.exe`)**: Electron 32.3.3 x64 empaquetado con `app.asar`, instalador NSIS 3.13 por usuario (no pide administrador), accesos directos y desinstalador. Fuerza GPU dedicada en Windows (`force_high_performance_gpu`, ANGLE D3D11), usa `--disable-renderer-backgrounding`, recupera la ventana si el renderer/GPU falla, `F11` alterna pantalla completa y funciona 100% offline. Se regenera con `npm run build:windows`.
+- **Linux AppImage (`linux/MOTOR-TOLO-3D-x86_64.AppImage`)**: portable, se ejecuta con doble clic o `./MOTOR-TOLO-3D-x86_64.AppImage`.
+- **Linux `.deb` (`linux/motor-tolo-3d_1.0.0_amd64.deb`)**: instala en `/opt/motor-tolo-3d`, comando `motor-tolo-3d` y entrada de menú.
+- **Linux tar.xz (`linux/MOTOR-TOLO-3D-linux-x64.tar.xz`)**: descomprimir y ejecutar `./install.sh` (instala en `~/.local`, sin root) o usar `app/motor-tolo-3d`; incluye `uninstall.sh`.
+- Los scripts están en `windows/build-windows.mjs`, `linux/build-linux.mjs` y `linux/build-appimage.mjs`. Los lanzadores nativos usan `windows/main.cjs` y los iconos `windows/icon.png` / `windows/icon.ico`.
+
 ## Android
 
 - APK firmado: `apk/MOTOR-TOLO-3D.apk` (`com.devpaul.motortolo`, minSdk 24, target 35).
@@ -98,7 +109,7 @@ moto, estilo, nombre, número y colores de equipo/barrio.
 
 ## Pruebas
 
-`npm test` levanta Chromium headless y valida 44 pruebas de humo:
+`npm test` levanta Chromium headless y valida 45 pruebas de humo:
 
 - arranque, carga y menú;
 - 6 motos 3D con pilotos GLB y garaje;
@@ -116,7 +127,8 @@ moto, estilo, nombre, número y colores de equipo/barrio.
 - peso/resistencia, golpe sostenido con carga (media carga vs grandote, carga completa demoledora), caída real con piloto despedido y reaparición;
 - movimiento realista: inclinación de moto/piloto y cabeceo al frenar;
 - Copa del Barrio completa: 4 fechas, puntos, tabla persistente, campeón, nueva copa y abandono;
-- modo táctil en 844×390 con botones etiquetados y sin solapes; sin errores de consola.
+- modo táctil en 844×390 con botones etiquetados y sin solapes;
+- calidad alta: compositor bloom, entorno PMREM, sombras reales y pintura física; sin errores de consola.
 
 ## Créditos
 

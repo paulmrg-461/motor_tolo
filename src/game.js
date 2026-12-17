@@ -198,6 +198,7 @@ export class Game {
     this.scene.background = new THREE.Color(this.route.sky.bottom);
     this.world = buildWorld(this.route, this.lowQuality, this.scene);
     this.audio.setVenueAmbience(this.route.id);
+    this.envHook?.(this.route);
   }
 
   disposeRacer(r) {
@@ -292,6 +293,14 @@ export class Game {
     if (route.night && !opts.cop && (isPlayer || !this.lowQuality)) {
       if (group.userData.bike.beam) group.userData.bike.beam.visible = true;
       if (group.userData.bike.lightPool) group.userData.bike.lightPool.visible = true;
+    }
+    if (!this.lowQuality) {
+      group.traverse((o) => {
+        if (!o.isMesh) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        if (mats.some((m) => m && m.transparent)) return;
+        o.castShadow = true;
+      });
     }
     this.scene.add(group);
     const up = this.records?.upgrades || { engine: 0, armor: 0, weapon: 0 };
@@ -623,6 +632,14 @@ export class Game {
     const count = Math.max(4, Math.round(route.traffic * diff.traffic));
     for (let i = 0; i < count; i++) {
       const group = makeTrafficCar();
+      if (!this.lowQuality) {
+        group.traverse((o) => {
+          if (!o.isMesh) return;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          if (mats.some((m) => m && m.transparent)) return;
+          o.castShadow = true;
+        });
+      }
       this.scene.add(group);
       const distance = 140 + (i / count) * (this.raceDistance - 250) + rand(-25, 25);
       const x = lanes[randInt(0, lanes.length - 1)];
@@ -705,6 +722,22 @@ export class Game {
     }
     for (const p of this.pickups) if (p.mesh) p.mesh.visible = !menu;
     for (const car of this.traffic) if (car.group) car.group.visible = !menu;
+  }
+
+  updateNameTagVisibility(r) {
+    if (!r?.nameTag) return;
+    const cam = this.camera;
+    if (!cam) return;
+    const dx = cam.position.x - r.group.position.x;
+    const dz = cam.position.z - r.group.position.z;
+    const d = Math.hypot(dx, dz);
+    const show = d > 8.2;
+    r.nameTag.visible = show;
+    if (show) {
+      r.nameTag.material.opacity = clamp((d - 8.2) / 5.5, 0.15, 1);
+      const sc = 1 + clamp((d - 14) / 60, -0.25, 0.35);
+      r.nameTag.scale.set(1.82 * sc, 0.51 * sc, 1);
+    }
   }
 
   resetRacerRider(r) {
@@ -1253,6 +1286,7 @@ export class Game {
     }
     // posición mundial para efectos
     r._worldPos.set(cx + r.x, 1.15, -r.distance);
+    this.updateNameTagVisibility(r);
   }
 
   updateRanks() {
@@ -1686,6 +1720,7 @@ export class Game {
         this.updateRacerTag(r);
       }
     }
+    this.updateNameTagVisibility(r);
   }
 
   // ---------------------------------------------------------

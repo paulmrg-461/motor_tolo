@@ -83,9 +83,9 @@ function tube(points, radius, material, radial = 6) {
 
 function makeWheel(radius = 0.34, width = 0.14, accent = 0xffd23f) {
   const g = new THREE.Group();
-  const tireMat = mat(0x111318, { roughness: 0.95 });
-  const rimMat = mat(0xc7ccd6, { roughness: 0.35, metalness: 0.65 });
-  const accentMat = mat(accent, { roughness: 0.45, metalness: 0.25 });
+  const tireMat = mat(0x111318, { roughness: 0.9 });
+  const rimMat = mat(0xc7ccd6, { roughness: 0.2, metalness: 0.9, envMapIntensity: 1.25 });
+  const accentMat = mat(accent, { roughness: 0.36, metalness: 0.28, envMapIntensity: 1.0 });
   const tire = mesh(new THREE.CylinderGeometry(radius, radius, width, 20), tireMat);
   tire.rotation.z = Math.PI / 2;
   g.add(tire);
@@ -115,13 +115,17 @@ export function makeBike(cfg, opts = {}) {
   const style = cfg.bikeStyle || 'sport';
   const bodyColor = opts.color ?? cfg.bikeColor ?? 0xe8352f;
   const accent = opts.accent ?? cfg.bikeAccent ?? 0xffd23f;
-  const bodyMat = mat(bodyColor, { roughness: 0.36, metalness: 0.28, unique: true });
-  const accentMat = mat(accent, { roughness: 0.35, metalness: 0.35, unique: true });
-  const darkMat = mat(0x1c2028, { roughness: 0.68, metalness: 0.45 });
-  const metalMat = mat(0xb7bec9, { roughness: 0.3, metalness: 0.8 });
-  const engineMat = mat(0x3d424d, { roughness: 0.55, metalness: 0.55 });
-  const seatMat = mat(0x14151a, { roughness: 0.86 });
-  const glassMat = mat(0x8fd6ff, { roughness: 0.08, transparent: true, opacity: 0.34, metalness: 0.1 });
+  // Pintura automotriz con barniz (clearcoat) y cromados con reflejos del entorno
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    color: bodyColor, roughness: 0.26, metalness: 0.32,
+    clearcoat: 0.9, clearcoatRoughness: 0.12, envMapIntensity: 1.25,
+  });
+  const accentMat = mat(accent, { roughness: 0.32, metalness: 0.42, envMapIntensity: 1.25, unique: true });
+  const darkMat = mat(0x1c2028, { roughness: 0.62, metalness: 0.5, envMapIntensity: 0.8 });
+  const metalMat = mat(0xc5ccd6, { roughness: 0.18, metalness: 0.94, envMapIntensity: 1.45 });
+  const engineMat = mat(0x3d424d, { roughness: 0.46, metalness: 0.68, envMapIntensity: 0.95 });
+  const seatMat = mat(0x14151a, { roughness: 0.82, envMapIntensity: 0.35 });
+  const glassMat = mat(0x8fd6ff, { roughness: 0.06, transparent: true, opacity: 0.32, metalness: 0.15, envMapIntensity: 1.2 });
 
   const long = style === 'cruiser' ? 1.12 : style === 'touring' ? 1.08 : 1.0;
   const wheelR = style === 'cruiser' ? 0.33 : 0.34;
@@ -224,11 +228,11 @@ export function makeBike(cfg, opts = {}) {
   // halos de farol y luz trasera
   const headGlow = new THREE.Sprite(getGlowMat('warm'));
   headGlow.position.set(0, 0.88, -0.9 * long);
-  headGlow.scale.set(1.45, 1.45, 1);
+  headGlow.scale.set(1.12, 1.12, 1);
   lean.add(headGlow);
   const tailGlow = new THREE.Sprite(getGlowMat('red'));
   tailGlow.position.set(0, 0.86, 0.98 * long);
-  tailGlow.scale.set(0.72, 0.72, 1);
+  tailGlow.scale.set(0.58, 0.58, 1);
   lean.add(tailGlow);
 
   // haz de luz delantero y charco de luz en el piso (ruta nocturna)
@@ -419,9 +423,11 @@ export function makePickupMesh(type) {
 export function makeTrafficCar(colors = [0x2f6df6, 0xe8352f, 0xf1c40f, 0xecf0f1, 0x2ecc71]) {
   const g = new THREE.Group();
   const color = colors[(Math.random() * colors.length) | 0];
-  const bodyMat = mat(color, { roughness: 0.42, metalness: 0.3, unique: true });
-  const dark = mat(0x14171d, { roughness: 0.6, metalness: 0.35 });
-  const glass = mat(0xa9d8ff, { roughness: 0.1, transparent: true, opacity: 0.45 });
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    color, roughness: 0.3, metalness: 0.35, clearcoat: 0.75, clearcoatRoughness: 0.16, envMapIntensity: 1.1,
+  });
+  const dark = mat(0x14171d, { roughness: 0.55, metalness: 0.45, envMapIntensity: 0.8 });
+  const glass = mat(0xa9d8ff, { roughness: 0.07, transparent: true, opacity: 0.42, metalness: 0.15, envMapIntensity: 1.2 });
   const body = mesh(new THREE.BoxGeometry(1.75, 0.55, 3.8), bodyMat, 0, 0.56, 0);
   g.add(body);
   const cabin = mesh(new THREE.BoxGeometry(1.58, 0.5, 1.95), bodyMat, 0, 1.02, 0.1);

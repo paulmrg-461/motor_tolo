@@ -107,6 +107,21 @@ INTERFAZ Y AJUSTES
     FRENO, ACELERAR), menú compacto en horizontal y HUD sin solapes.
   - H: ayuda, R: records en el menu. Resultados con podio por puesto.
 
+VERSIONES NATIVAS
+  Windows: windows/MOTOR-TOLO-3D-Setup.exe (instalador por usuario, sin admin).
+    Electron 32.3.3 con app.asar, accesos directos, GPU dedicada y F11 pantalla
+    completa. Se regenera con: npm run build:windows
+  Linux AppImage: linux/MOTOR-TOLO-3D-x86_64.AppImage (portable, ejecutable).
+  Linux .deb: linux/motor-tolo-3d_1.0.0_amd64.deb (instala en /opt y menu).
+  Linux tar.xz: linux/MOTOR-TOLO-3D-linux-x64.tar.xz; descomprimir y correr
+    ./install.sh (sin root) o app/motor-tolo-3d. Incluye uninstall.sh.
+  Scripts: npm run build:linux y npm run build:appimage (con APPIMAGETOOL).
+
+GRAFICOS DE CALIDAD ALTA (ESCRITORIO)
+  Reflejos de entorno PMREM por ruta, bloom suave, sombras direccionales
+  reales, pintura clearcoat, cromados, asfalto mojado reflectante y camara
+  que se inclina al doblar. En tactil/?low=1 se usa calidad liviana.
+
 ANDROID
   APK firmado: apk/MOTOR-TOLO-3D.apk (Android 7+).
   Usa WebView a pantalla completa horizontal, controles tactiles, TTS nativo

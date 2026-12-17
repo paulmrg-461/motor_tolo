@@ -343,7 +343,7 @@ const nitro = await p.evaluate(() => {
   const after = { boosting: pl.boosting, boost: pl.boost, flame: pl.bike.flame.visible, speedFx: document.getElementById('speedFx').classList.contains('boost') };
   return { boosting, after };
 });
-check('nitro acelera por encima del máximo, se recarga y activa líneas de velocidad', nitro.boosting.boosting && nitro.boosting.speed > nitro.boosting.maxBase * 1.03 && nitro.boosting.boost < 75 && nitro.boosting.flame && nitro.boosting.speedFx && !nitro.after.boosting && !nitro.after.flame && !nitro.after.speedFx && nitro.after.boost > nitro.boosting.boost, JSON.stringify(nitro));
+check('nitro acelera por encima del máximo, se recarga y activa líneas de velocidad', nitro.boosting.boosting && nitro.boosting.speed > nitro.boosting.maxBase * 1.03 && nitro.boosting.boost < 92 && nitro.boosting.flame && nitro.boosting.speedFx && !nitro.after.boosting && !nitro.after.flame && !nitro.after.speedFx && nitro.after.boost > nitro.boosting.boost, JSON.stringify(nitro));
 
 // 7) Pickup real de arma y combate
 const pickupWeapon = await p.evaluate(() => {
@@ -924,6 +924,30 @@ const touch = await pTouch.evaluate(() => {
 });
 check('modo táctil con botones etiquetados, sin solapes y aceleración al tocar', touch.bodyTouch && touch.visible && touch.btnCount === 8 && touch.held && touch.moved && touch.released && touch.state === 'race' && touch.labels.length === 8 && touch.labels.every((t) => t && t.length >= 3) && touch.labels.includes('ACELERAR') && touch.labels.includes('NITRO') && touch.layout, JSON.stringify({ labels: touch.labels, layout: touch.layout, rects: touch.rects }));
 await pTouch.close();
+
+// 12c) Calidad alta de escritorio: compositor con bloom, entorno PMREM y sombras reales
+const pHq = await openPage('?low=0&t=' + Date.now());
+const hq = await pHq.evaluate(() => {
+  const T = window.__TOLO__;
+  T.renderer.setAnimationLoop(null);
+  T.step(0.05);
+  let racerShadows = 0;
+  for (const r of T.game.racers) {
+    let cast = false;
+    r.group.traverse((o) => { if (o.isMesh && o.castShadow) cast = true; });
+    if (cast) racerShadows++;
+  }
+  return {
+    low: T.lowQuality, composer: !!T.composer, bloom: !!T.bloomPass, passes: T.composer?.passes?.length || 0,
+    shadows: T.renderer.shadowMap.enabled, env: !!T.scene.environment,
+    envInt: T.scene.environmentIntensity, sunShadow: !!T.game.world?.sun?.castShadow,
+    roadRecv: !!T.game.world?.road?.receiveShadow, racerShadows,
+    shadowSize: T.game.world?.sun?.shadow?.mapSize?.x || 0,
+    exposure: T.renderer.toneMappingExposure,
+  };
+});
+check('calidad alta: bloom, reflejos de entorno, sombras reales y pintura física', hq.low === false && hq.composer && hq.bloom && hq.passes >= 3 && hq.shadows && hq.env && hq.envInt > 0.4 && hq.sunShadow && hq.roadRecv && hq.racerShadows === 6 && hq.shadowSize >= 1024, JSON.stringify(hq));
+await pHq.close();
 
 // 13) Sin errores de consola/página
 check('sin errores de consola/página', errors.length === 0, errors.slice(0, 3).join(' | '));

@@ -436,6 +436,7 @@ function addGantry(group, route, s, title, sub, low) {
   for (const sx of [-1, 1]) {
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 6.4, 0.55), dark);
     pillar.position.set(sx * w, 3.2, 0);
+    pillar.castShadow = true;
     g.add(pillar);
     const light = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.24), new THREE.MeshBasicMaterial({ color: 0xfff1a8 }));
     light.position.set(sx * w, 6.6, 0.4);
@@ -497,6 +498,7 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(0, -0.12, -(len / 2));
+  ground.receiveShadow = true;
   group.add(ground);
 
   // arcenes de tierra a cada lado
@@ -506,6 +508,7 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     const right = side < 0 ? -half : half + 4.4;
     const g = ribbonGeometry(route, sMin, sMax, 10, left, right, -0.045, 22);
     const m = new THREE.Mesh(g, shoulderMat);
+    m.receiveShadow = true;
     group.add(m);
   }
 
@@ -515,13 +518,15 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   roadTex.anisotropy = lowQuality ? 1 : 4;
   const roadMat = new THREE.MeshStandardMaterial({
     map: roadTex,
-    roughness: route.rain ? 0.42 : 0.8,
-    metalness: route.rain ? 0.08 : 0.03,
+    roughness: route.rain ? 0.24 : route.night ? 0.58 : 0.68,
+    metalness: route.rain ? 0.14 : 0.04,
+    envMapIntensity: route.rain ? 1.15 : 0.5,
     emissive: route.night ? 0xffffff : 0x000000,
     emissiveMap: route.night ? roadTex : null,
     emissiveIntensity: route.night ? 0.2 : 0,
   });
   const road = new THREE.Mesh(ribbonGeometry(route, sMin, sMax, 7, -half, half, 0, 15), roadMat);
+  road.receiveShadow = true;
   group.add(road);
 
   // barreras laterales
@@ -530,6 +535,7 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   for (const side of [-1, 1]) {
     const off = side * (half + 0.58);
     const wall = new THREE.Mesh(wallGeometry(route, off, 0, 0.72, 9, sMin, sMax), railMat);
+    wall.receiveShadow = true;
     group.add(wall);
     const top = new THREE.Mesh(ribbonGeometry(route, sMin, sMax, 9, off - 0.16, off + 0.16, 0.73, 12), railLow);
     group.add(top);
@@ -676,9 +682,10 @@ export function buildWorld(route, lowQuality = false, scene = null) {
       map: winTex.map,
       emissiveMap: winTex.emissiveMap,
       emissive: 0xffffff,
-      emissiveIntensity: route.night ? 0.95 : route.weather === 'sunset' ? 0.62 : 0.26,
-      roughness: 0.72,
-      metalness: 0.04,
+      emissiveIntensity: route.night ? 0.8 : route.weather === 'sunset' ? 0.42 : 0.18,
+      roughness: 0.7,
+      metalness: 0.05,
+      envMapIntensity: 0.42,
       color: 0xffffff,
     });
     const bGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -717,6 +724,8 @@ export function buildWorld(route, lowQuality = false, scene = null) {
       }
     }
     inst.count = n;
+    inst.castShadow = true;
+    inst.receiveShadow = true;
     inst.instanceMatrix.needsUpdate = true;
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     group.add(inst);
@@ -781,6 +790,7 @@ export function buildWorld(route, lowQuality = false, scene = null) {
       }
     }
     trunks.count = ti; leaves.count = ti;
+    trunks.castShadow = true; leaves.castShadow = true;
     group.add(trunks, leaves);
 
     // montañas de fondo
