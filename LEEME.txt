@@ -58,6 +58,11 @@ RUTAS
   El Chochal: noche entre montanas con rayos.
   Pichinguillo: lluvia y palmas junto al rio.
 
+ANDROID
+  APK firmado: apk/MOTOR-TOLO-3D.apk (Android 7+).
+  Usa WebView a pantalla completa horizontal, controles tactiles, TTS nativo
+  en espanol y funciona sin internet. Se regenera con: npm run build:apk
+
 RENDIMIENTO
   En movil usa ?low=1 para calidad liviana (sin lluvia de particulas pesada).
   El juego funciona 100% offline: modelos GLB, texturas y sonidos van en el bundle.

@@ -10,7 +10,8 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 
 - **Web/offline:** abrí `index.html` (o ejecutá `./JUGAR.sh` / `JUGAR.bat`), o levantá un servidor con `npm run serve` y entrá a `http://127.0.0.1:8099`.
 - **Pruebas:** `npm install` y luego `npm test` (requiere Chromium/Chrome).
-- **Build:** `npm run build` regenera `game.bundle.js` con los modelos GLB embebidos.
+- **Build web:** `npm run build` regenera `game.bundle.js` con los modelos GLB embebidos.
+- **APK Android:** `apk/MOTOR-TOLO-3D.apk` (3,6 MB, firmado release, Android 7+). Se regenera con `npm run build:apk` usando el Android SDK. La app usa WebView acelerado por hardware, pantalla completa horizontal, TTS nativo en español, controles táctiles y funciona 100% offline.
 
 ### Controles
 
@@ -42,6 +43,13 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **Taller del Barrio (mejoras):** ganás monedas por puesto, KOs, golpes, armas y récords. En el taller mejorás **⚙️ Motor** (+2,5% velocidad máxima por nivel), **🛡️ Carrocería** (+8 vida máxima) y **💪 Mano Dura** (+7% daño), hasta nivel 5 cada uno. Las monedas y mejoras quedan guardadas en `localStorage` y se aplican a tu piloto en la siguiente carrera.
 - **Récords persistentes (localStorage):** mejor tiempo y puesto por ruta, carreras, victorias, KOs totales, victorias por piloto, monedas y mejoras del taller.
 - **Móvil:** controles táctiles sin solaparse, calidad adaptada con `?low=1`, y modo táctil automático. `?touch=1` fuerza controles táctiles.
+
+## Android
+
+- APK firmado: `apk/MOTOR-TOLO-3D.apk` (`com.devpaul.motortolo`, minSdk 24, target 35).
+- Proyecto nativo en `android/`: `MainActivity.java` con WebView, prioridad de renderer, inmersivo, pausa al salir, TTS nativo (`AndroidTTS`) y pantalla siempre encendida.
+- Assets empaquetados: `index.html`, `game.bundle.js`, `css/estilo.css`.
+- Firma release: `android/motor-release.keystore` (alias `motortolo`; se puede sobreescribir por variables `MOTOR_RELEASE_*`).
 
 ## Personajes y motos
 

@@ -10,6 +10,7 @@
     "build": "node build.mjs",
     "build:debug": "node build.mjs --debug",
     "serve": "python3 -m http.server 8099 --bind 127.0.0.1",
+    "build:apk": "bash android/build-apk.sh",
     "test": "node tests/smoke.mjs"
   },
   "dependencies": {

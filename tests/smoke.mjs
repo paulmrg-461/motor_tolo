@@ -534,6 +534,31 @@ const routes = await p.evaluate(() => {
 });
 check('rutas nocturna y lluviosa cargan completas', routes.elchochal.id === 'elchochal' && routes.elchochal.night && routes.elchochal.world && routes.elchochal.hiddenRivals && routes.pichinguillo.rain && routes.pichinguillo.world && routes.pichinguillo.trafficHidden, JSON.stringify(routes));
 
+// 12b) Modo táctil: controles visibles y funcionando
+const pTouch = await openPage('?low=1&touch=1&t=' + Date.now());
+const touch = await pTouch.evaluate(() => {
+  const T = window.__TOLO__, g = T.game;
+  T.renderer.setAnimationLoop(null);
+  T.step(0.05);
+  const bodyTouch = document.body.classList.contains('touch-mode');
+  g.debugControls = null;
+  g.startRace();
+  T.step(3.7);
+  const tc = document.getElementById('touchControls');
+  const visible = getComputedStyle(tc).display !== 'none' && document.body.classList.contains('racing');
+  const btnCount = document.querySelectorAll('#touchControls [data-touch]').length;
+  const accel = document.querySelector('[data-touch="accel"]');
+  accel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, pointerType: 'touch' }));
+  const held = !!T.input.touchHeld.accel;
+  T.step(0.8);
+  const moved = g.player.speed > 2;
+  accel.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, pointerType: 'touch' }));
+  const released = !T.input.touchHeld.accel;
+  return { bodyTouch, visible, btnCount, held, moved, released, state: g.state };
+});
+check('modo táctil con botones visibles y aceleración al tocar', touch.bodyTouch && touch.visible && touch.btnCount === 8 && touch.held && touch.moved && touch.released && touch.state === 'race', JSON.stringify(touch));
+await pTouch.close();
+
 // 13) Sin errores de consola/página
 check('sin errores de consola/página', errors.length === 0, errors.slice(0, 3).join(' | '));
 
