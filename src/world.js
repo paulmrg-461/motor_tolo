@@ -148,6 +148,167 @@ function makeRoadTexture(route) {
   });
 }
 
+function tileValueNoise(grid, seed) {
+  let st = seed >>> 0;
+  const rnd = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; };
+  const g = new Float32Array(grid * grid);
+  for (let i = 0; i < g.length; i++) g[i] = rnd();
+  return (u, v) => {
+    const x = (((u % 1) + 1) % 1) * grid;
+    const y = (((v % 1) + 1) % 1) * grid;
+    const x0 = Math.floor(x), y0 = Math.floor(y);
+    const fx = x - x0, fy = y - y0;
+    const ix0 = x0 % grid, iy0 = y0 % grid;
+    const ix1 = (x0 + 1) % grid, iy1 = (y0 + 1) % grid;
+    const a = g[iy0 * grid + ix0], b = g[iy0 * grid + ix1];
+    const c = g[iy1 * grid + ix0], d = g[iy1 * grid + ix1];
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  };
+}
+
+function fractalTile(grids, seed) {
+  const fns = grids.map((g, i) => tileValueNoise(g, seed + i * 137));
+  return (u, v) => {
+    let val = 0, amp = 1, tot = 0;
+    for (const f of fns) { val += f(u, v) * amp; tot += amp; amp *= 0.56; }
+    return val / tot;
+  };
+}
+
+function makeRoadSurfaceMaps(route, lowQuality) {
+  const S = lowQuality ? 128 : 256;
+  const seed = route.id.split('').reduce((a, c) => a + c.charCodeAt(0), 17);
+  const fine = fractalTile([8, 16, 32], seed);
+  const lowN = tileValueNoise(4, seed + 91);
+  const h = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      h[y * S + x] = fine(x / S, y / S) * 0.68 + lowN(x / S, y / S) * 0.32;
+    }
+  }
+  const cN = document.createElement('canvas'); cN.width = cN.height = S;
+  const cR = document.createElement('canvas'); cR.width = cR.height = S;
+  const nctx = cN.getContext('2d'), rctx = cR.getContext('2d');
+  const imgN = nctx.createImageData(S, S), imgR = rctx.createImageData(S, S);
+  const strength = route.rain ? 4.2 : 2.4;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const i = (y * S + x) * 4;
+      const v = h[y * S + x];
+      const l = h[y * S + ((x + S - 1) % S)], r = h[y * S + ((x + 1) % S)];
+      const u = h[((y + S - 1) % S) * S + x], d = h[((y + 1) % S) * S + x];
+      const dx = (r - l) * strength, dy = (d - u) * strength;
+      const len = Math.hypot(dx, dy, 1);
+      imgN.data[i] = ((-dx / len) * 0.5 + 0.5) * 255;
+      imgN.data[i + 1] = ((-dy / len) * 0.5 + 0.5) * 255;
+      imgN.data[i + 2] = ((1 / len) * 0.5 + 0.5) * 255;
+      imgN.data[i + 3] = 255;
+      let rough;
+      if (route.rain) {
+        const puddle = lowN(x / S, y / S);
+        rough = puddle < 0.43 ? 0.08 + v * 0.15 : 0.38 + v * 0.5;
+      } else {
+        rough = 0.62 + v * 0.36;
+      }
+      const g = Math.min(255, Math.max(0, Math.round(rough * 255)));
+      imgR.data[i] = g; imgR.data[i + 1] = g; imgR.data[i + 2] = g; imgR.data[i + 3] = 255;
+    }
+  }
+  nctx.putImageData(imgN, 0, 0);
+  rctx.putImageData(imgR, 0, 0);
+  const normalMap = new THREE.CanvasTexture(cN);
+  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.anisotropy = lowQuality ? 1 : 4;
+  const roughnessMap = new THREE.CanvasTexture(cR);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = lowQuality ? 1 : 4;
+  return { normalMap, roughnessMap };
+}
+
+function makeTerrainTexture(route, kind) {
+  const base = kind === 'ground' ? route.ground : route.shoulder;
+  const seed = route.id.split('').reduce((a, c) => a + c.charCodeAt(0), 23) + (kind === 'ground' ? 3 : 71);
+  return canvasTexture(256, 256, (ctx, w, hgt) => {
+    const col = new THREE.Color(base);
+    const toCss = (mul) => `rgb(${Math.round(Math.min(255, col.r * 255 * mul))},${Math.round(Math.min(255, col.g * 255 * mul))},${Math.round(Math.min(255, col.b * 255 * mul))})`;
+    ctx.fillStyle = toCss(1);
+    ctx.fillRect(0, 0, w, hgt);
+    let st = seed >>> 0;
+    const rnd = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; };
+    // manchas grandes
+    for (let i = 0; i < 26; i++) {
+      const x = rnd() * w, y = rnd() * hgt, r = 12 + rnd() * 36;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      const m = rnd() < 0.5 ? 1.16 : 0.82;
+      g.addColorStop(0, toCss(m).replace('rgb(', 'rgba(').replace(')', ',0.42)'));
+      g.addColorStop(1, toCss(m).replace('rgb(', 'rgba(').replace(')', ',0)'));
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // grano, piedritas o pasto según paisaje
+    const green = route.scenery === 'river' || route.scenery === 'country';
+    const mountain = route.scenery === 'mountain';
+    if (green) {
+      for (let i = 0; i < 900; i++) {
+        ctx.strokeStyle = `rgba(${rnd() < 0.5 ? '170,230,140' : '40,75,35'},${0.12 + rnd() * 0.25})`;
+        ctx.lineWidth = 1 + rnd();
+        const x = rnd() * w, y = rnd() * hgt;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rnd() - 0.5) * 5, y - 3 - rnd() * 6); ctx.stroke();
+      }
+    } else if (mountain) {
+      for (let i = 0; i < 420; i++) {
+        ctx.fillStyle = `rgba(${rnd() < 0.5 ? '160,175,165' : '20,28,25'},${0.16 + rnd() * 0.25})`;
+        const r = 1 + rnd() * 4;
+        ctx.beginPath(); ctx.ellipse(rnd() * w, rnd() * hgt, r * 1.4, r, rnd() * 3, 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      for (let i = 0; i < 700; i++) {
+        ctx.fillStyle = rnd() < 0.5 ? `rgba(255,240,220,${0.06 + rnd() * 0.13})` : `rgba(0,0,0,${0.08 + rnd() * 0.16})`;
+        ctx.fillRect(rnd() * w, rnd() * hgt, 1 + rnd() * 3, 1 + rnd() * 2);
+      }
+    }
+  });
+}
+
+function makeRailTexture(route) {
+  const t = canvasTexture(512, 128, (ctx, w, hgt) => {
+    ctx.fillStyle = route.night ? '#505b70' : '#aeb7c4';
+    ctx.fillRect(0, 0, w, hgt);
+    // brillo metálico
+    const grd = ctx.createLinearGradient(0, 0, 0, hgt);
+    grd.addColorStop(0, 'rgba(255,255,255,0.55)');
+    grd.addColorStop(0.25, 'rgba(255,255,255,0.06)');
+    grd.addColorStop(0.6, 'rgba(0,0,0,0.16)');
+    grd.addColorStop(0.85, 'rgba(255,255,255,0.22)');
+    grd.addColorStop(1, 'rgba(0,0,0,0.35)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, w, hgt);
+    // largueros horizontales
+    ctx.fillStyle = 'rgba(40,46,58,0.42)';
+    ctx.fillRect(0, 26, w, 5);
+    ctx.fillRect(0, 88, w, 5);
+    // tornillos y uniones cada 256 px (4 m)
+    for (let x = 0; x < w; x += 256) {
+      ctx.fillStyle = 'rgba(20,24,32,0.55)';
+      ctx.fillRect(x + 2, 0, 5, hgt);
+      ctx.fillStyle = 'rgba(235,240,250,0.65)';
+      for (const y of [18, 40, 76, 104]) {
+        ctx.beginPath(); ctx.arc(x + 24, y, 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(x + 232, y, 3.2, 0, Math.PI * 2); ctx.fill();
+      }
+      // reflectores rojos/blancos
+      ctx.fillStyle = x % 512 === 0 ? '#ff5a48' : '#ffd23f';
+      ctx.fillRect(x + 122, 55, 12, 15);
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.fillRect(x + 124, 57, 4, 5);
+    }
+  });
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
 function makeCheckerTexture() {
   const t = canvasTexture(256, 64, (ctx, w, h) => {
     const n = 16;
@@ -335,20 +496,26 @@ function makeGlowTexture(core, halo, soft) {
 }
 
 function makeCloudTexture() {
-  return canvasTexture(256, 128, (ctx, w, h) => {
+  return canvasTexture(384, 160, (ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
     let seed = 9127;
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-    for (let i = 0; i < 16; i++) {
-      const x = 34 + rnd() * 188;
-      const y = 52 + rnd() * 34;
-      const r = 22 + rnd() * 32;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, 'rgba(255,255,255,0.5)');
-      g.addColorStop(0.55, 'rgba(255,255,255,0.2)');
+    // base alargada y copos encimados
+    for (let i = 0; i < 26; i++) {
+      const x = 46 + rnd() * (w - 92);
+      const y = 82 + (rnd() - 0.5) * 28 - Math.abs(x - w / 2) * 0.08;
+      const rx = 28 + rnd() * 44;
+      const ry = 13 + rnd() * 20;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(1.65, 0.72);
+      const g = ctx.createRadialGradient(0, 0, 1, 0, 0, rx);
+      g.addColorStop(0, 'rgba(255,255,255,0.36)');
+      g.addColorStop(0.55, 'rgba(255,255,255,0.15)');
       g.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = g;
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.fillRect(-rx, -rx, rx * 2, rx * 2);
+      ctx.restore();
     }
   });
 }
@@ -357,17 +524,19 @@ function makeSkyDecor(route, lowQuality) {
   const g = new THREE.Group();
   const night = !!route.night;
   const sunset = route.weather === 'sunset';
+  const rain = !!route.rain;
   const glowTex = makeGlowTexture(
     'rgba(255,255,255,1)',
-    night ? 'rgba(175,205,255,0.6)' : sunset ? 'rgba(255,165,80,0.72)' : 'rgba(255,236,175,0.65)',
-    night ? 'rgba(120,150,255,0.12)' : sunset ? 'rgba(255,110,40,0.15)' : 'rgba(255,220,140,0.12)'
+    night ? 'rgba(175,205,255,0.6)' : rain ? 'rgba(232,240,250,0.42)' : sunset ? 'rgba(255,165,80,0.72)' : 'rgba(255,236,175,0.65)',
+    night ? 'rgba(120,150,255,0.12)' : rain ? 'rgba(220,232,248,0.08)' : sunset ? 'rgba(255,110,40,0.15)' : 'rgba(255,220,140,0.12)'
   );
   const sun = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTex, transparent: true, opacity: 0.98, depthWrite: false,
+    map: glowTex, transparent: true, opacity: rain ? 0.46 : 0.98, depthWrite: false,
     blending: THREE.AdditiveBlending, fog: false,
   }));
-  sun.scale.setScalar(night ? 150 : sunset ? 285 : 190);
+  sun.scale.setScalar(night ? 150 : rain ? 115 : sunset ? 285 : 190);
   if (night) sun.position.set(-260, 265, -560);
+  else if (rain) sun.position.set(210, 330, -560);
   else if (sunset) sun.position.set(-285, 82, -625);
   else sun.position.set(235, 325, -560);
   g.add(sun);
@@ -378,11 +547,12 @@ function makeSkyDecor(route, lowQuality) {
     map: cloudTex,
     color: night ? 0x3d4c78 : sunset ? 0xffc09b : route.rain ? 0xd8e5ee : 0xffffff,
     transparent: true,
-    opacity: night ? 0.3 : route.rain ? 0.42 : 0.46,
+    opacity: night ? 0.3 : route.rain ? 0.58 : 0.46,
     depthWrite: false,
     fog: false,
   });
-  const count = lowQuality ? 4 : 10;
+  const cloudGroup = new THREE.Group();
+  const count = lowQuality ? 4 : route.rain ? 14 : 10;
   for (let i = 0; i < count; i++) {
     const sp = new THREE.Sprite(cloudMat);
     const a = (i / count) * Math.PI * 2 + i * 0.65;
@@ -391,8 +561,10 @@ function makeSkyDecor(route, lowQuality) {
     sp.position.set(Math.cos(a) * rad, y, Math.sin(a) * rad);
     const sc = 160 + ((i * 71) % 130);
     sp.scale.set(sc, sc * 0.34, 1);
-    g.add(sp);
+    cloudGroup.add(sp);
   }
+  g.add(cloudGroup);
+  g.userData.cloudGroup = cloudGroup;
   return g;
 }
 
@@ -489,11 +661,16 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   const skyGroup = new THREE.Group();
   const sky = makeSkyDome(route);
   skyGroup.add(sky);
-  skyGroup.add(makeSkyDecor(route, lowQuality));
+  const skyDecor = makeSkyDecor(route, lowQuality);
+  skyGroup.add(skyDecor);
   group.add(skyGroup);
 
-  // terreno base
-  const groundMat = new THREE.MeshStandardMaterial({ color: route.ground, roughness: 0.98 });
+  // terreno base con textura procedural de pasto/tierra/asfalto
+  const groundTex = makeTerrainTexture(route, 'ground');
+  groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping;
+  groundTex.anisotropy = lowQuality ? 1 : 4;
+  groundTex.repeat.set(24, Math.max(24, Math.round((len + 520) / 28)));
+  const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.94, metalness: 0.01, envMapIntensity: 0.35 });
   const groundGeo = new THREE.PlaneGeometry(700, len + 520, 1, 1);
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.rotation.x = -Math.PI / 2;
@@ -501,8 +678,12 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   ground.receiveShadow = true;
   group.add(ground);
 
-  // arcenes de tierra a cada lado
-  const shoulderMat = new THREE.MeshStandardMaterial({ color: route.shoulder, roughness: 0.97 });
+  // arcenes de tierra/ripio a cada lado
+  const shoulderTex = makeTerrainTexture(route, 'shoulder');
+  shoulderTex.wrapS = shoulderTex.wrapT = THREE.RepeatWrapping;
+  shoulderTex.anisotropy = lowQuality ? 1 : 4;
+  shoulderTex.repeat.set(2, 1);
+  const shoulderMat = new THREE.MeshStandardMaterial({ map: shoulderTex, roughness: 0.95, envMapIntensity: 0.3 });
   for (const side of [-1, 1]) {
     const left = side < 0 ? -half - 4.4 : half;
     const right = side < 0 ? -half : half + 4.4;
@@ -512,26 +693,35 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     group.add(m);
   }
 
-  // carretera
+  // carretera: textura de asfalto + mapa normal y de rugosidad (charquitos/charcos)
   const roadTex = makeRoadTexture(route);
   roadTex.wrapT = THREE.RepeatWrapping;
   roadTex.anisotropy = lowQuality ? 1 : 4;
+  const roadMaps = makeRoadSurfaceMaps(route, lowQuality);
   const roadMat = new THREE.MeshStandardMaterial({
     map: roadTex,
-    roughness: route.rain ? 0.24 : route.night ? 0.58 : 0.68,
-    metalness: route.rain ? 0.14 : 0.04,
-    envMapIntensity: route.rain ? 1.15 : 0.5,
+    normalMap: roadMaps.normalMap,
+    normalScale: new THREE.Vector2(route.rain ? 0.28 : 0.42, route.rain ? 0.28 : 0.42),
+    roughnessMap: roadMaps.roughnessMap,
+    roughness: route.rain ? 1.0 : 0.92,
+    metalness: route.rain ? 0.16 : 0.04,
+    envMapIntensity: route.rain ? 1.35 : 0.55,
     emissive: route.night ? 0xffffff : 0x000000,
     emissiveMap: route.night ? roadTex : null,
-    emissiveIntensity: route.night ? 0.2 : 0,
+    emissiveIntensity: route.night ? 0.18 : 0,
   });
   const road = new THREE.Mesh(ribbonGeometry(route, sMin, sMax, 7, -half, half, 0, 15), roadMat);
   road.receiveShadow = true;
   group.add(road);
 
-  // barreras laterales
-  const railMat = new THREE.MeshStandardMaterial({ color: route.night ? 0x5a6270 : 0x9ea7b4, roughness: 0.55, metalness: 0.45, side: THREE.DoubleSide });
-  const railLow = new THREE.MeshStandardMaterial({ color: route.night ? 0x353b45 : 0x6d7682, roughness: 0.7, metalness: 0.25, side: THREE.DoubleSide });
+  // barreras laterales metálicas con remaches y reflectores
+  const railTex = makeRailTexture(route);
+  railTex.anisotropy = lowQuality ? 1 : 4;
+  const railMat = new THREE.MeshStandardMaterial({
+    map: railTex, color: 0xffffff, roughness: route.night ? 0.5 : 0.42,
+    metalness: 0.62, envMapIntensity: 1.15, side: THREE.DoubleSide,
+  });
+  const railLow = new THREE.MeshStandardMaterial({ color: route.night ? 0x4a5362 : 0xb9c2cf, roughness: 0.32, metalness: 0.8, envMapIntensity: 1.2, side: THREE.DoubleSide });
   for (const side of [-1, 1]) {
     const off = side * (half + 0.58);
     const wall = new THREE.Mesh(wallGeometry(route, off, 0, 0.72, 9, sMin, sMax), railMat);
@@ -816,21 +1006,23 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     }
   }
 
-  // lluvia
+  // lluvia en líneas inclinadas (más realista que puntos)
   let rain = null;
   if (route.rain && !lowQuality) {
-    const N = 520;
-    const pos = new Float32Array(N * 3);
+    const N = 420;
+    const pos = new Float32Array(N * 6);
     const spread = 42;
     for (let i = 0; i < N; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * spread * 2;
-      pos[i * 3 + 1] = Math.random() * 18;
-      pos[i * 3 + 2] = (Math.random() - 0.5) * spread * 2;
+      const x = (Math.random() - 0.5) * spread * 2;
+      const y = Math.random() * 18;
+      const z = (Math.random() - 0.5) * spread * 2;
+      pos[i * 6] = x; pos[i * 6 + 1] = y; pos[i * 6 + 2] = z;
+      pos[i * 6 + 3] = x + 0.16; pos[i * 6 + 4] = y - 0.82; pos[i * 6 + 5] = z + 0.22;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const m = new THREE.PointsMaterial({ color: 0xcfe4ff, size: 0.12, transparent: true, opacity: 0.55, depthWrite: false });
-    rain = new THREE.Points(g, m);
+    const m = new THREE.LineBasicMaterial({ color: 0xcfe4ff, transparent: true, opacity: 0.36, depthWrite: false });
+    rain = new THREE.LineSegments(g, m);
     rain.frustumCulled = false;
     group.add(rain);
   }
@@ -857,14 +1049,23 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     const cx = camPos ? camPos.x : roadCenter(route, focusS);
     const cz = camPos ? camPos.z : -focusS;
     skyGroup.position.set(cx, 0, cz);
+    const cloudGroup = skyDecor.userData?.cloudGroup;
+    if (cloudGroup) cloudGroup.rotation.y += dt * 0.0045;
     if (rain) {
       const p = rain.geometry.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        let y = p.getY(i) - dt * 32;
-        let x = p.getX(i) - dt * 4;
-        let z = p.getZ(i) + dt * 9;
-        if (y < 0) { y = 15 + Math.random() * 5; x = cx + (Math.random() - 0.5) * 60; z = cz + (Math.random() - 0.5) * 60; }
-        p.setXYZ(i, x, y, z);
+      const n = p.count / 2;
+      for (let i = 0; i < n; i++) {
+        const a = i * 2, b = a + 1;
+        let x = p.getX(a) - dt * 4.2;
+        let y = p.getY(a) - dt * 31;
+        let z = p.getZ(a) + dt * 9.2;
+        if (y < 0) {
+          y = 14 + Math.random() * 6;
+          x = cx + (Math.random() - 0.5) * 68;
+          z = cz + (Math.random() - 0.5) * 60;
+        }
+        p.setXYZ(a, x, y, z);
+        p.setXYZ(b, x + 0.16, y - 0.82, z + 0.22);
       }
       p.needsUpdate = true;
     }
@@ -877,7 +1078,12 @@ export function buildWorld(route, lowQuality = false, scene = null) {
         if (o.geometry) o.geometry.dispose?.();
         if (o.material) {
           const list = Array.isArray(o.material) ? o.material : [o.material];
-          for (const m of list) { if (m.map) m.map.dispose?.(); m.dispose?.(); }
+          for (const m of list) {
+            for (const key of ['map', 'normalMap', 'roughnessMap', 'emissiveMap', 'alphaMap', 'metalnessMap', 'bumpMap']) {
+              if (m[key]?.dispose) m[key].dispose();
+            }
+            m.dispose?.();
+          }
         }
       });
       group.parent?.remove(group);

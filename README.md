@@ -10,6 +10,8 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 
 ![Ruta nocturna en El Chochal](capturas/noche.png)
 
+![Lluvia y charcos en Pichinguillo](capturas/lluvia.png)
+
 ![Ajustes de volumen, subtítulos y silencio](capturas/ajustes.png)
 
 | Menú móvil horizontal | Carrera táctil |
@@ -44,7 +46,9 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **Ciudad con vida:** fachadas iluminadas con ventanas encendidas, skyline lejano en capas, carteles neón (MERCA YORK, MOTOR TOLO, BARRIO, SABOR...), vallas de patrocinadores y farolas con halos cálidos.
 - **Carretera detallada:** textura de asfalto con desgaste de llantas, parches, grietas, doble línea amarilla, líneas blancas y reflejos de humedad en la ruta de lluvia; postes reflectores amarillos y barreras metálicas a los lados.
 - **Motos y pilotos cuidados:** sombras suaves, halos en el farol y la luz trasera, haz de luz y charco iluminado en la ruta nocturna, llama de nitro, caballito sutil al acelerar con nitro y humo de derrape.
-- **Calidad alta de escritorio (más realista):** reflejos de entorno **PMREM** generados para cada ruta (pintura, cromados, parabrisas y asfalto mojado reflejan el cielo), **bloom suave** con compositor HDR, **sombras direccionales reales** que siguen al jugador, pintura automotriz **clearcoat**, materiales físicos en motos/autos, inclinación de cámara al doblar y etiquetas de rivales que se desvanecen cuando están muy cerca de la cámara. En móvil/`?low=1` se desactiva para mantener rendimiento.
+- **Asfalto, tierra y lluvia con relieve:** mapa normal y mapa de rugosidad procedurales en la carretera (charquitos reflectantes en la ruta de lluvia), texturas de terreno/pasto/ripio por paisaje, barandas metálicas con remaches y reflectores, lluvia en líneas inclinadas y rocío levantado por la rueda trasera.
+- **Cielo y reflejos más ricos:** nubes alargadas en movimiento lento, sol/ luna atenuados en días de lluvia, reflejos PMREM con luces de ventanas, farolas y neón, y halos de faros/luces traseras en el tráfico.
+- **Calidad alta de escritorio (más realista):** reflejos de entorno **PMREM** generados para cada ruta (pintura, cromados, parabrisas y asfalto mojado reflejan el cielo), **bloom suave** con compositor HDR + **MSAA 4x**, **sombras direccionales reales de 2048 px** que siguen al jugador, pintura automotriz **clearcoat**, materiales físicos en motos/autos, inclinación de cámara al doblar y etiquetas de rivales que se desvanecen cuando están muy cerca de la cámara. En móvil/`?low=1` se desactiva para mantener rendimiento.
 - **Combate vistoso:** chispas redondas con brillo, humo suave, números de daño flotantes, destello de impacto, luces rojas/azules intermitentes de La Tomba y líneas de velocidad en pantalla al hacer nitro o correr a fondo.
 
 ## Dinámicas

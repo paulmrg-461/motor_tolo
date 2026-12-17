@@ -943,10 +943,14 @@ const hq = await pHq.evaluate(() => {
     envInt: T.scene.environmentIntensity, sunShadow: !!T.game.world?.sun?.castShadow,
     roadRecv: !!T.game.world?.road?.receiveShadow, racerShadows,
     shadowSize: T.game.world?.sun?.shadow?.mapSize?.x || 0,
+    normalMap: !!T.game.world?.road?.material?.normalMap,
+    roughnessMap: !!T.game.world?.road?.material?.roughnessMap,
+    railMap: !!T.game.world?.group?.children?.find((o) => o.material?.map && o.material?.metalness > 0.5)?.material?.map,
+    samples: T.composer?.renderTarget1?.samples || 0,
     exposure: T.renderer.toneMappingExposure,
   };
 });
-check('calidad alta: bloom, reflejos de entorno, sombras reales y pintura física', hq.low === false && hq.composer && hq.bloom && hq.passes >= 3 && hq.shadows && hq.env && hq.envInt > 0.4 && hq.sunShadow && hq.roadRecv && hq.racerShadows === 6 && hq.shadowSize >= 1024, JSON.stringify(hq));
+check('calidad alta: bloom, reflejos de entorno, sombras 2048, MSAA, asfalto con relieve y pintura física', hq.low === false && hq.composer && hq.bloom && hq.passes >= 3 && hq.shadows && hq.env && hq.envInt > 0.4 && hq.sunShadow && hq.roadRecv && hq.racerShadows === 6 && hq.shadowSize >= 2048 && hq.normalMap && hq.roughnessMap && hq.railMap && hq.samples >= 4, JSON.stringify(hq));
 await pHq.close();
 
 // 13) Sin errores de consola/página

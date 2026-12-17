@@ -117,6 +117,12 @@ VERSIONES NATIVAS
     ./install.sh (sin root) o app/motor-tolo-3d. Incluye uninstall.sh.
   Scripts: npm run build:linux y npm run build:appimage (con APPIMAGETOOL).
 
+DETALLES DE REALISMO
+  Carretera con mapa normal y rugosidad (charcos en lluvia), texturas de
+  terreno, barandas metalicas con remaches, lluvia en lineas y rocio en las
+  ruedas, nubes en movimiento, reflejos con luces de ciudad y neon, halos en
+  autos de trafico, sombras de 2048 px y MSAA 4x en calidad alta.
+
 GRAFICOS DE CALIDAD ALTA (ESCRITORIO)
   Reflejos de entorno PMREM por ruta, bloom suave, sombras direccionales
   reales, pintura clearcoat, cromados, asfalto mojado reflectante y camara

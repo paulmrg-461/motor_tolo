@@ -453,6 +453,15 @@ export function makeTrafficCar(colors = [0x2f6df6, 0xe8352f, 0xf1c40f, 0xecf0f1,
   const shadow = mesh(new THREE.PlaneGeometry(3.1, 5.4), getShadowMat(), 0, 0.018, 0);
   shadow.rotation.x = -Math.PI / 2;
   g.add(shadow);
+  // halos suaves de faros y luces traseras
+  const hglow = new THREE.Sprite(getGlowMat('warm'));
+  hglow.position.set(0, 0.64, -1.98);
+  hglow.scale.set(1.25, 1.25, 1);
+  g.add(hglow);
+  const tglow = new THREE.Sprite(getGlowMat('red'));
+  tglow.position.set(0, 0.66, 1.98);
+  tglow.scale.set(0.85, 0.85, 1);
+  g.add(tglow);
   return g;
 }
 

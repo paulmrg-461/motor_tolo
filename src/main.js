@@ -96,6 +96,9 @@ async function boot() {
     bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.22, 0.36, 1.04);
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
+    // MSAA en los render targets del compositor para bordes suaves
+    if (composer.renderTarget1) composer.renderTarget1.samples = 4;
+    if (composer.renderTarget2) composer.renderTarget2.samples = 4;
   }
 
   const pmrem = lowQuality ? null : new THREE.PMREMGenerator(renderer);
@@ -134,6 +137,26 @@ async function boot() {
       const h = 12 + ((x * 17) % 34);
       ctx.fillRect(x, 290 - h, 18, h + 40);
     }
+    // luces de ventanas, farolas y neón para que los reflejos tengan vida
+    let es = route.id.split('').reduce((a, ch) => a + ch.charCodeAt(0), 11);
+    const ernd = () => { es = (es * 1664525 + 1013904223) >>> 0; return es / 4294967296; };
+    const lightAlpha = route.night ? 0.9 : route.weather === 'sunset' ? 0.62 : 0.35;
+    const cols = ['255,214,130', '255,240,210', '120,210,255', '255,120,150', '255,160,80', '160,240,170'];
+    for (let i = 0; i < 140; i++) {
+      const x = ernd() * 1024, yy = 290 + ernd() * 55;
+      const cc = cols[(ernd() * cols.length) | 0];
+      ctx.fillStyle = `rgba(${cc},${0.25 + ernd() * lightAlpha * 0.65})`;
+      const ww = 2 + ernd() * 7, hh = 2 + ernd() * 6;
+      ctx.fillRect(x, yy, ww, hh);
+    }
+    for (const [nx, col] of [[160, '255,70,90'], [340, '70,210,255'], [560, '255,215,90'], [760, '255,110,190']]) {
+      const gg = ctx.createLinearGradient(nx - 50, 0, nx + 50, 0);
+      gg.addColorStop(0, `rgba(${col},0)`);
+      gg.addColorStop(0.5, `rgba(${col},${route.night ? 0.75 : 0.28})`);
+      gg.addColorStop(1, `rgba(${col},0)`);
+      ctx.fillStyle = gg;
+      ctx.fillRect(nx - 58, 262, 116, 18);
+    }
     const tex = new THREE.CanvasTexture(c);
     tex.mapping = THREE.EquirectangularReflectionMapping;
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -155,15 +178,15 @@ async function boot() {
     if (!lowQuality && w?.sun) {
       const sun = w.sun;
       sun.castShadow = true;
-      sun.shadow.mapSize.set(1024, 1024);
+      sun.shadow.mapSize.set(2048, 2048);
       sun.shadow.camera.near = 1;
       sun.shadow.camera.far = 170;
-      sun.shadow.camera.left = -46;
-      sun.shadow.camera.right = 46;
-      sun.shadow.camera.top = 46;
-      sun.shadow.camera.bottom = -46;
-      sun.shadow.bias = -0.00035;
-      sun.shadow.normalBias = 0.035;
+      sun.shadow.camera.left = -42;
+      sun.shadow.camera.right = 42;
+      sun.shadow.camera.top = 42;
+      sun.shadow.camera.bottom = -42;
+      sun.shadow.bias = -0.00022;
+      sun.shadow.normalBias = 0.025;
       if (!sun.target.parent) scene.add(sun.target);
     }
     if (!lowQuality && w?.road) w.road.receiveShadow = true;
@@ -274,6 +297,8 @@ async function boot() {
     if (composer) {
       composer.setPixelRatio(pr);
       composer.setSize(w, h);
+      if (composer.renderTarget1) composer.renderTarget1.samples = 4;
+      if (composer.renderTarget2) composer.renderTarget2.samples = 4;
     }
     camera.aspect = w / h;
     camera.updateProjectionMatrix();

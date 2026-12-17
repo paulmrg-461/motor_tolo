@@ -1240,6 +1240,10 @@ export class Game {
     b.wheelF.rotation.x -= spin;
     b.wheelR.rotation.x -= spin;
     b.wheelF.rotation.y = r.steer * 0.22;
+    // rocío de lluvia levanta la rueda trasera en la ruta mojada
+    if (route.rain && !this.lowQuality && r.speed > 9 && chance(dt * (r.isPlayer ? 34 : 14))) {
+      this.fx.spray({ x: cx + r.x - r.steer * 0.18, y: 0.18, z: -r.distance + 0.82 }, r.isPlayer ? 2 : 1, r.speed);
+    }
     // el piloto acompaña la inclinación y se prepara al cargar el golpe
     const rm = r.riderMount;
     if (rm) {

@@ -125,6 +125,21 @@ export class FX {
     });
   }
 
+  spray(pos, count = 2, power = 1) {
+    for (let i = 0; i < count; i++) {
+      this._spawn(
+        pos.x + (Math.random() - 0.5) * 0.38,
+        pos.y + Math.random() * 0.22,
+        pos.z + (Math.random() - 0.5) * 0.25,
+        (Math.random() - 0.5) * 2.4 - 0.8,
+        1.4 + Math.random() * 2.0 + power * 0.02,
+        1.4 + Math.random() * 2.4,
+        0.24 + Math.random() * 0.22,
+        Math.random() < 0.35 ? 0xffffff : 0xbfe7ff
+      );
+    }
+  }
+
   pickup(pos) {
     for (let i = 0; i < 12; i++) {
       const a = Math.random() * Math.PI * 2;
