@@ -138,6 +138,43 @@ const modals = await p.evaluate(() => {
 });
 check('modales de ayuda y récords funcionan', modals.helpOpen && modals.helpClosed && modals.helpText.includes('ARMAS') && modals.helpText.includes('NITRO') && modals.recOpen && modals.recClosed && modals.recText.includes('MEJORES TIEMPOS'), modals.recText.slice(0, 80));
 
+// 3b) Taller: monedas, mejoras persistentes y efecto en la moto
+const upgrade = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, ui = T.ui;
+  const before = {
+    maxHp: g.player.maxHp, speed: g.player.baseMaxSpeed, power: g.player.power,
+    coins: g.records.coins || 0, labels: document.getElementById('menuCoins').textContent,
+  };
+  g.records.coins = 500;
+  g.saveRecords();
+  ui.refreshMenu();
+  document.getElementById('tallerBtn').click();
+  const open = !document.getElementById('upgradeModal').classList.contains('hidden');
+  const cards = document.querySelectorAll('#upgradeContent .upgrade-card').length;
+  const row1 = document.getElementById('upgradeContent').textContent;
+  document.querySelector('#upgradeContent [data-up="engine"]').click();
+  const afterEngine = { lv: g.records.upgrades.engine, speed: g.player.baseMaxSpeed, coins: g.records.coins };
+  document.querySelector('#upgradeContent [data-up="armor"]').click();
+  const afterArmor = { lv: g.records.upgrades.armor, hp: g.player.maxHp, coins: g.records.coins };
+  document.querySelector('#upgradeContent [data-up="weapon"]').click();
+  const afterWeapon = { lv: g.records.upgrades.weapon, power: g.player.power, coins: g.records.coins };
+  const cardsText = document.getElementById('upgradeContent').textContent;
+  const saved = JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}');
+  // sin monedas los botones quedan deshabilitados
+  g.records.coins = 0; g.saveRecords(); ui.renderUpgrades();
+  const disabledNoCoins = [...document.querySelectorAll('#upgradeContent .up-buy')].every((b) => b.disabled);
+  g.records.coins = 320; g.saveRecords(); ui.refreshMenu();
+  document.getElementById('upgradeCloseBtn').click();
+  const closed = document.getElementById('upgradeModal').classList.contains('hidden');
+  g.audio.coins = 0;
+  return {
+    before, open, cards, row1, afterEngine, afterArmor, afterWeapon, cardsText, saved, disabledNoCoins, closed,
+    riderHiddenOk: g.racers.filter((r) => !r.isPlayer).every((r) => !r.group.visible),
+    coinsLabel: document.getElementById('menuCoins').textContent,
+  };
+});
+check('taller: monedas, mejoras de motor/carrocería/mano y guardado', upgrade.open && upgrade.cards === 3 && upgrade.row1.includes('MONEDAS') && upgrade.afterEngine.lv === 1 && upgrade.afterEngine.speed > upgrade.before.speed * 1.024 && upgrade.afterEngine.coins === 440 && upgrade.afterArmor.lv === 1 && upgrade.afterArmor.hp === upgrade.before.maxHp + 8 && upgrade.afterArmor.coins === 380 && upgrade.afterWeapon.lv === 1 && upgrade.afterWeapon.power > upgrade.before.power * 1.069 && upgrade.afterWeapon.coins === 320 && upgrade.cardsText.includes('Nv. 1/5') && upgrade.saved.upgrades.engine === 1 && upgrade.saved.coins === 320 && upgrade.disabledNoCoins && upgrade.closed && upgrade.riderHiddenOk && upgrade.coinsLabel.includes('320'), JSON.stringify({ before: upgrade.before, engine: upgrade.afterEngine, armor: upgrade.afterArmor, weapon: upgrade.afterWeapon }));
+
 // 4) Carrera: cuenta regresiva, aceleración, velocidad y HUD
 const raceStart = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game;
@@ -458,7 +495,12 @@ const finish = await p.evaluate(() => {
   res.title = document.getElementById('resultsTitle').textContent;
   res.statsText = document.getElementById('resultsStats').textContent;
   res.boardRows = document.querySelectorAll('#resultsBoard .res-row').length;
-  res.savedHasBest = JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}').best?.mercayork?.time > 0;
+  const savedRec = JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}');
+  res.savedHasBest = savedRec.best?.mercayork?.time > 0;
+  res.coinsEarned = g.results?.coinsEarned || 0;
+  res.coinsTotal = savedRec.coins || 0;
+  res.subText = document.getElementById('resultsSub').textContent;
+  res.upgradesSaved = savedRec.upgrades?.engine === 1;
   // reintentar desde resultados
   document.getElementById('retryBtn').click();
   res.retryState = g.state;
@@ -472,7 +514,7 @@ const finish = await p.evaluate(() => {
   res.menuPalette = g.bikePalette;
   return res;
 });
-check('llegada a la meta, resultados, récords y vuelta al menú', finish.state === 'finished' && finish.finished && finish.place >= 1 && finish.hasResults && finish.racesDelta === 1 && finish.saved && finish.modalOpen && finish.title.length > 3 && finish.statsText.includes('TIEMPO') && finish.boardRows === 6 && finish.retryState === 'countdown' && finish.resultsClosed && finish.menuState === 'menu' && finish.menuVisible && finish.rivalsHidden, JSON.stringify({ state: finish.state, place: finish.place, title: finish.title, retry: finish.retryState }));
+check('llegada a la meta, resultados, récords y vuelta al menú', finish.state === 'finished' && finish.finished && finish.place >= 1 && finish.hasResults && finish.racesDelta === 1 && finish.saved && finish.modalOpen && finish.title.length > 3 && finish.statsText.includes('TIEMPO') && finish.boardRows === 6 && finish.coinsEarned > 0 && finish.coinsTotal === 320 + finish.coinsEarned && finish.subText.includes('🪙') && finish.upgradesSaved && finish.retryState === 'countdown' && finish.resultsClosed && finish.menuState === 'menu' && finish.menuVisible && finish.rivalsHidden, JSON.stringify({ state: finish.state, place: finish.place, title: finish.title, retry: finish.retryState }));
 
 // 12) Ruta nocturna y lluviosa se construyen sin errores
 const routes = await p.evaluate(() => {

@@ -238,4 +238,24 @@ export const KEY_HELP = [
   ['M', 'Silenciar'],
 ];
 
+export const MAX_UPGRADE_LEVEL = 5;
+export const UPGRADE_COSTS = [60, 110, 170, 240, 320];
+export const UPGRADES = {
+  engine: {
+    id: 'engine', name: 'MOTOR', icon: '⚙️',
+    desc: 'Aumenta la velocidad máxima de tu moto.',
+    effect: (lv) => `+${(lv * 2.5).toFixed(1)}% VELOCIDAD MÁXIMA`,
+  },
+  armor: {
+    id: 'armor', name: 'CARROCERÍA', icon: '🛡️',
+    desc: 'Más aguante para ti y para la moto.',
+    effect: (lv) => `+${lv * 8} VIDA MÁXIMA`,
+  },
+  weapon: {
+    id: 'weapon', name: 'MANO DURA', icon: '💪',
+    desc: 'Tus puños y armas pegan más duro.',
+    effect: (lv) => `+${lv * 7}% DAÑO`,
+  },
+};
+
 export const STORAGE_KEY = 'motor_tolo_save_v1';

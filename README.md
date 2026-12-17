@@ -39,7 +39,8 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **Comentarista en español con las frases originales del barrio:** voz del sistema (Web Speech API en español) con respaldo interno meSpeak es-LA offline. Incluye las frases del casco **“Saca las panochas, saca las panochas”**, del gordito **“No le encuentran el rotico del culo al gordo” / “Maten a ese hijueputa”**, las de la orilla **“Por la orilla, por la orilla, que se recupere Portilla”**, la de llegar al arco **“Por el medio, por el medio que Portilla ya no tiene remedio”**, Palo Grueso, Presa de Pavo, Pepino, Bocina, Chancla, Chocante, Bocina, enfermera, contrincantes y todas las del comentarista callejero. Subtítulos en pantalla si activás/está visible.
 - **HUD completo:** posición, tiempo, barra de progreso con puntos de los 6 pilotos, tablero de posiciones con vida, velocímetro, vida + escudo, nitro, arma y usos, avisos y subtítulos.
 - **Garaje:** selector de piloto con tarjeta de estadísticas (aguante, velocidad, fuerza), pintura de moto, ruta y dificultad (Fácil, Normal, Duro).
-- **Récords persistentes (localStorage):** mejor tiempo y puesto por ruta, carreras, victorias, KOs totales y victorias por piloto.
+- **Taller del Barrio (mejoras):** ganás monedas por puesto, KOs, golpes, armas y récords. En el taller mejorás **⚙️ Motor** (+2,5% velocidad máxima por nivel), **🛡️ Carrocería** (+8 vida máxima) y **💪 Mano Dura** (+7% daño), hasta nivel 5 cada uno. Las monedas y mejoras quedan guardadas en `localStorage` y se aplican a tu piloto en la siguiente carrera.
+- **Récords persistentes (localStorage):** mejor tiempo y puesto por ruta, carreras, victorias, KOs totales, victorias por piloto, monedas y mejoras del taller.
 - **Móvil:** controles táctiles sin solaparse, calidad adaptada con `?low=1`, y modo táctil automático. `?touch=1` fuerza controles táctiles.
 
 ## Personajes y motos
@@ -55,7 +56,7 @@ moto, estilo, nombre, número y colores de equipo/barrio.
 - arranque, carga y menú;
 - 6 motos 3D con pilotos GLB y garaje;
 - cambio de piloto (incluye a Andres Bravolas gordo y moreno), pintura y ruta;
-- ayuda, récords y pausa;
+- ayuda, récords, taller con monedas/mejoras y pausa;
 - cuenta regresiva, aceleración, HUD y manejo con límite de barrera;
 - nitro, recogida de armas, combate con palo, escudo del casco, bocina en área, KO y reaparición;
 - tráfico y choque;

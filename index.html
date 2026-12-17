@@ -106,6 +106,7 @@
       <header class="logo">
         <h1>MOTOR <span>TOLO</span> 3D</h1>
         <p>CARRERA CALLEJERA A GOLPES · CREADO POR DEVPAUL</p>
+        <div class="logo-meta"><span id="menuCoins">🪙 0 MONEDAS</span><span id="menuBest">SIN VUELTAS TODAVÍA</span></div>
       </header>
       <div class="menu-grid">
         <section class="panel garage-panel">
@@ -131,6 +132,7 @@
       <div class="menu-footer">
         <button id="helpBtn" class="ghost-btn">📖 CÓMO SE JUEGA</button>
         <button id="recordsBtn" class="ghost-btn">🏆 RÉCORDS</button>
+        <button id="tallerBtn" class="ghost-btn">🛠️ TALLER</button>
         <button id="muteBtn" class="ghost-btn">🔊 SONIDO</button>
       </div>
     </div>
@@ -160,6 +162,18 @@
       <div class="modal-actions">
         <button id="retryBtn" class="big-btn">🔁 CORRER OTRA VEZ</button>
         <button id="resultsMenuBtn" class="ghost-btn">VOLVER AL GARAJE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Taller / mejoras -->
+  <div id="upgradeModal" class="overlay hidden">
+    <div class="modal upgrade-modal">
+      <h2>TALLER DEL BARRIO</h2>
+      <p>Gastá las monedas que ganás corriendo, pegando y tumbando rivales.</p>
+      <div id="upgradeContent"></div>
+      <div class="modal-actions">
+        <button id="upgradeCloseBtn" class="big-btn">LISTO</button>
       </div>
     </div>
   </div>

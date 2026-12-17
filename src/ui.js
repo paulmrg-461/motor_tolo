@@ -4,6 +4,7 @@
 // ============================================================
 import {
   RIDERS, ROUTES, DIFFICULTIES, WEAPONS, RIDER_SIZES, BODY_PROFILES, KEY_HELP, SPONSORS,
+  UPGRADES, UPGRADE_COSTS, MAX_UPGRADE_LEVEL,
 } from './const.js';
 import { BIKE_PALETTES } from './game.js';
 
@@ -50,6 +51,8 @@ export class UI {
       distLeft: $('distLeft'), hudPos: $('hudPos'), hudTime: $('hudTime'), hudRoute: $('hudRoute'), hudHeat: $('hudHeat'),
       riderCard: $('riderCard'), paletteRow: $('paletteRow'), routeTabs: $('routeTabs'),
       routeInfo: $('routeInfo'), diffRow: $('diffRow'), muteBtn: $('muteBtn'),
+      upgradeModal: $('upgradeModal'), upgradeContent: $('upgradeContent'),
+      menuCoins: $('menuCoins'), menuBest: $('menuBest'),
       dmgLayer: $('dmgLayer'),
     };
 
@@ -77,7 +80,21 @@ export class UI {
     click('riderNext', () => g.cycleRider(1));
     click('helpBtn', () => this.openHelp());
     click('recordsBtn', () => this.openRecords());
+    click('tallerBtn', () => this.openUpgrades());
+    click('upgradeCloseBtn', () => this.el.upgradeModal.classList.add('hidden'));
     click('muteBtn', () => { g.audio.toggleMute(); this.syncMute(); });
+    this.el.upgradeContent?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-up]');
+      if (!btn || btn.disabled) return;
+      g.audio.unlock();
+      if (g.buyUpgrade(btn.dataset.up)) {
+        g.audio.pickup?.();
+        this.renderUpgrades();
+        this.refreshMenu();
+      } else {
+        g.audio.ui();
+      }
+    });
     click('pauseBtn', () => g.togglePause());
     click('resumeBtn', () => g.togglePause());
     click('pauseRestartBtn', () => { this.setPaused(false); g.restartRace(); });
@@ -89,11 +106,12 @@ export class UI {
 
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
-      const modalOpen = !this.el.helpModal.classList.contains('hidden') || !this.el.recordsModal.classList.contains('hidden');
+      const modalOpen = !this.el.helpModal.classList.contains('hidden') || !this.el.recordsModal.classList.contains('hidden') || !this.el.upgradeModal.classList.contains('hidden');
       if (modalOpen) {
         if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space') {
           this.el.helpModal.classList.add('hidden');
           this.el.recordsModal.classList.add('hidden');
+          this.el.upgradeModal.classList.add('hidden');
           this.audio.ui();
         }
         return;
@@ -199,6 +217,47 @@ export class UI {
     this.renderRouteTabs();
     this.renderDifficulties();
     this.syncMute();
+    const rec = this.game.records;
+    if (this.el.menuCoins) this.el.menuCoins.textContent = `🪙 ${rec.coins || 0} MONEDAS`;
+    if (this.el.menuBest) {
+      const best = rec.best?.[this.game.routeId];
+      this.el.menuBest.textContent = best ? `MEJOR EN LA RUTA: ${formatTime(best.time)} · ${best.place}°` : 'SIN VUELTAS TODAVÍA';
+    }
+  }
+
+  openUpgrades() {
+    this.renderUpgrades();
+    this.el.upgradeModal.classList.remove('hidden');
+    this.audio.ui();
+  }
+
+  renderUpgrades() {
+    const g = this.game;
+    const rec = g.records;
+    const coins = rec.coins || 0;
+    const ups = rec.upgrades || {};
+    const rows = Object.entries(UPGRADES).map(([id, def]) => {
+      const lv = ups[id] || 0;
+      const maxed = lv >= MAX_UPGRADE_LEVEL;
+      const cost = maxed ? null : UPGRADE_COSTS[lv];
+      const can = !maxed && coins >= cost;
+      const pips = Array.from({ length: MAX_UPGRADE_LEVEL }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('');
+      return `<div class="upgrade-card" data-card="${id}">
+        <span class="upg-icon">${def.icon}</span>
+        <div class="upg-info">
+          <div class="upg-name">${def.name} <small style="color:#ffd23f">Nv. ${lv}/${MAX_UPGRADE_LEVEL}</small></div>
+          <div class="upg-desc">${def.desc}</div>
+          <div class="upg-pips">${pips}</div>
+          <div class="upg-effect">${def.effect(lv)}</div>
+        </div>
+        <button class="up-buy${maxed ? ' maxed' : ''}" data-up="${id}" ${can ? '' : 'disabled'}>
+          ${maxed ? 'MÁXIMO' : `MEJORAR<small>🪙 ${cost}</small>`}
+        </button>
+      </div>`;
+    }).join('');
+    this.el.upgradeContent.innerHTML = `
+      <div class="coins-row">🪙 <b>${coins}</b> MONEDAS DISPONIBLES · ganás monedas por puesto, KOs, golpes y armas</div>
+      <div class="upgrade-list">${rows}</div>`;
   }
 
   syncMute() {
@@ -280,7 +339,7 @@ export class UI {
     const title = res.place === 1 ? '¡PRIMER PUESTO!' : res.place === 2 ? '¡SEGUNDO PUESTO!' : res.place === 3 ? '¡TERCER PUESTO!' : `PUESTO ${res.place}°`;
     $('resultsTitle').textContent = title;
     $('resultsKicker').textContent = res.place === 1 ? '¡CAMPEÓN DE LA CARRERA!' : 'META';
-    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}`;
+    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙` : ''}`;
     $('resultsStats').innerHTML = `
       <div class="res-stat"><b>${formatTime(res.time)}</b><span>TIEMPO</span></div>
       <div class="res-stat"><b>${res.kos}</b><span>KOs</span></div>
@@ -329,6 +388,7 @@ export class UI {
         <div class="res-stat"><b>${rec.wins || 0}</b><span>VICTORIAS</span></div>
         <div class="res-stat"><b>${rec.kos || 0}</b><span>KOs TOTALES</span></div>
       </div>
+      <div class="coins-row">🪙 <b>${rec.coins || 0}</b> MONEDAS EN EL BOLSILLO · mejoras: ⚙️ ${rec.upgrades?.engine || 0}/5 · 🛡️ ${rec.upgrades?.armor || 0}/5 · 💪 ${rec.upgrades?.weapon || 0}/5</div>
       <h3 style="margin:4px 0 4px;color:#ffd23f;font-size:12px;letter-spacing:1px">MEJORES TIEMPOS</h3>${bestRows}
       <h3 style="margin:10px 0 4px;color:#ffd23f;font-size:12px;letter-spacing:1px">VICTORIAS POR PILOTO</h3>${riderRows}`;
     this.el.recordsModal.classList.remove('hidden');

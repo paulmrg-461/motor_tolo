@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import {
   RIDERS, ROUTES, DIFFICULTIES, WEAPONS, PICKUP_POOL, SPONSORS,
   FART_PHRASES, RIDER_SIZES, BODY_PROFILES, STORAGE_KEY, COP_CFG,
+  UPGRADES, UPGRADE_COSTS, MAX_UPGRADE_LEVEL,
 } from './const.js';
 import { clamp, damp, rand, randInt, chance, pick, dist2 } from './utils.js';
 import {
@@ -54,12 +55,19 @@ function loadRecords() {
         lastRoute: ROUTES.some((r) => r.id === raw.lastRoute) ? raw.lastRoute : ROUTES[0].id,
         difficulty: DIFFICULTIES[raw.difficulty] ? raw.difficulty : 'normal',
         palette: Number.isInteger(raw.palette) ? clamp(raw.palette, 0, BIKE_PALETTES.length - 1) : 0,
+        coins: Number.isFinite(raw.coins) ? Math.max(0, Math.floor(raw.coins)) : 0,
+        upgrades: {
+          engine: Number.isInteger(raw.upgrades?.engine) ? clamp(raw.upgrades.engine, 0, MAX_UPGRADE_LEVEL) : 0,
+          armor: Number.isInteger(raw.upgrades?.armor) ? clamp(raw.upgrades.armor, 0, MAX_UPGRADE_LEVEL) : 0,
+          weapon: Number.isInteger(raw.upgrades?.weapon) ? clamp(raw.upgrades.weapon, 0, MAX_UPGRADE_LEVEL) : 0,
+        },
       };
     }
   } catch (e) { /* noop */ }
   return {
     races: 0, wins: 0, kos: 0, best: {}, riderWins: {},
     lastRider: 0, lastRoute: ROUTES[0].id, difficulty: 'normal', palette: 0,
+    coins: 0, upgrades: { engine: 0, armor: 0, weapon: 0 },
   };
 }
 
@@ -231,8 +239,12 @@ export class Game {
       group.add(nameTag);
     }
     this.scene.add(group);
-    const maxHp = Math.round((size.hp + body.hp) * (isPlayer ? 1 : 1));
-    const baseMax = 52 * size.speed * body.speed;
+    const up = this.records?.upgrades || { engine: 0, armor: 0, weapon: 0 };
+    const engineLv = isPlayer ? clamp(up.engine || 0, 0, MAX_UPGRADE_LEVEL) : 0;
+    const armorLv = isPlayer ? clamp(up.armor || 0, 0, MAX_UPGRADE_LEVEL) : 0;
+    const weaponLv = isPlayer ? clamp(up.weapon || 0, 0, MAX_UPGRADE_LEVEL) : 0;
+    const maxHp = Math.round((size.hp + body.hp) * (isPlayer ? 1 : 1)) + armorLv * 8;
+    const baseMax = 52 * size.speed * body.speed * (1 + engineLv * 0.025);
     const racer = {
       id: idx, cfg, full: cfg.full, name: cfg.name, isPlayer,
       size: cfg.size, bodyType: cfg.bodyType,
@@ -242,7 +254,7 @@ export class Game {
       steer: 0, lean: 0, bob: rand(0, 6),
       maxHp, hp: maxHp, shield: 0,
       baseMaxSpeed: baseMax,
-      power: size.power * body.power,
+      power: size.power * body.power * (1 + weaponLv * 0.07),
       accel: 14.2 + (cfg.size === 'small' ? 0.8 : cfg.size === 'big' ? -0.6 : 0),
       weapon: 'fists', uses: Infinity, heldWeapon: null,
       boost: 100, boosting: false,
@@ -748,6 +760,35 @@ export class Game {
     }
     this.ui?.refreshMenu?.();
     this.audio.ui();
+  }
+
+  upgradeCost(track) {
+    const lv = this.records.upgrades?.[track] || 0;
+    if (lv >= MAX_UPGRADE_LEVEL) return null;
+    return UPGRADE_COSTS[lv] || UPGRADE_COSTS[UPGRADE_COSTS.length - 1];
+  }
+
+  buyUpgrade(track) {
+    if (!UPGRADES[track]) return false;
+    const lv = this.records.upgrades?.[track] || 0;
+    if (lv >= MAX_UPGRADE_LEVEL) return false;
+    const cost = UPGRADE_COSTS[lv];
+    if ((this.records.coins || 0) < cost) return false;
+    this.records.coins = (this.records.coins || 0) - cost;
+    this.records.upgrades[track] = lv + 1;
+    this.saveRecords();
+    if (this.state === 'menu') {
+      this.setupRacers();
+      this.setMenuVisibility();
+    } else if (this.player) {
+      // aplicar en caliente si se compra fuera del menú (no debería, pero por robustez)
+      const p = this.player;
+      if (track === 'engine') p.baseMaxSpeed *= 1.025;
+      else if (track === 'armor') { p.maxHp += 8; p.hp = Math.min(p.maxHp, p.hp + 8); }
+      else if (track === 'weapon') p.power *= 1.07;
+    }
+    this.ui?.refreshMenu?.();
+    return true;
   }
 
   saveRecords() {
@@ -1613,9 +1654,13 @@ export class Game {
     if (newRecord) {
       this.records.best[this.routeId] = { time: this.raceTime, place };
     }
+    const placeBonus = [0, 120, 80, 60, 40, 25, 15][place] || 10;
+    const coinsEarned = placeBonus + this.stats.kos * 25 + this.stats.hits * 3 + this.stats.pickups * 5 + (newRecord ? 25 : 0);
+    this.records.coins = (this.records.coins || 0) + coinsEarned;
     this.saveRecords();
     this.results = {
       place, total: this.racers.length, time: this.raceTime,
+      coinsEarned, coinsTotal: this.records.coins,
       bestTime: this.records.best[this.routeId]?.time || this.raceTime,
       newRecord, route: this.route.name, routeSub: this.route.sub,
       rider: player.cfg.full, kos: this.stats.kos, hits: this.stats.hits,

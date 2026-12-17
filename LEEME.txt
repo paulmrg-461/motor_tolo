@@ -45,6 +45,13 @@ LA TOMBA
   perseguirte la moto policial con sirena y luces; si te alcanza te embiste.
   Podes tumbarla a golpes para bajar el calor o dejarla atras.
 
+TALLER DEL BARRIO
+  Ganas monedas por puesto, KOs, golpes, armas y records. En TALLER mejoras:
+    Motor (+2.5% velocidad maxima por nivel)
+    Carroceria (+8 vida maxima por nivel)
+    Mano Dura (+7% dano por nivel)
+  Cada mejora llega hasta nivel 5 y se guarda para la proxima carrera.
+
 RUTAS
   MercaYork: autopista capitalina al atardecer.
   Palo Grande: curvas entre arboles gigantes.
