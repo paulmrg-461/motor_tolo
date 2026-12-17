@@ -23,9 +23,9 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **Web/offline:** abrí `index.html` (o ejecutá `./JUGAR.sh` / `JUGAR.bat`), o levantá un servidor con `npm run serve` y entrá a `http://127.0.0.1:8099`.
 - **Pruebas:** `npm install` y luego `npm test` (requiere Chromium/Chrome).
 - **Windows nativo:** `windows/MOTOR-TOLO-3D-Setup.exe` (74 MB, instalador NSIS por usuario, Electron 32.3.3, acceso directo en escritorio/Inicio, sin navegador).
-- **Linux nativo:** `linux/MOTOR-TOLO-3D-x86_64.AppImage` (90 MB), `linux/motor-tolo-3d_1.0.0_amd64.deb` (72 MB) o `linux/MOTOR-TOLO-3D-linux-x64.tar.xz` (72 MB, incluye `install.sh` y `uninstall.sh`).
+- **Linux nativo:** `linux/MOTOR-TOLO-3D-x86_64.AppImage` (90 MB), `linux/motor-tolo-3d_1.0.0_amd64.deb` (71 MB) o `linux/MOTOR-TOLO-3D-linux-x64.tar.xz` (71 MB, incluye `install.sh` y `uninstall.sh`).
 - **Build web:** `npm run build` regenera `game.bundle.js` con los modelos GLB embebidos.
-- **APK Android:** `apk/MOTOR-TOLO-3D.apk` (3,6 MB, firmado release, Android 7+). Se regenera con `npm run build:apk` usando el Android SDK. La app usa WebView acelerado por hardware, pantalla completa horizontal, TTS nativo en español, controles táctiles y funciona 100% offline.
+- **APK Android:** `apk/MOTOR-TOLO-3D.apk` (4,0 MB, firmado release, Android 7+). Se regenera con `npm run build:apk` usando el Android SDK. La app usa WebView acelerado por hardware, pantalla completa horizontal, TTS nativo en español, controles táctiles y funciona 100% offline.
 
 ### Controles
 
@@ -45,7 +45,7 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **Cielo vivo que sigue a la cámara:** domo con degradado de tres tonos, sol/ luna con halo, nubes suaves, estrellas en la noche y horizonte que nunca se corta aunque avances por toda la ruta.
 - **Ciudad con vida:** fachadas iluminadas con ventanas encendidas, skyline lejano en capas, carteles neón (MERCA YORK, MOTOR TOLO, BARRIO, SABOR...), vallas de patrocinadores y farolas con halos cálidos.
 - **Carretera detallada:** textura de asfalto con desgaste de llantas, parches, grietas, doble línea amarilla, líneas blancas y reflejos de humedad en la ruta de lluvia; postes reflectores amarillos y barreras metálicas a los lados.
-- **Motos y pilotos cuidados:** sombras suaves, halos en el farol y la luz trasera, haz de luz y charco iluminado en la ruta nocturna, llama de nitro, caballito sutil al acelerar con nitro y humo de derrape.
+- **Motos y pilotos cuidados:** modelos GLB con sombras suaves, halos en el farol y la luz trasera, haz de luz y charco iluminado en la ruta nocturna, llama de nitro, caballito sutil al acelerar con nitro y humo de derrape. Los pilotos sujetan el manubrio real con las dos manos mediante IK de brazos y separan el brazo izquierdo o derecho al golpear con puño o con objeto.
 - **Asfalto, tierra y lluvia con relieve:** mapa normal y mapa de rugosidad procedurales en la carretera (charquitos reflectantes en la ruta de lluvia), texturas de terreno/pasto/ripio por paisaje, barandas metálicas con remaches y reflectores, lluvia en líneas inclinadas y rocío levantado por la rueda trasera.
 - **Cielo y reflejos más ricos:** nubes alargadas en movimiento lento, sol/ luna atenuados en días de lluvia, reflejos PMREM con luces de ventanas, farolas y neón, y halos de faros/luces traseras en el tráfico.
 - **Calidad alta de escritorio (más realista):** reflejos de entorno **PMREM** generados para cada ruta (pintura, cromados, parabrisas y asfalto mojado reflejan el cielo), **bloom suave** con compositor HDR + **MSAA 4x**, **sombras direccionales reales de 2048 px** que siguen al jugador, pintura automotriz **clearcoat**, materiales físicos en motos/autos, inclinación de cámara al doblar y etiquetas de rivales que se desvanecen cuando están muy cerca de la cámara. En móvil/`?low=1` se desactiva para mantener rendimiento.
@@ -54,17 +54,17 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 ## Dinámicas
 
 - **Carrera 6 motos:** 1 jugador humano + 5 rivales con IA que aceleran, derrapan, usan nitro, esquivan tráfico, buscan armas y atacan.
-- **4 rutas colombianas inspiradas en el barrio:** MercaYork (atardecer capitalino), Palo Grande (carretera entre árboles), El Chochal (noche con rayos) y Pichinguillo (lluvia junto al río). Cada una tiene longitud, curvas, tráfico, clima y récord propio.
+- **8 rutas colombianas largas (41-55 km, 10-15 min por carrera):** MercaYork (autopista al atardecer, 44,1 km), Palo Grande (curvas entre árboles, 50,4 km), El Chochal (noche con rayos, 52,5 km), Pichinguillo (lluvia junto al río, 40,95 km), **PopaYork** (ciudad blanca de fachadas claras, 48,3 km), **Caucanistan** (cordillera verde y curvas cerradas, 53,55 km), **Guatarilla** (pueblo en fiesta con banderines de colores, 43,05 km) y **Tuquerres** (montañas con nieve en la cima, 55,02 km). Cada una tiene su longitud, curvas, tráfico, clima, récord y narración de bienvenida propios; la grilla del menú muestra las 8 rutas en 4 columnas con su distancia en km. La duración estimada más rápida es de al menos 10 minutos incluso a fondo (las carreras normales duran 10-15 min).
 - **41 pilotos diversos + La Tomba:** están todos los personajes del fútbol callejero, ahora en moto: los 12 originales (Vitor Tolo, Jorge Nitales, Juanca Corrales, Andres Bravolas, Lola Mera, Edgar Gajo, Cilia Pretel Gallo, Davincho Chito, Elsa Polindo, Aquiles Castro, Rosa Mesa, Hetor Toleado Rico) y los demás cracks: Juan Erexion, Larry Capija, Larry Canonga, Mari Conazo, Elver Gadura, Steven Oso, Luchin Bolanos, Gabriel Cholillo, Yola Rayo, Benito Camelo, Robert Galarga, Elsa Capunta, Yositoko Tukuka, Ailen Tejas, Elba Ginon, Elvio Lao, Kerry Copito, Zoila Cerda, Monica Galindo, Paco Gerte, Rosa Melpito, Susana Oria, Teodoro Elano, Rosa Melcacho, Alma Marcela Gozo, Ema Maria Rico, Ana Lisa Melano, Cesar Noso y Debora Melo. Hombres y mujeres, pieles y complexiones distintas (grandes, hábiles, gorditos y flacos) repartidos en sus equipos/barrios (Verdes, Amarillos, Rosadas, Naranjas, Morados y Dorados), con stats propias y selector rápido en el garaje.
-- **Motos 3D procedurales:** sport, cruiser y touring con llantas, motor, escape, farol, espejos, alforjas, número y llama de nitro. Se pueden pintar en 8 colores + color original del piloto.
-- **Combate:** puñetazos a izquierda y derecha; los golpes bajan vida, empujan y muestran números de daño. Si la vida llega a cero, el rival cae y vuelve en unos segundos.
+- **Motos 3D GLB bonitas y variadas:** 5 modelos reales de Poly Pizza (deportiva roja, deportiva futurista, naked SV650, crucero clásico y chopper) normalizados, con pintura dinámica en 8 colores + color original del piloto, materiales mejorados, luces, nitro y anclajes de manubrio. Créditos y licencia CC BY 4.0 en `assets/models/bikes/LICENSE.txt`.
+- **Combate con caídas y muerte:** puñetazos a izquierda y derecha; los golpes bajan vida, empujan y muestran números de daño. Con **un par de golpes** (acumulando tambaque) o con **un objeto muy duro** (palo, martillo, silla, sartén, ladrillo) el rival **vuela de la moto** aunque le quede vida y, si sigue vivo, se vuelve a subir en unos segundos. Si la vida llega a **0 lo matan: queda tirado en el asfalto y no se levanta nunca más**; si matan al jugador queda eliminado y termina la carrera con pantalla de resultados.
 - **21 objetos / armas (los mismos del fútbol):** pasá por encima para agarrarlos. 🪵 Palo Grueso, ⛓️ Cadena, 🔨 Martillo, 🪖 Casco (escudo), 🩴 Chancla, 🥒 Pepino Cohombro, 📣 Bocina (bocinazo en área), 🍗 Presa de Pavo (recupera vida), 🧯 Extintor (área que frena), 🪑 Silla, ⚡ Taser (aturde y bloquea ataques), 🥓 Mortadela Voladora, 🧱 Ladrillo, 🐟 Pescado (frena), 🍳 Sartén, 🚿 Manguera (área que frena), 🧹 Rastrillo (frena), 🥖 Bolillo de Tombo, 🎈 Globo de Agua (área que frena), 💣 Bomba de Humo (aturde en área) y 🍌 Cáscara de Plátano (resbala y frena). Todos tienen modelo 3D, icono, usos y sonido propios; los efectos de **aturdimiento** y **resbalón** reducen velocidad/control y se ven con chispitas.
-- **Tráfico y peligros:** autos lentos por los carriles que se reciclan, choques con daño y derrape en la barrera. En la ruta nocturna caen rayos que lastiman a los rivales.
+- **Tráfico pesado y baches:** autos más realistas y variados (sedán, hatchback, camioneta SUV, pickup y taxi) con silueta extruida, vidrios, rines, espejos, placas, luces y halos; hay **más vehículos** (14-30 según ruta y dificultad) que se reciclan delante y atrás del jugador y **cuesta más pasar entre tanto tráfico**. Además hay **baches** en la vía: los superficiales te **merman la velocidad** y los hondos te **tiran de la moto** (también afectan a los rivales); hay que esquivarlos. En la ruta nocturna caen rayos que lastiman a los rivales.
 - **Copa del Barrio (campeonato de 4 fechas):** modo copa con MercaYork → Palo Grande → Pichinguillo → El Chochal. Puntos por fecha **10-7-5-3-2-1**, tabla general persistente, siguiente fecha desde resultados, campeón con trofeo y contador de copas. Mientras la copa está activa quedan fijos piloto, ruta y dificultad; podés abandonarla desde el menú para volver al modo amistoso.
 - **Peso y resistencia reales:** los pilotos **grandes/gorditos** tienen más vida, reciben menos daño, aguantan más los empujones y necesitan más carga para ser desmontados; los **chiquitos/flacos** son más frágiles y salen volando antes, pero su moto **acelera y corre más** porque pesan menos. La diferencia se ve en el modelo 3D, las barras del garaje y las estadísticas internas.
 - **Golpe cargado (mantener):** mantener `Q`/`E` o el botón táctil 👊 carga el golpe hasta 100% (barra `GOLPE` en el HUD). Al soltar, el daño sube hasta ×1,9 y el empuje mucho más; con carga suficiente (más fácil contra flacos/chiquitos, más difícil contra grandotes) el rival **vuela de la moto** aunque le quede vida. Los golpes rápidos siguen siendo normales y el comentarista avisa `💥 ¡GOLPE DEMOLEDOR!`.
 - **Movimientos más reales:** la moto se inclina progresivamente al doblar, el piloto acompaña la inclinación y se echa atrás al cargar el golpe, la horquilla se hunde al frenar y se levanta al acelerar, hay vibración de motor y rebote suave de suspensión.
-- **Caídas con piloto despedido:** al tumbar una moto, el piloto sale volando de la moto, gira en el aire, rebota contra el asfalto y rueda; la moto derrapa de costado con chispas y humo antes de que el corredor se reincorpore. Los grandotes tardan un poquito más en levantarse.
+- **Caídas con piloto despedido:** al tumbar una moto, el piloto sale volando de la moto, gira en el aire, rebota contra el asfalto y rueda; la moto derrapa de costado con chispas y humo antes de que el corredor se reincorpore si quedó vivo. Los grandotes tardan un poquito más en levantarse. Si lo mataron (vida en 0), el piloto y la moto quedan tirados en la pista y no vuelve a levantarse; la carrera sigue sin él.
 - **Rebufo y honda:** si te pegás detrás de un rival (a menos de ~11 m y en su mismo carril) entrás en **REBUFO**: recargás nitro más rápido y el HUD muestra una barra azul. Si aguantás el rebufo y salís por un costado, se dispara la **HONDA**: +8,5% de velocidad máxima y +24% de aceleración durante casi 2 segundos con aviso en pantalla y comentario.
 - **Racha de combate:** los golpes y KOs seguidos arman un combo **x2…x9 RACHA CALLEJERA** con temporizador de 3,5 s; el comentarista avisa cuando subís la racha y al final suma monedas extra.
 - **Roce con el tráfico:** pasar rozando un auto sin chocarlo te da **+12 de nitro**, aviso `💨 ¡ROCE! +NITRO` y monedas extra en el resultado.
@@ -107,16 +107,14 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 
 ## Personajes y motos
 
-Los pilotos usan los GLB embebidos de Quaternius (CC0) con pose de conducción, y las motos,
-armas, autos y escenarios se generan proceduralmente con Three.js. Cada piloto tiene su
-moto, estilo, nombre, número y colores de equipo/barrio.
+Los pilotos usan los GLB embebidos de Quaternius (CC0) con pose de conducción e IK de brazos para agarrar el manubrio. Las motos usan 5 modelos GLB de Poly Pizza bajo CC BY 4.0 (Poly by Google, Paul Spooner y jeremy; ver `assets/models/bikes/LICENSE.txt`). Las armas, autos de tráfico, baches y escenarios se generan proceduralmente con Three.js. Cada piloto tiene su moto, estilo, nombre, número y colores de equipo/barrio.
 
 ## Pruebas
 
-`npm test` levanta Chromium headless y valida 47 pruebas de humo:
+`npm test` levanta Chromium headless y valida 54 pruebas de humo (incluye rutas largas de 10+ min, caídas por golpes/objetos, muerte permanente, baches, tráfico pesado realista, manos en el manubrio y brazos al golpear):
 
 - arranque, carga y menú;
-- 6 motos 3D con pilotos GLB y garaje;
+- 6 motos 3D con pilotos GLB, motos GLB variadas, manos en el manubrio, brazos al pegar y garaje;
 - cambio de piloto (incluye a Andres Bravolas gordo y moreno y a los 41 pilotos del fútbol), pintura y ruta;
 - ayuda, récords, taller con monedas/mejoras y pausa con resumen de carrera;
 - UI/UX: ajustes de volumen/subtítulos/silencio persistentes, descripción de dificultad, pistas de control y pie completo;
@@ -138,3 +136,8 @@ moto, estilo, nombre, número y colores de equipo/barrio.
 ## Créditos
 
 Creado por **DevPaul**. Modelos de personajes: Quaternius (CC0). Three.js (MIT), meSpeak (GPL/LGPL según distribución), esbuild (MIT). Ver `THIRD_PARTY_NOTICES.md` y licencias en `assets/models/`.
+
+## Créditos de modelos 3D
+
+- Motos: *Motorcycle* por Poly by Google (`bike_sport_red.glb`, `bike_cruiser_blue.glb`, `bike_chopper_yellow.glb`), *Motorcycle, Suzuki SV650* por Paul Spooner (`bike_naked_blue.glb`) y *Motorcycle* por jeremy (`bike_sport_futuristic.glb`), descargadas de [Poly Pizza](https://poly.pizza) bajo licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Detalle en `assets/models/bikes/LICENSE.txt`.
+- Pilotos: Quaternius Universal Base Characters (CC0), ver `assets/models/LICENSE_Universal_Base_Characters.txt`.

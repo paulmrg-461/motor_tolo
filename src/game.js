@@ -13,8 +13,8 @@ import { clamp, damp, rand, randInt, chance, pick, dist2 } from './utils.js';
 import {
   buildWorld, roadCenter, roadSlope, roadYaw,
 } from './world.js';
-import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makeTrafficCar, makeCopBike } from './bikes.js';
-import { createRider, setRiderAttackPose, mountWeaponOnRider } from './rider.js';
+import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makeTrafficCar, makeCopBike, makePotholeMesh } from './bikes.js';
+import { createRider, updateRiderPose, mountWeaponOnRider } from './rider.js';
 
 const NO_INPUT = { accel: false, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
 const BOOST_MULT = 1.24;
@@ -113,6 +113,7 @@ export class Game {
     this.player = null;
     this.pickups = [];
     this.traffic = [];
+    this.potholes = [];
     this.world = null;
     this.records = loadRecords();
     this.riderIndex = this.records.lastRider || 0;
@@ -282,9 +283,10 @@ export class Game {
       bikeAccent: palette && !palette.auto ? palette.accent : cfg.bikeAccent,
     };
     const group = opts.cop ? makeCopBike(bikeCfg) : makeBike(bikeCfg);
-    group.userData.bike.lean.add(createRider(cfg));
-    const riderMount = group.userData.bike.lean.children[group.userData.bike.lean.children.length - 1];
-    riderMount.position.set(0, 0.11, 0.12);
+    const bikeInfo = group.userData.bike;
+    const riderMount = createRider(cfg, bikeInfo.fit);
+    bikeInfo.lean.add(riderMount);
+    riderMount.userData.homePos = riderMount.position.clone();
     const nameTag = isPlayer ? null : this.makeRacerTag(cfg);
     if (nameTag) {
       nameTag.position.set(0, 2.62, 0);
@@ -337,6 +339,7 @@ export class Game {
       attackCd: 0, attackAnim: 0, attackSide: 0,
       attackCharging: false, attackCharge: 0, chargeSide: 0, _chargeSndCd: 0,
       slowTimer: 0, stunTimer: 0,
+      stagger: 0, dead: false, eliminated: false, deadT: 0, _deadFinished: false, potholeCd: 0,
       pitch: 0,
       hitFlash: 0, bumperCd: 0, carCd: 0,
       finished: false, finishPlace: 0, finishTime: 0,
@@ -401,9 +404,9 @@ export class Game {
       ctx.fillRect(18, 45, 220 * shieldRatio, 5);
     }
     if (racer.crashed) {
-      ctx.fillStyle = '#ff5545';
+      ctx.fillStyle = racer.dead ? '#ff8a80' : '#ff5545';
       ctx.font = '900 18px Arial, sans-serif';
-      ctx.fillText('CAÍDO', 128, 25);
+      ctx.fillText(racer.dead ? '☠ MUERTO' : 'CAÍDO', 128, 25);
     }
     racer.nameTag.tex.needsUpdate = true;
   }
@@ -422,8 +425,10 @@ export class Game {
   resetRaceEntities() {
     this.clearPickups();
     this.clearTraffic();
+    this.clearPotholes();
     this.spawnPickups();
     this.spawnTraffic();
+    this.spawnPotholes();
   }
 
   // ---------------------------------------------------------
@@ -470,6 +475,7 @@ export class Game {
     cop.attackCd = 0;
     cop.attackAnim = 0;
     cop.attackCharging = false; cop.attackCharge = 0;
+    cop.stagger = 0; cop.dead = false; cop.eliminated = false; cop.deadT = 0; cop._deadFinished = false; cop.potholeCd = 0;
     cop.lowSaid = false;
     cop.invuln = 0.6;
     this.resetRacerRider(cop);
@@ -500,6 +506,8 @@ export class Game {
     cop.invuln = Math.max(0, cop.invuln - dt);
     cop.slowTimer = Math.max(0, (cop.slowTimer || 0) - dt);
     cop.stunTimer = Math.max(0, (cop.stunTimer || 0) - dt);
+    cop.potholeCd = Math.max(0, (cop.potholeCd || 0) - dt);
+    cop.stagger = Math.max(0, (cop.stagger || 0) - dt * 0.1);
     if (cop.crashed) {
       this.updateCrashedState(cop, dt);
       return;
@@ -594,9 +602,6 @@ export class Game {
   clearPickups() {
     for (const p of this.pickups) {
       if (p.mesh?.parent) p.mesh.parent.remove(p.mesh);
-      p.mesh?.traverse?.((o) => {
-        if (o.geometry) o.geometry.dispose?.();
-      });
     }
     this.pickups = [];
   }
@@ -604,37 +609,92 @@ export class Game {
   spawnPickups() {
     const route = this.route;
     const lanes = this.laneCenters();
-    let s = 165 + rand(0, 40);
-    let guard = 0;
-    while (s < this.raceDistance - 80 && guard++ < 40) {
+    const count = this.lowQuality ? 8 : 12;
+    let s = 150 + rand(0, 30);
+    for (let i = 0; i < count; i++) {
       const type = weightedPick(PICKUP_POOL);
       const x = lanes[randInt(0, lanes.length - 1)] + rand(-0.55, 0.55);
       const mesh = makePickupMesh(type);
       mesh.position.set(roadCenter(route, s) + x, 0, -s);
       mesh.rotation.y = roadYaw(route, s);
       this.scene.add(mesh);
-      this.pickups.push({ type, x, distance: s, mesh, active: true, phase: rand(0, 6.28) });
-      s += rand(130, 200);
+      this.pickups.push({ type, x, distance: s, mesh, active: true, phase: rand(0, 6.28), respawnIn: 0 });
+      s += rand(115, 175);
     }
   }
 
   clearTraffic() {
     for (const car of this.traffic) {
       if (car.group?.parent) car.group.parent.remove(car.group);
-      car.group?.traverse?.((o) => {
-        if (o.geometry) o.geometry.dispose?.();
-      });
     }
     this.traffic = [];
+  }
+
+  clearPotholes() {
+    for (const p of this.potholes) {
+      if (p.mesh?.parent) p.mesh.parent.remove(p.mesh);
+    }
+    this.potholes = [];
+  }
+
+  randomPotholeX() {
+    const route = this.route;
+    const lanes = this.laneCenters();
+    const lane = lanes[randInt(0, lanes.length - 1)];
+    return clamp(lane + rand(-0.95, 0.95), -(route.roadHalf - 2.1), route.roadHalf - 2.1);
+  }
+
+  spawnPotholes() {
+    const route = this.route;
+    const count = this.lowQuality ? 14 : 22;
+    let s = 120;
+    for (let i = 0; i < count; i++) {
+      const deep = i % 4 === 0 || chance(0.22);
+      const x = this.randomPotholeX();
+      const mesh = makePotholeMesh(deep);
+      mesh.position.set(roadCenter(route, s) + x, 0, -s);
+      mesh.rotation.y = roadYaw(route, s) + rand(-0.25, 0.25);
+      this.scene.add(mesh);
+      this.potholes.push({ x, distance: s, mesh, deep, radius: deep ? 0.84 : 0.7, active: true });
+      s += rand(62, 112);
+    }
+  }
+
+  trafficSpot(baseDist, ignore = null, baseX = null) {
+    const lanes = this.laneCenters();
+    const roadHalf = this.route.roadHalf;
+    const hw = ignore?.halfW || 0.95, hl = ignore?.halfL || 2.25;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const lane = randInt(0, lanes.length - 1);
+      const x = clamp(baseX != null ? baseX : lanes[lane] + rand(-0.28, 0.28), -(roadHalf - 1.25), roadHalf - 1.25);
+      const d = baseDist + attempt * 16 + rand(-8, 8);
+      let ok = true;
+      for (const o of this.traffic) {
+        if (!o.active || o === ignore) continue;
+        const gapX = (o.halfW || 0.95) + hw + 0.5;
+        const gapZ = (o.halfL || 2.25) + hl + 7.5;
+        if (Math.abs(o.x - x) < gapX && Math.abs(o.distance - d) < gapZ) { ok = false; break; }
+      }
+      if (ok) return { x, distance: d };
+    }
+    return { x: baseX ?? lanes[randInt(0, lanes.length - 1)], distance: baseDist + 55 };
   }
 
   spawnTraffic() {
     const route = this.route;
     const diff = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
-    const lanes = this.laneCenters();
-    const count = Math.max(4, Math.round(route.traffic * diff.traffic));
+    const baseCount = route.traffic * diff.traffic;
+    const count = Math.max(this.lowQuality ? 9 : 14, Math.round(baseCount * (this.lowQuality ? 1.55 : 2.25)));
+    const span = Math.min(1650, count * 52);
     for (let i = 0; i < count; i++) {
-      const group = makeTrafficCar();
+      let group;
+      let info;
+      // evitar demasiados taxis: tirada con reintento simple
+      for (let tries = 0; tries < 3; tries++) {
+        group = makeTrafficCar();
+        info = group.userData.carInfo;
+        if (info.style !== 'taxi' || Math.random() < 0.5) break;
+      }
       if (!this.lowQuality) {
         group.traverse((o) => {
           if (!o.isMesh) return;
@@ -644,11 +704,77 @@ export class Game {
         });
       }
       this.scene.add(group);
-      const distance = 140 + (i / count) * (this.raceDistance - 250) + rand(-25, 25);
-      const x = lanes[randInt(0, lanes.length - 1)];
-      this.traffic.push({
-        group, x, distance, speed: rand(15, 26), color: 0, active: true,
-      });
+      const base = 130 + (i / Math.max(1, count)) * span;
+      const spot = this.trafficSpot(base);
+      const styleSpeed = info.style === 'taxi' ? [19, 28] : info.style === 'pickup' ? [14, 22] : info.style === 'hatch' ? [16, 26] : info.style === 'suv' ? [14, 23] : [15, 25];
+      const car = {
+        group, x: spot.x, distance: Math.min(route.length - 90, spot.distance),
+        speed: rand(styleSpeed[0], styleSpeed[1]), active: true,
+        halfW: info.halfW, halfL: info.halfL, style: info.style, len: info.len, nearRange: null,
+      };
+      this.traffic.push(car);
+    }
+  }
+
+  updatePotholes(dt) {
+    const route = this.route;
+    const playerDist = this.player?.distance || 0;
+    for (const p of this.potholes) {
+      if (!p.active) continue;
+      if (p.distance < playerDist - 70 && this.state === 'race') {
+        if (playerDist < this.raceDistance - 260) {
+          const ns = Math.min(this.raceDistance - 60, playerDist + rand(130, 480));
+          if (ns > playerDist + 55) {
+            p.distance = ns;
+            p.x = this.randomPotholeX();
+            p.mesh.position.set(roadCenter(route, ns) + p.x, 0, -ns);
+            p.mesh.rotation.y = roadYaw(route, ns) + rand(-0.25, 0.25);
+          }
+        } else if (p.distance < playerDist - 140) {
+          p.active = false;
+          p.mesh.visible = false;
+        }
+      }
+      if (!p.active) continue;
+      for (const r of this.racers) {
+        if (r.crashed || r.finished || r.potholeCd > 0) continue;
+        if (Math.abs(r.distance - p.distance) > 1.12 || Math.abs(r.x - p.x) > p.radius) continue;
+        this.hitPothole(r, p);
+      }
+    }
+  }
+
+  hitPothole(r, p) {
+    r.potholeCd = 1.35;
+    const speed = r.speed || 0;
+    const px = roadCenter(this.route, r.distance) + r.x;
+    this.fx.sparks({ x: px, y: 0.22, z: -r.distance + 0.05 }, 0x9c8b6c, 9, 6);
+    this.fx.skidSmoke?.({ x: px, y: 0.05, z: -r.distance + 0.35 });
+    const fall = p.deep
+      ? speed > 12
+      : (speed > 34 && chance(0.24 / Math.max(0.72, r.stability || 1)));
+    if (fall) {
+      if (r.isPlayer) {
+        this.cameraShake = Math.max(this.cameraShake, 0.95);
+        this.audio.bounce?.(1.15);
+        this.audio.skid?.();
+        this.ui?.hurtFlash?.();
+      } else {
+        this.audio.bounce?.(0.9);
+      }
+      if (r.isPlayer) this.crashRacer(r, null, { heavy: false, charge: 0, lethal: false, pothole: true, toast: '💥 ¡BACHE HONDO! VOLASTE DE LA MOTO' });
+      else this.crashRacer(r, null, { heavy: false, charge: 0, lethal: false, pothole: true });
+    } else {
+      r.speed *= p.deep ? 0.4 : 0.54;
+      r.steer = clamp((r.steer || 0) + rand(-0.28, 0.28), -1, 1);
+      if (r.isPlayer) {
+        this.cameraShake = Math.max(this.cameraShake, 0.55);
+        this.ui?.hurtFlash?.();
+        this.audio.skid?.();
+        this.audio.bounce?.(0.85);
+        this.stats.potholes = (this.stats.potholes || 0) + 1;
+        this.ui?.toast?.('🕳️ ¡BACHE! PERDISTE VELOCIDAD', 'danger');
+      }
     }
   }
 
@@ -725,6 +851,7 @@ export class Game {
     }
     for (const p of this.pickups) if (p.mesh) p.mesh.visible = !menu;
     for (const car of this.traffic) if (car.group) car.group.visible = !menu;
+    for (const p of this.potholes) if (p.mesh) p.mesh.visible = !menu;
   }
 
   updateNameTagVisibility(r) {
@@ -750,7 +877,8 @@ export class Game {
       rm.parent?.remove(rm);
       lean.add(rm);
     }
-    rm.position.set(0, 0.11, 0.12);
+    const hp = rm.userData.homePos || { x: 0, y: 0.11, z: 0.12 };
+    rm.position.set(hp.x || 0, hp.y, hp.z);
     rm.rotation.set(0, 0, 0);
     r.crashRiderDetached = false;
     r.crashT = 0; r.crashSpeed = 0; r.crashYaw = 0; r.crashYawVel = 0; r.crashDriftX = 0;
@@ -760,6 +888,7 @@ export class Game {
     r.slowTimer = 0; r.stunTimer = 0;
     lean.rotation.x = 0; lean.rotation.z = 0; lean.position.y = 0;
     r.pitch = 0;
+    updateRiderPose(rm, {});
   }
 
   placeRacersOnGrid(resetStats = false) {
@@ -779,6 +908,7 @@ export class Game {
       r.crashed = false; r.crashTimer = 0; r.invuln = 1.0;
       r.attackCd = 0; r.attackAnim = 0; r.attackSide = 0;
       r.attackCharging = false; r.attackCharge = 0; r.chargeSide = 0; r._chargeSndCd = 0;
+      r.stagger = 0; r.dead = false; r.eliminated = false; r.deadT = 0; r._deadFinished = false; r.potholeCd = 0;
       this.resetRacerRider(r);
       r.finished = false; r.finishPlace = 0; r.finishTime = 0;
       r.lowSaid = false; r.bumperCd = 0; r.carCd = 0;
@@ -1109,6 +1239,8 @@ export class Game {
       r.carCd = Math.max(0, r.carCd - dt);
       r.slowTimer = Math.max(0, (r.slowTimer || 0) - dt);
       r.stunTimer = Math.max(0, (r.stunTimer || 0) - dt);
+      r.potholeCd = Math.max(0, (r.potholeCd || 0) - dt);
+      r.stagger = Math.max(0, (r.stagger || 0) - dt * 0.1);
       if (r.attackAnim > 0) r.attackAnim = Math.max(0, r.attackAnim - dt);
 
       if (r.crashed) {
@@ -1132,8 +1264,9 @@ export class Game {
     this.updateCombo(dt);
     // colisiones entre motos
     this.resolveRacerCollisions(dt);
-    // tráfico
+    // tráfico y baches
     this.updateTraffic(dt);
+    this.updatePotholes(dt);
     // recoger armas
     this.updatePickups(dt);
     // posiciones y meta
@@ -1269,10 +1402,17 @@ export class Game {
       const s = 0.85 + Math.random() * 0.55;
       b.flame.scale.set(s, s, 0.8 + Math.random() * 0.6);
     }
-    // pose de ataque en el piloto
-    if (r.riderMount?.userData?.rider && !r.riderMount.userData.rider.fallback) {
+    // pose del piloto: manos en el manubrio, carga y golpe con cada brazo
+    if (r.riderMount) {
       const amt = r.attackAnim > 0 ? 1 - Math.abs(r.attackAnim / 0.28 * 2 - 1) : 0;
-      setRiderAttackPose(r.riderMount, r.attackSide || 1, amt, r.weapon);
+      updateRiderPose(r.riderMount, {
+        attackSide: r.attackSide || 1,
+        attackAmt: amt,
+        charging: !!r.attackCharging,
+        chargeSide: r.chargeSide || 0,
+        charge: r.attackCharge || 0,
+        weapon: r.weapon,
+      });
     }
     if (r.hitFlash > 0) r.hitFlash = Math.max(0, r.hitFlash - dt * 5);
     // casco y accesorios del casco (aro de escudo)
@@ -1311,6 +1451,9 @@ export class Game {
       if (a.finished && b.finished) return a.finishPlace - b.finishPlace;
       if (a.finished) return -1;
       if (b.finished) return 1;
+      if (a.dead && b.dead) return (a.finishPlace || 0) - (b.finishPlace || 0) || b.distance - a.distance;
+      if (a.dead) return 1;
+      if (b.dead) return -1;
       return b.distance - a.distance;
     });
     sorted.forEach((r, i) => { r.rank = i + 1; });
@@ -1375,12 +1518,20 @@ export class Game {
       desiredX = lanes[ai.lane] + rand(-0.4, 0.4);
     }
 
-    // esquivar tráfico / rivales lentos delante
+    // esquivar tráfico, baches y rivales lentos delante
     let danger = false;
     for (const car of this.traffic) {
       if (!car.active) continue;
       const dS = car.distance - r.distance;
-      if (dS > 2 && dS < 42 && Math.abs(car.x - r.x) < 1.9) { danger = true; break; }
+      const halfW = car.halfW || 0.95, halfL = car.halfL || 2.25;
+      if (dS > 2 && dS < 30 + halfL * 3 && Math.abs(car.x - r.x) < halfW + 1.05) { danger = true; break; }
+    }
+    if (!danger) {
+      for (const p of this.potholes) {
+        if (!p.active) continue;
+        const dS = p.distance - r.distance;
+        if (dS > 2 && dS < 28 && Math.abs(p.x - r.x) < p.radius + 1.0) { danger = true; break; }
+      }
     }
     if (!danger) {
       for (const o of this.racers) {
@@ -1397,9 +1548,15 @@ export class Game {
         for (const car of this.traffic) {
           if (!car.active) continue;
           const dS = car.distance - r.distance;
-          if (dS > 1 && dS < 48) {
-            if (Math.abs(car.x - lanes[i]) < 2.1) score -= 6;
+          const halfW = car.halfW || 0.95, halfL = car.halfL || 2.25;
+          if (dS > 1 && dS < 34 + halfL * 3) {
+            if (Math.abs(car.x - lanes[i]) < halfW + 1.15) score -= 6;
           }
+        }
+        for (const p of this.potholes) {
+          if (!p.active) continue;
+          const dS = p.distance - r.distance;
+          if (dS > 0.5 && dS < 30 && Math.abs(p.x - lanes[i]) < p.radius + 1.1) score -= 4;
         }
         for (const o of this.racers) {
           if (o === r || o.crashed) continue;
@@ -1504,28 +1661,32 @@ export class Game {
     for (const car of this.traffic) {
       if (!car.active) continue;
       car.distance += car.speed * dt;
-      // reciclar los autos que quedaron muy atrás
+      // reciclar los autos que quedaron atrás para que siempre haya tráfico
       if (car.distance < playerDist - 100 && car.distance < this.raceDistance - 180) {
-        car.distance = playerDist + rand(260, 520);
-        if (car.distance < this.raceDistance - 90) {
-          const lanes = this.laneCenters();
-          car.x = lanes[randInt(0, lanes.length - 1)];
+        const base = playerDist + rand(140, 430);
+        const spot = this.trafficSpot(base, car);
+        if (spot.distance < this.raceDistance - 45) {
+          car.distance = spot.distance;
+          car.x = spot.x;
           car.speed = rand(15, 26);
           car._nearMissedP = false;
-        } else {
-          car.distance = playerDist - 200;
+        } else if (car.distance < playerDist - 170) {
+          car.active = false;
+          car.group.visible = false;
+          continue;
         }
       }
       if (car.distance > this.raceDistance + 80) { car.active = false; car.group.visible = false; continue; }
       const cx = roadCenter(route, car.distance) + car.x;
       car.group.position.set(cx, 0, -car.distance);
       car.group.rotation.y = roadYaw(route, car.distance);
+      const halfL = car.halfL || 2.25, halfW = car.halfW || 0.95;
       // colisiones con pilotos
       for (const r of this.racers) {
         if (r.crashed || r.carCd > 0) continue;
         const dS = r.distance - car.distance;
         const dX = r.x - car.x;
-        if (Math.abs(dS) < 2.45 && Math.abs(dX) < 1.35) {
+        if (Math.abs(dS) < halfL + 0.62 && Math.abs(dX) < halfW + 0.42) {
           r.carCd = 1.3;
           r.speed *= 0.42;
           r.x = clamp(r.x + (dX >= 0 ? 1 : -1) * 0.7, -(route.roadHalf - 0.9), route.roadHalf - 0.9);
@@ -1539,7 +1700,7 @@ export class Game {
           } else if (chance(0.55)) {
             if (r.invuln <= 0) this.damageRacer(r, 16, null, 'auto');
           }
-          if (r.invuln <= 0 && r.hp <= 0) this.crashRacer(r, null);
+          if (r.invuln <= 0 && r.hp <= 0) this.crashRacer(r, null, { lethal: true, heavy: true });
         }
       }
       // roce con el auto del jugador: premio de nitro sin chocar
@@ -1547,7 +1708,7 @@ export class Game {
       if (pl && !pl.crashed && !car._nearMissedP) {
         const dS = pl.distance - car.distance;
         const dX = Math.abs(pl.x - car.x);
-        if (dS > 0.8 && dS < 6.5 && dX >= 1.35 && dX < 2.55 && pl.speed > car.speed + 8) {
+        if (dS > 0.8 && dS < 6.5 && dX >= halfW + 0.4 && dX < halfW + 1.6 && pl.speed > car.speed + 8) {
           car._nearMissedP = true;
           this.stats.nearMisses = (this.stats.nearMisses || 0) + 1;
           pl.boost = Math.min(100, pl.boost + 12);
@@ -1561,23 +1722,50 @@ export class Game {
 
   updatePickups(dt) {
     const route = this.route;
+    const lanes = this.laneCenters();
+    const playerDist = this.player?.distance || 0;
+    const playerRacing = this.state === 'race' && this.player && !this.player.finished && !this.player.dead;
     for (const p of this.pickups) {
-      if (!p.active) continue;
+      if (!p.active) {
+        if (p.respawnIn > 0) {
+          p.respawnIn -= dt;
+          if (p.respawnIn <= 0 && playerRacing && playerDist < this.raceDistance - 240 && !p.mesh?.parent) {
+            p.type = weightedPick(PICKUP_POOL);
+            p.distance = Math.min(this.raceDistance - 90, playerDist + rand(170, 400));
+            p.x = lanes[randInt(0, lanes.length - 1)] + rand(-0.55, 0.55);
+            p.mesh = makePickupMesh(p.type);
+            p.mesh.position.set(roadCenter(route, p.distance) + p.x, 0, -p.distance);
+            p.mesh.rotation.y = roadYaw(route, p.distance);
+            p.mesh.visible = true;
+            p.phase = rand(0, 6.28);
+            this.scene.add(p.mesh);
+            p.active = true;
+          }
+        }
+        continue;
+      }
+      if (playerRacing && p.distance < playerDist - 110 && playerDist < this.raceDistance - 250) {
+        const ns = Math.min(this.raceDistance - 90, playerDist + rand(140, 370));
+        if (ns > playerDist + 40) {
+          p.distance = ns;
+          p.x = lanes[randInt(0, lanes.length - 1)] + rand(-0.55, 0.55);
+        }
+      }
       p.phase += dt;
       const cx = roadCenter(route, p.distance) + p.x;
       p.mesh.position.set(cx, 0.15 + Math.sin(p.phase * 2.4) * 0.16, -p.distance);
       p.mesh.rotation.y += dt * 1.4;
       for (const r of this.racers) {
-        if (r.crashed) continue;
+        if (r.crashed || r.finished) continue;
         if (Math.abs(r.distance - p.distance) < 2.3 && Math.abs(r.x - p.x) < 1.65) {
           p.active = false;
           p.mesh.parent?.remove(p.mesh);
+          p.respawnIn = 3.5;
           this.givePickup(r, p);
           break;
         }
       }
     }
-    if (this.pickups.length && this.pickups.every((p) => !p.active)) this.pickups = [];
   }
 
   givePickup(racer, pickup) {
@@ -1637,8 +1825,10 @@ export class Game {
     const heldR = !!ctrl.punchRightHeld;
     if (ctrl.punchLeft && !player.attackCharging) {
       player.attackCharging = true; player.chargeSide = -1; player.attackCharge = 0;
+      if (player.heldWeapon && player.weapon !== 'fists') mountWeaponOnRider(player.riderMount, player.heldWeapon, -1);
     } else if (ctrl.punchRight && !player.attackCharging) {
       player.attackCharging = true; player.chargeSide = 1; player.attackCharge = 0;
+      if (player.heldWeapon && player.weapon !== 'fists') mountWeaponOnRider(player.riderMount, player.heldWeapon, 1);
     }
     if (!player.attackCharging) return;
     const stillHeld = player.chargeSide < 0 ? heldL : heldR;
@@ -1681,6 +1871,15 @@ export class Game {
         this.deactivateCop();
         this.copCooldown = 11;
         return true;
+      }
+      return false;
+    }
+    if (r.dead) {
+      // Muerto: se queda tirado en el asfalto, no vuelve a levantarse.
+      r.deadT = (r.deadT || 0) + dt;
+      if (r.isPlayer && !r._deadFinished && r.deadT > 1.5 && this.state === 'race') {
+        r._deadFinished = true;
+        this.finishRace(r, { eliminated: true });
       }
       return false;
     }
@@ -1822,6 +2021,9 @@ export class Game {
     racer.attackCd = w.cooldown;
     racer.attackAnim = 0.28;
     racer.attackSide = side;
+    if (racer.heldWeapon && racer.weapon !== 'fists') {
+      mountWeaponOnRider(racer.riderMount, racer.heldWeapon, side);
+    }
     this.audio.whoosh?.(0.5 + charge * 0.8);
     let targets = [];
     const pool = (this.cop && this.cop.active && !this.cop.crashed) ? [...this.racers, this.cop] : this.racers;
@@ -1869,6 +2071,9 @@ export class Game {
       if (dmg > 0) {
         target.hp = Math.max(0, target.hp - dmg);
         target.hitFlash = 0.28;
+        const hitBase = (baseDmg * (racer.power || 1) * powerMult) / 10;
+        const hitImpact = hitBase * (1 + charge * 0.9);
+        target.stagger = Math.min(9, (target.stagger || 0) + hitImpact);
         if (w.slow) target.slowTimer = Math.max(target.slowTimer || 0, w.slow);
         if (w.stun) target.stunTimer = Math.max(target.stunTimer || 0, w.stun);
         const knock = w.knock || 0.5;
@@ -1904,15 +2109,20 @@ export class Game {
         this.cameraShake = Math.max(this.cameraShake, 0.2 + charge * 0.42);
         this.ui?.hitMarker?.();
       }
-      // un golpe cargado fuerte desmonta al rival aunque le quede vida;
-      // los grandotes/gorditos aguantan más y los chiquitos salen volando antes.
+      // Se cae de la moto con un par de golpes (acumula tambaque) o con un
+      // objeto muy duro; si la vida llega a 0, muere y no se vuelve a levantar.
+      const staggerLimit = 2.0 * Math.max(0.85, stability);
+      const hardObject = w.id !== 'fists' && (w.damage || 0) >= 24;
       const knockOff = dmg > 0 && charge >= 0.35 && charge * 1.35 >= stability * 0.72;
-      if (target.hp <= 0 || knockOff) {
-        const opts = { heavy: charge >= CHARGE_HEAVY || knockOff, charge };
+      const fellFromHits = dmg > 0 && (hardObject || knockOff || (target.stagger || 0) >= staggerLimit);
+      const lethal = target.hp <= 0;
+      if (lethal || fellFromHits) {
+        const opts = { heavy: charge >= CHARGE_HEAVY || knockOff || hardObject, charge, lethal };
         if (target.isCop) this.crashCop(target, racer, opts);
         else this.crashRacer(target, racer, opts);
         if (racer.isPlayer && !target.isPlayer) {
-          this.ui?.toast?.(knockOff
+          if (lethal) this.ui?.toast?.(`☠️ ¡MATASTE A ${target.cfg.name}! QUEDÓ FUERA`, 'ko');
+          else this.ui?.toast?.((knockOff || hardObject)
             ? `💥 ¡GOLPE DEMOLEDOR! ${target.cfg.name} VOLÓ DE LA MOTO`
             : `💥 ¡${target.cfg.name} AL PISO!`, 'ko');
         }
@@ -1949,11 +2159,16 @@ export class Game {
       this.cameraShake = Math.max(this.cameraShake, 0.35);
       this.ui?.hurtFlash?.();
     }
-    if (target.hp <= 0) this.crashRacer(target, attacker);
+    if (target.hp <= 0) {
+      const opts = { lethal: true, heavy: dmg >= 24 };
+      if (target.isCop) this.crashCop(target, attacker, opts);
+      else this.crashRacer(target, attacker, opts);
+    }
   }
 
   beginCrashFall(target, attacker, opts = {}) {
     const heavy = !!opts.heavy;
+    const lethal = !!opts.lethal || (target.hp || 0) <= 0;
     const speed = Math.max(0, target.speed || 0);
     let sideHit = attacker && attacker !== target ? Math.sign(target.x - attacker.x) : 0;
     if (!sideHit) sideHit = chance(0.5) ? 1 : -1;
@@ -1962,6 +2177,11 @@ export class Game {
     target.weapon = 'fists';
     target.uses = Infinity;
     target.crashed = true;
+    target.dead = lethal;
+    target.eliminated = lethal && target.isPlayer;
+    target.deadT = 0;
+    target._deadFinished = false;
+    target.stagger = 0;
     target.crashTimer = 2.55 + (target.size === 'big' ? 0.25 : target.size === 'small' ? -0.15 : 0) + (heavy ? 0.15 : 0);
     target.crashSide = sideHit;
     target.crashT = 0;
@@ -1969,7 +2189,7 @@ export class Game {
     target.crashYaw = 0;
     target.crashYawVel = sideHit * rand(1.1, 2.5) * (heavy ? 1.45 : 1);
     target.crashDriftX = sideHit * rand(1.1, 2.4) * (heavy ? 1.45 : 1);
-    target.hp = 0;
+    target.hp = lethal ? 0 : Math.max(1, target.hp || 1);
     target.speed = 0;
     target.boosting = false;
     target.attackAnim = 0;
@@ -2025,7 +2245,9 @@ export class Game {
       this.stats.crashes++;
       this.cameraShake = Math.max(this.cameraShake, opts.heavy ? 1.2 : 0.95);
       this.ui?.hurtFlash?.();
-      this.ui?.toast?.('¡CAÍSTE! VOLVÉS EN UN PAR DE SEGUNDOS', 'danger');
+      const deadMsg = '☠️ ¡TE MATARON! QUEDÁS FUERA DE LA CARRERA';
+      const fallMsg = target.dead ? deadMsg : '¡CAÍSTE! VOLVÉS EN UN PAR DE SEGUNDOS';
+      this.ui?.toast?.(opts.toast && !target.dead ? opts.toast : fallMsg, 'danger');
       if (chance(0.55)) this.audio.commentNurse?.(this.time);
     } else if (chance(0.35)) {
       this.audio.commentNurse?.(this.time);
@@ -2037,6 +2259,8 @@ export class Game {
   respawnRacer(r) {
     r.crashed = false;
     r.crashTimer = 0;
+    r.dead = false; r.eliminated = false; r.deadT = 0; r._deadFinished = false;
+    r.stagger = 0; r.potholeCd = 0;
     r.crashT = 0; r.crashSpeed = 0; r.crashYaw = 0; r.crashYawVel = 0; r.crashDriftX = 0;
     r.hp = Math.max(55, Math.round(r.maxHp * 0.55));
     r.shield = 0;
@@ -2166,20 +2390,29 @@ export class Game {
     }
   }
 
-  finishRace(player) {
+  finishRace(player, opts = {}) {
+    const eliminated = !!opts.eliminated || !!player?.dead;
     this.deactivateCop();
     this.drafting = false;
     this.slingshot = 0;
-    if (player) { player.attackCharging = false; player.attackCharge = 0; }
+    if (player) {
+      player.attackCharging = false; player.attackCharge = 0;
+      if (eliminated) {
+        player.dead = true;
+        player.eliminated = true;
+        if (!player.finishPlace) player.finishPlace = this.racers.length;
+        player.speed = 0;
+      }
+    }
     this.updateRanks();
-    const place = player.finishPlace || player.rank;
+    const place = eliminated ? (player.finishPlace || this.racers.length) : (player.finishPlace || player.rank);
     this.state = 'finished';
     this._resultTimer = 0.7;
     this._resultShown = false;
     const prevBest = this.records.best?.[this.routeId];
-    const newRecord = !prevBest || this.raceTime < prevBest.time;
+    const newRecord = !eliminated && (!prevBest || this.raceTime < prevBest.time);
     this.records.races = (this.records.races || 0) + 1;
-    if (place === 1) {
+    if (place === 1 && !eliminated) {
       this.records.wins = (this.records.wins || 0) + 1;
       this.records.riderWins[player.cfg.id] = (this.records.riderWins[player.cfg.id] || 0) + 1;
     }
@@ -2195,6 +2428,7 @@ export class Game {
     this.saveRecords();
     this.results = {
       place, total: this.racers.length, time: this.raceTime,
+      eliminated, dead: eliminated,
       coinsEarned, coinsTotal: this.records.coins,
       nearMisses: this.stats.nearMisses || 0, comboMax: this.comboMax || 0,
       bestTime: this.records.best[this.routeId]?.time || this.raceTime,
@@ -2204,7 +2438,7 @@ export class Game {
       crashes: this.stats.crashes, difficulty: DIFFICULTIES[this.difficulty].label,
       board: this.sortedRacers.map((r, i) => ({
         place: r.finished ? r.finishPlace : i + 1,
-        name: r.cfg.name, time: r.finished ? r.finishTime : null, isPlayer: r.isPlayer,
+        name: r.cfg.name, time: r.finished ? r.finishTime : null, isPlayer: r.isPlayer, dead: !!r.dead,
       })),
     };
     // Copa del Barrio: puntos por fecha y tabla general
@@ -2245,12 +2479,17 @@ export class Game {
       };
       this.saveRecords();
     }
-    this.audio.goal?.();
-    this.audio.whistle?.(true);
-    this.audio.voice?.raceFinish?.(player.cfg.full, place, this.time);
-    this.ui?.setCountdown?.(0);
-    if (this.results.cup?.complete && this.results.cup.champion) this.ui?.toast?.('🏆 ¡CAMPEÓN DE LA COPA DEL BARRIO!', 'go');
-    else if (place === 1) this.ui?.toast?.('¡PRIMER PUESTO EN EL BARRIO!', 'go');
+    if (eliminated) {
+      this.ui?.setCountdown?.(0);
+      this.ui?.toast?.('☠️ QUEDASTE FUERA DE LA CARRERA', 'danger');
+    } else {
+      this.audio.goal?.();
+      this.audio.whistle?.(true);
+      this.audio.voice?.raceFinish?.(player.cfg.full, place, this.time);
+      this.ui?.setCountdown?.(0);
+      if (this.results.cup?.complete && this.results.cup.champion) this.ui?.toast?.('🏆 ¡CAMPEÓN DE LA COPA DEL BARRIO!', 'go');
+      else if (place === 1) this.ui?.toast?.('¡PRIMER PUESTO EN EL BARRIO!', 'go');
+    }
   }
 
   updateFinished(dt, ctrl) {
@@ -2258,6 +2497,7 @@ export class Game {
     this.raceTime += dt;
     for (const r of this.racers) {
       if (r === this.player) {
+        if (r.crashed || r.dead) { this.updateCrashedState(r, dt); continue; }
         r.speed = damp(r.speed, 12, 1.5, dt);
         r.distance += r.speed * dt;
         r.steer = damp(r.steer, 0, 4, dt);
@@ -2318,10 +2558,12 @@ export class Game {
       attackCharging: !!p?.attackCharging,
       attackCharge: p?.attackCharge || 0,
       crashed: !!p?.crashed,
+      dead: !!p?.dead,
+      eliminated: !!p?.eliminated,
       crashTimer: p?.crashTimer || 0,
       racers: (this.sortedRacers || this.racers).map((r) => ({
         name: r.cfg.name, short: r.cfg.short || r.cfg.name.split(' ')[0], rank: r.rank,
-        hp: r.hp, maxHp: r.maxHp, crashed: r.crashed, isPlayer: r.isPlayer,
+        hp: r.hp, maxHp: r.maxHp, crashed: r.crashed, dead: !!r.dead, isPlayer: r.isPlayer,
         finished: r.finished, finishPlace: r.finishPlace, accent: r.cfg.bikeAccent,
         distance: r.distance,
       })),

@@ -89,7 +89,7 @@ const boot = await p.evaluate(() => {
   };
 });
 check('arranque, menú y pantalla de carga', boot.loadingHidden && boot.state === 'menu' && boot.menuVisible && boot.hudHidden, JSON.stringify({ state: boot.state, menu: boot.menuVisible }));
-check('6 motos 3D con pilotos GLB, luces y garaje completo', boot.racers === 6 && boot.playerIsVitor && !boot.fallback && boot.bikes3d && boot.glows && boot.worldDecor && boot.routeTabs === 4 && boot.palettes === 9 && boot.diffs === 3 && boot.touchBtns === 8 && boot.riderCard.includes('Vitor Tolo'), JSON.stringify({ racers: boot.racers, tabs: boot.routeTabs, pal: boot.palettes, world: boot.worldDecor }));
+check('6 motos 3D con pilotos GLB, luces y garaje completo', boot.racers === 6 && boot.playerIsVitor && !boot.fallback && boot.bikes3d && boot.glows && boot.worldDecor && boot.routeTabs === 8 && boot.palettes === 9 && boot.diffs === 3 && boot.touchBtns === 8 && boot.riderCard.includes('Vitor Tolo'), JSON.stringify({ racers: boot.racers, tabs: boot.routeTabs, pal: boot.palettes, world: boot.worldDecor }));
 check('el menú muestra solo la moto del jugador', boot.playerVisible && boot.menuRivalsHidden && boot.trafficHiddenMenu);
 
 // 2) Cambiar piloto, pintura y ruta desde la interfaz
@@ -301,6 +301,14 @@ const drive = await p.evaluate(() => {
 });
 check('la moto acelera, avanza y el HUD responde', drive.sp1 > 16 && drive.d1 - drive.d0 > 25 && Math.abs(Number(drive.uiSpeed) - drive.sp1 * 3.6) <= 2 && drive.hudTime !== '0:00.0' && /\d°\/6/.test(drive.hudPos) && drive.distLeft.includes('FALTAN') && drive.progressLeft !== '' && drive.engine, JSON.stringify({ speed: Math.round(drive.sp1 * 3.6), dist: Math.round(drive.d1 - drive.d0), ui: drive.uiSpeed }));
 
+// Para las pruebas de manejo/combate despejamos el tráfico y los baches; las
+// pruebas específicas de tráfico y baches los reactivan más abajo.
+await p.evaluate(() => {
+  const g = window.__TOLO__.game;
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+});
+
 // 5) Manejo lateral y barrera
 const steer = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game, pl = g.player;
@@ -367,11 +375,17 @@ check('recoger un arma del camino la equipa y actualiza el HUD', !pickupWeapon.n
 const combat = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game, pl = g.player;
   const rival = g.racers.find((r) => !r.isPlayer);
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.deadT = 0; r._deadFinished = false;
+  };
+  g.state = 'race';
   for (const r of g.racers) {
-    if (r !== pl && r !== rival) { r.distance = 900; r.x = -4; r.crashed = false; }
+    if (r !== pl && r !== rival) { r.distance = 900; r.x = -4; revive(r); }
   }
-  pl.distance = 600; pl.x = 0; pl.speed = 28; pl.attackCd = 0;
-  rival.distance = 600; rival.x = 1.25; rival.speed = 28; rival.hp = rival.maxHp; rival.shield = 0; rival.weapon = 'fists'; rival.crashed = false; rival.finished = false; rival.invuln = 0;
+  revive(pl); revive(rival);
+  pl.distance = 600; pl.x = 0; pl.speed = 28; pl.attackCd = 0; pl.hp = pl.maxHp; pl.shield = 0; pl.invuln = 0;
+  rival.distance = 600; rival.x = 1.25; rival.speed = 28; rival.hp = rival.maxHp; rival.shield = 0; rival.weapon = 'fists';
   pl.weapon = 'palo'; pl.uses = 3; g.attachWeapon(pl);
   g.updateRacerTag(rival);
   const hp0 = rival.hp;
@@ -388,22 +402,45 @@ const combat = await p.evaluate(() => {
   let safety = 0;
   while (pl.weapon === 'palo' && safety++ < 6) {
     pl.attackCd = 0;
-    rival.hp = rival.maxHp;
-    rival.x = pl.x + 1.1; rival.distance = pl.distance; rival.crashed = false;
+    revive(rival);
+    rival.hp = rival.maxHp; rival.shield = 0;
+    rival.x = pl.x + 1.1; rival.distance = pl.distance;
     g.attemptAttack(pl, 1);
   }
   const broken = { weapon: pl.weapon, usesInf: !Number.isFinite(pl.uses), held: !!pl.heldWeapon };
-  // KO y reaparición
-  rival.hp = 4; pl.weapon = 'fists'; pl.uses = Infinity; pl.attackCd = 0; pl.attackSide = 1;
-  rival.x = pl.x + 1.0; rival.distance = pl.distance; rival.crashed = false; rival.invuln = 0;
+  // golpe letal: si la vida llega a 0 muere y NO vuelve a levantarse
+  revive(rival);
+  rival.hp = 4; rival.x = pl.x + 1.0; rival.distance = pl.distance;
+  pl.weapon = 'fists'; pl.uses = Infinity; g.attachWeapon(pl); pl.attackCd = 0; pl.attackSide = 1;
   const kos0 = g.stats.kos;
   g.attemptAttack(pl, 1);
-  const ko = { crashed: rival.crashed, kos: g.stats.kos - kos0, timer: rival.crashTimer };
+  const ko = { crashed: rival.crashed, dead: rival.dead, hp: rival.hp, kos: g.stats.kos - kos0, timer: rival.crashTimer };
   rival.crashTimer = 0.01;
-  g.debugControls = { accel: false, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
-  T.step(0.15);
-  const respawn = { crashed: rival.crashed, hp: rival.hp, invuln: rival.invuln };
+  const respawnedDead = g.updateCrashedState(rival, 0.05);
+  for (let i = 0; i < 30; i++) g.updateCrashedState(rival, 0.05);
+  const stayedDown = { crashed: rival.crashed, dead: rival.dead, hp: rival.hp, respawnedFlag: respawnedDead, attached: rival.riderMount.parent === rival.group };
+  // dos golpes (sin matar) lo tiran de la moto y después vuelve a subir
+  const two = g.racers.find((r) => !r.isPlayer && r !== rival && r.stability <= 1.15) || rival;
+  revive(two);
+  two.hp = two.maxHp; two.shield = 0; two.x = pl.x + 1.05; two.distance = pl.distance; two.speed = 24;
+  pl.attackCd = 0;
+  const hit1 = g.attemptAttack(pl, 1);
+  const afterOne = { crashed: two.crashed, hp: two.hp, stagger: two.stagger };
+  pl.attackCd = 0; two.x = pl.x + 1.05; two.distance = pl.distance;
+  const hit2 = g.attemptAttack(pl, 1);
+  const afterTwo = { crashed: two.crashed, dead: two.dead, hp: two.hp, stagger: two.stagger };
+  let twoRespawned = false;
+  if (afterTwo.crashed) { two.crashTimer = 0.01; twoRespawned = g.updateCrashedState(two, 0.05); }
+  const twoBack = { crashed: two.crashed, dead: two.dead, hp: two.hp, invuln: two.invuln, respawnedFlag: twoRespawned };
+  // objeto muy duro (palo): un solo golpe lo desmonta sin matarlo
+  const hard = g.racers.find((r) => !r.isPlayer && r !== rival && r !== two) || rival;
+  revive(hard);
+  hard.hp = hard.maxHp; hard.shield = 0; hard.x = pl.x + 1.1; hard.distance = pl.distance; hard.speed = 24;
+  pl.weapon = 'palo'; pl.uses = 6; g.attachWeapon(pl); pl.attackCd = 0; pl.attackCharging = false;
+  const hardHit = g.attemptAttack(pl, 1);
+  const hardDown = { hit: hardHit, crashed: hard.crashed, dead: hard.dead, hp: hard.hp };
   // casco: escudo que absorbe daño
+  pl.weapon = 'fists'; pl.uses = Infinity; g.attachWeapon(pl); pl.attackCharging = false; pl.chargeSide = 0; pl.attackCharge = 0;
   g.givePickup(pl, { type: 'casco' });
   const shield0 = pl.shield;
   const hpBefore = pl.hp;
@@ -411,19 +448,28 @@ const combat = await p.evaluate(() => {
   const shieldAfter = pl.shield;
   const hpAfterBlock = pl.hp;
   // pegar con casco al rival
-  rival.hp = rival.maxHp; rival.shield = 0; rival.crashed = false; rival.finished = false; rival.invuln = 0; rival.distance = pl.distance; rival.x = pl.x + 1.1; pl.attackCd = 0;
+  revive(rival);
+  rival.hp = rival.maxHp; rival.shield = 0; rival.invuln = 0; rival.distance = pl.distance; rival.x = pl.x + 1.1; pl.attackCd = 0;
   const cascoHit = g.attemptAttack(pl, 1);
   // bocina en área
   pl.weapon = 'bocina'; pl.uses = 2; pl.attackCd = 0; g.attachWeapon(pl);
   const r2 = g.racers.find((r) => !r.isPlayer && r !== rival);
-  r2.distance = pl.distance; r2.x = pl.x - 1.4; r2.hp = r2.maxHp; r2.shield = 0; r2.crashed = false; r2.finished = false; r2.invuln = 0;
+  revive(r2);
+  r2.distance = pl.distance; r2.x = pl.x - 1.4; r2.hp = r2.maxHp; r2.shield = 0;
+  revive(rival);
+  rival.distance = pl.distance; rival.x = pl.x + 1.2; rival.hp = rival.maxHp; rival.shield = 0;
   const area = g.attemptAttack(pl, -1);
   const areaDmg = r2.hp < r2.maxHp && rival.hp <= rival.maxHp;
-  return { hit, blocked, broken, ko, respawn, shield0, shieldAfter, hpBefore, hpAfterBlock, cascoHit, area, areaDmg };
+  // limpiar armas y revivir a todos para las pruebas siguientes
+  pl.weapon = 'fists'; pl.uses = Infinity; g.attachWeapon(pl);
+  pl.attackCharging = false; pl.chargeSide = 0; pl.attackCharge = 0; pl.attackAnim = 0; pl.attackSide = 0;
+  for (const r of g.racers) { revive(r); r.hp = r.maxHp; r.shield = 0; r.stagger = 0; }
+  return { hit, blocked, broken, ko, stayedDown, twoHit: { hit1, hit2, afterOne, afterTwo, twoBack }, hardDown, shield0, shieldAfter, hpBefore, hpAfterBlock, cascoHit, area, areaDmg };
 });
 check('golpear con palo daña, gasta usos y muestra daño', combat.hit.ok && combat.hit.dmg >= 15 && combat.hit.uses === 2 && combat.hit.hits >= 1 && combat.hit.hitFlash > 0 && combat.hit.number >= 1 && combat.blocked === false, JSON.stringify(combat.hit));
 check('el arma se rompe y vuelven los puños', combat.broken.weapon === 'fists' && combat.broken.usesInf && !combat.broken.held, JSON.stringify(combat.broken));
-check('KO del rival y reaparición con vida parcial', combat.ko.crashed && combat.ko.kos >= 1 && !combat.respawn.crashed && combat.respawn.hp >= 55 && combat.respawn.invuln > 0, JSON.stringify({ ko: combat.ko, respawn: combat.respawn }));
+check('los pilotos caen con un par de golpes o con un objeto muy duro, y se vuelven a subir si están vivos', combat.twoHit.hit1 && !combat.twoHit.afterOne.crashed && combat.twoHit.afterTwo.crashed && !combat.twoHit.afterTwo.dead && combat.twoHit.afterTwo.hp > 0 && combat.twoHit.twoBack.respawnedFlag && !combat.twoHit.twoBack.crashed && !combat.twoHit.twoBack.dead && combat.twoHit.twoBack.hp >= 55 && combat.twoHit.twoBack.invuln > 0 && combat.hardDown.hit && combat.hardDown.crashed && !combat.hardDown.dead && combat.hardDown.hp > 0, JSON.stringify({ two: combat.twoHit, hard: combat.hardDown }));
+check('si los matan caen y no se vuelven a levantar nunca', combat.ko.crashed && combat.ko.dead && combat.ko.hp === 0 && combat.ko.kos >= 1 && combat.stayedDown.crashed && combat.stayedDown.dead && combat.stayedDown.hp === 0 && !combat.stayedDown.respawnedFlag && combat.stayedDown.attached, JSON.stringify({ ko: combat.ko, stayed: combat.stayedDown }));
 check('casco da escudo, bloquea daño y golpea', combat.shield0 >= 25 && combat.shieldAfter === combat.shield0 - 10 && combat.hpAfterBlock === combat.hpBefore && combat.cascoHit, JSON.stringify({ shield0: combat.shield0, shieldAfter: combat.shieldAfter }));
 check('bocina golpea en área a varios rivales', combat.area && combat.areaDmg, JSON.stringify({ area: combat.area, areaDmg: combat.areaDmg }));
 
@@ -441,15 +487,21 @@ const heavyTest = await p.evaluate(() => {
     weak: weak ? { stability: weak.stability, damageMul: weak.damageMul, hp: weak.maxHp, speed: weak.baseMaxSpeed, accel: weak.accel, scale: weak.riderMount.children[0]?.scale.x } : null,
     strong: strong ? { stability: strong.stability, damageMul: strong.damageMul, hp: strong.maxHp, speed: strong.baseMaxSpeed, accel: strong.accel, scale: strong.riderMount.children[0]?.scale.x } : null,
   };
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.deadT = 0; r._deadFinished = false;
+  };
   const setup = (target) => {
     for (const r of g.racers) {
-      if (r !== pl && r !== target) { r.distance = 1600; r.x = -6; r.crashed = false; r.finished = false; }
+      if (r !== pl && r !== target) { r.distance = 1600; r.x = -6; revive(r); }
     }
-    pl.distance = 300; pl.x = 0; pl.speed = 24; pl.crashed = false; pl.finished = false; pl.hp = pl.maxHp;
-    pl.shield = 0; pl.invuln = 0; pl.attackCd = 0; pl.attackCharging = false; pl.attackCharge = 0; pl.chargeSide = 0;
+    revive(pl);
+    pl.distance = 300; pl.x = 0; pl.speed = 24; pl.hp = pl.maxHp;
+    pl.shield = 0; pl.attackCd = 0; pl.attackCharging = false; pl.attackCharge = 0; pl.chargeSide = 0;
     pl.weapon = 'fists'; pl.uses = Infinity; if (pl.heldWeapon) { g.attachWeapon(pl); }
-    target.distance = 300; target.x = 1.02; target.hp = target.maxHp; target.shield = 0; target.crashed = false;
-    target.finished = false; target.invuln = 0; target.crashTimer = 0; target.weapon = 'fists';
+    revive(target);
+    target.distance = 300; target.x = 1.02; target.hp = target.maxHp; target.shield = 0;
+    target.weapon = 'fists';
     if (target.heldWeapon) { g.attachWeapon(target); }
     g.updateRacerTag?.(target);
   };
@@ -488,13 +540,14 @@ const heavyTest = await p.evaluate(() => {
   };
   // animación de caída: piloto separado de la moto, vuela/rueda y vuelve al reaparar
   const rm = strong.riderMount;
+  const homeY = rm.userData.homePos?.y ?? rm.position.y;
   const detached = strong.crashRiderDetached && rm.parent === strong.group && rm.parent !== strong.bike.lean;
   const before = { x: rm.position.x, y: rm.position.y, z: rm.position.z, rz: rm.rotation.z, yaw: strong.group.rotation.y, dist: strong.distance, speed: strong.crashSpeed, leanZ: strong.bike.lean.rotation.z };
   for (let i = 0; i < 5; i++) g.updateCrashedState(strong, 0.08);
   const mid = { x: rm.position.x, y: rm.position.y, z: rm.position.z, rz: rm.rotation.z, yaw: strong.group.rotation.y, dist: strong.distance, speed: strong.crashSpeed, leanZ: strong.bike.lean.rotation.z, crashed: strong.crashed };
   strong.crashTimer = 0.01;
   const respawned = g.updateCrashedState(strong, 0.05);
-  const afterRespawn = { crashed: strong.crashed, attached: rm.parent === strong.bike.lean, pos: [rm.position.x, rm.position.y, rm.position.z], hp: strong.hp, invuln: strong.invuln, respawnedFlag: respawned };
+  const afterRespawn = { crashed: strong.crashed, dead: strong.dead, attached: rm.parent === strong.bike.lean, pos: [rm.position.x, rm.position.y, rm.position.z], hp: strong.hp, invuln: strong.invuln, respawnedFlag: respawned };
   // input: mantener devuelve held, soltar y toque rápido devuelven press
   T.input.press('punchRight', true);
   const in1 = T.input.poll();
@@ -511,11 +564,78 @@ const heavyTest = await p.evaluate(() => {
   // limpiar
   g.deactivateCop(); g.heat = 0; g.copCooldown = 9; pl.attackCharging = false; pl.attackCharge = 0;
   T.ui.updateHUD(g);
-  return { stats, hitWeak, weakDown, strongHalf, chargeHud, afterRelease, detached, before, mid, afterRespawn, inputFlow };
+  return { stats, hitWeak, weakDown, strongHalf, chargeHud, afterRelease, detached, before, mid, afterRespawn, inputFlow, homeY };
 });
 check('peso y resistencia: grandotes aguantan más, chiquitos corren más y resisten menos', heavyTest.stats.weak && heavyTest.stats.strong && heavyTest.stats.strong.stability > heavyTest.stats.weak.stability * 1.9 && heavyTest.stats.strong.hp > heavyTest.stats.weak.hp && heavyTest.stats.weak.speed > heavyTest.stats.strong.speed * 1.15 && heavyTest.stats.weak.accel > heavyTest.stats.strong.accel && heavyTest.stats.strong.damageMul < heavyTest.stats.weak.damageMul * 0.7 && heavyTest.stats.strong.scale > heavyTest.stats.weak.scale * 1.15, JSON.stringify(heavyTest.stats));
 check('golpe sostenido: media carga tumba al flaquito, el grandote aguanta y la carga completa lo desmonta', heavyTest.hitWeak && heavyTest.weakDown && heavyTest.strongHalf.hit && !heavyTest.strongHalf.crashed && heavyTest.strongHalf.hpDrop > 5 && heavyTest.chargeHud.charging && heavyTest.chargeHud.charge === 1 && heavyTest.chargeHud.active && heavyTest.chargeHud.heavyCls && heavyTest.chargeHud.label.includes('DEMOLEDOR') && heavyTest.chargeHud.pct === '100%' && heavyTest.chargeHud.targetStillUp && !heavyTest.afterRelease.charging && heavyTest.afterRelease.crashed && heavyTest.afterRelease.toast.includes('DEMOLEDOR') && heavyTest.afterRelease.label.includes('MANTENÉ') && heavyTest.afterRelease.fill === '0%', JSON.stringify({ stats: heavyTest.stats, charge: heavyTest.chargeHud, release: heavyTest.afterRelease }));
-check('caída real: piloto despedido de la moto, rueda y vuelve al reaparar', heavyTest.detached && heavyTest.mid.crashed && heavyTest.mid.dist > heavyTest.before.dist && Math.abs(heavyTest.mid.rz - heavyTest.before.rz) > 0.2 && Math.abs(heavyTest.mid.leanZ) > Math.abs(heavyTest.before.leanZ) + 0.2 && heavyTest.mid.speed < heavyTest.before.speed && heavyTest.afterRespawn.respawnedFlag && !heavyTest.afterRespawn.crashed && heavyTest.afterRespawn.attached && Math.abs(heavyTest.afterRespawn.pos[1] - 0.11) < 0.05 && heavyTest.afterRespawn.hp >= 55 && heavyTest.afterRespawn.invuln > 0, JSON.stringify({ before: heavyTest.before, mid: heavyTest.mid, respawn: heavyTest.afterRespawn }));
+check('caída real: piloto despedido de la moto, rueda y vuelve al reaparar', heavyTest.detached && heavyTest.mid.crashed && heavyTest.mid.dist > heavyTest.before.dist && Math.abs(heavyTest.mid.rz - heavyTest.before.rz) > 0.2 && Math.abs(heavyTest.mid.leanZ) > Math.abs(heavyTest.before.leanZ) + 0.2 && heavyTest.mid.speed < heavyTest.before.speed && heavyTest.afterRespawn.respawnedFlag && !heavyTest.afterRespawn.crashed && !heavyTest.afterRespawn.dead && heavyTest.afterRespawn.attached && Math.abs(heavyTest.afterRespawn.pos[1] - heavyTest.homeY) < 0.05 && heavyTest.afterRespawn.hp >= 55 && heavyTest.afterRespawn.invuln > 0, JSON.stringify({ before: heavyTest.before, mid: heavyTest.mid, respawn: heavyTest.afterRespawn, homeY: heavyTest.homeY }));
+// 7d) Motos GLB nuevas y piloto sujetando el manubrio / golpeando con cada brazo
+const riderBikeTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.deadT = 0; r._deadFinished = false;
+  };
+  g.state = 'race';
+  for (const r of g.racers) {
+    if (r.isPlayer) continue;
+    if (r.crashed || r.dead) revive(r);
+  }
+  revive(pl);
+  pl.hp = pl.maxHp; pl.shield = 0; pl.distance = 320; pl.x = 0; pl.speed = 24; pl.carCd = 1;
+  pl.weapon = 'fists'; pl.uses = Infinity; pl.attackCharging = false; pl.attackCharge = 0; pl.chargeSide = 0;
+  pl.attackAnim = 0; pl.attackSide = 1; pl.riderMount.rotation.set(0, 0, 0); pl.bike.lean.rotation.set(0, 0, 0);
+  if (pl.heldWeapon) g.attachWeapon(pl);
+  const models = g.racers.map((r) => r.bike.modelId);
+  const armsOk = g.racers.every((r) => {
+    const rd = r.riderMount?.userData?.rider;
+    return !!rd && !rd.fallback && !!rd.ik && !!rd.ik.arms?.left && !!rd.ik.arms?.right;
+  });
+  const getHandGrip = () => {
+    const rm = pl.riderMount, model = rm.userData.rider.model;
+    T.scene.updateMatrixWorld(true); pl.group.updateMatrixWorld(true); model.updateMatrixWorld(true);
+    const hl = model.getObjectByName('hand_l'), hr = model.getObjectByName('hand_r');
+    const wl = new T.THREE.Vector3(), wr = new T.THREE.Vector3(), gl = new T.THREE.Vector3(), gr = new T.THREE.Vector3();
+    hl.getWorldPosition(wl); hr.getWorldPosition(wr);
+    gl.copy(pl.bike.fit.grips.left).applyMatrix4(pl.bike.lean.matrixWorld);
+    gr.copy(pl.bike.fit.grips.right).applyMatrix4(pl.bike.lean.matrixWorld);
+    return { dl: wl.distanceTo(gl), dr: wr.distanceTo(gr) };
+  };
+  pl.attackAnim = 0; pl.attackCharging = false;
+  g.updateRacerVisual(pl, 0.016);
+  const hold = getHandGrip();
+  pl.attackAnim = 0.14; pl.attackSide = 1;
+  g.updateRacerVisual(pl, 0.016);
+  const punchR = getHandGrip();
+  pl.attackAnim = 0.14; pl.attackSide = -1;
+  g.updateRacerVisual(pl, 0.016);
+  const punchL = getHandGrip();
+  // arma en la mano izquierda al cargar el golpe izquierdo
+  revive(pl); pl.distance = 320; pl.x = 0; pl.speed = 24; pl.attackCd = 0; pl.attackAnim = 0; pl.attackCharging = false;
+  pl.weapon = 'palo'; pl.uses = 6; g.attachWeapon(pl);
+  const holdL = { accel: false, brake: false, steer: 0, boost: false, punchLeft: true, punchRight: false, punchLeftHeld: true, punchRightHeld: false, horn: false };
+  g.updatePlayerAttack(0.05, holdL, pl);
+  const weapon = {
+    charging: pl.attackCharging && pl.chargeSide === -1,
+    weaponSide: pl.riderMount.userData.weaponSide,
+    weaponHand: pl.heldWeapon?.parent?.name || '',
+    held: !!pl.heldWeapon,
+  };
+  pl.attackCharging = false; pl.attackCharge = 0; pl.chargeSide = 0;
+  pl.weapon = 'fists'; pl.uses = Infinity; g.attachWeapon(pl);
+  revive(pl); pl.attackAnim = 0; pl.attackSide = 0;
+  g.updateRacerVisual(pl, 0.016);
+  return {
+    models, distinct: [...new Set(models)], armsOk,
+    hold: { dl: hold.dl, dr: hold.dr },
+    punchR: { rightMove: punchR.dr - hold.dr, leftStay: Math.abs(punchR.dl - hold.dl) },
+    punchL: { leftMove: punchL.dl - hold.dl, rightStay: Math.abs(punchL.dr - hold.dr) },
+    weapon,
+  };
+});
+check('motos GLB bonitas y variadas en la carrera', riderBikeTest.models.every((m) => m && m !== 'procedural') && riderBikeTest.distinct.length >= 3 && riderBikeTest.armsOk, JSON.stringify({ models: riderBikeTest.models, distinct: riderBikeTest.distinct }));
+check('el piloto sujeta el manubrio con ambas manos', riderBikeTest.hold.dl <= 0.16 && riderBikeTest.hold.dr <= 0.16, JSON.stringify(riderBikeTest.hold));
+check('los brazos se separan al pegar con puño o con objeto, izquierda o derecha', riderBikeTest.punchR.rightMove > 0.25 && riderBikeTest.punchR.leftStay < 0.16 && riderBikeTest.punchL.leftMove > 0.25 && riderBikeTest.punchL.rightStay < 0.16 && riderBikeTest.weapon.charging && riderBikeTest.weapon.held && riderBikeTest.weapon.weaponSide === -1 && riderBikeTest.weapon.weaponHand === 'hand_l', JSON.stringify(riderBikeTest));
 check('entrada de golpe: mantener carga y soltar/tocar rápido dispara el golpe', heavyTest.inputFlow.press1 && heavyTest.inputFlow.hold2 && heavyTest.inputFlow.release3 && heavyTest.inputFlow.tap4, JSON.stringify(heavyTest.inputFlow));
 
 // 8) Bonche con auto de tráfico y frases en español (originales)
@@ -524,15 +644,57 @@ const trafficHit = await p.evaluate(() => {
   const car = g.traffic.find((c) => c.active) || g.traffic[0];
   car.active = true; car.group.visible = true;
   car.distance = pl.distance = 700; car.x = pl.x = 0; car.speed = 18;
-  pl.speed = 40; pl.carCd = 0; pl.invuln = 0; pl.hp = pl.maxHp; pl.shield = 0; pl.crashed = false;
+  pl.speed = 40; pl.carCd = 0; pl.invuln = 0; pl.hp = pl.maxHp; pl.shield = 0; pl.crashed = false; pl.dead = false; pl.stagger = 0;
   const sp0 = pl.speed, hp0 = pl.hp;
   g.updateTraffic(0.016);
-  return { cars: g.traffic.length, moved: g.traffic.some((c) => c.group.position.z < 0), speedDrop: pl.speed < sp0, hpDrop: pl.hp < hp0 };
+  return {
+    cars: g.traffic.length,
+    styles: [...new Set(g.traffic.map((c) => c.style))],
+    carInfoOk: g.traffic.every((c) => c.group.userData.carInfo && c.halfL > 1.8 && c.halfW > 0.85),
+    moved: g.traffic.some((c) => c.group.position.z < 0),
+    speedDrop: pl.speed < sp0, hpDrop: pl.hp < hp0,
+  };
 });
-check('tráfico en la vía y choque con auto', trafficHit.cars >= 4 && trafficHit.speedDrop && trafficHit.hpDrop && trafficHit.moved, JSON.stringify(trafficHit));
+check('tráfico pesado, variado y realista: más autos y choque con auto', trafficHit.cars >= 14 && trafficHit.styles.length >= 2 && trafficHit.carInfoOk && trafficHit.speedDrop && trafficHit.hpDrop && trafficHit.moved, JSON.stringify(trafficHit));
+
+// 8b) Baches: los superficiales merman velocidad, los hondos tiran de la moto
+const potholeTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.deadT = 0; r._deadFinished = false;
+  };
+  g.state = 'race';
+  revive(pl); pl.hp = pl.maxHp; pl.shield = 0; pl.x = 0; pl.distance = 800; pl.speed = 30; pl.carCd = 1;
+  g.clearPotholes(); g.spawnPotholes();
+  const info = { count: g.potholes.length, deep: g.potholes.filter((p) => p.deep).length, shallow: g.potholes.filter((p) => !p.deep).length };
+  const shallow = g.potholes.find((p) => !p.deep);
+  const deep = g.potholes.find((p) => p.deep);
+  revive(pl);
+  pl.distance = shallow.distance; pl.x = shallow.x; pl.speed = 30; pl.hp = pl.maxHp;
+  g.updatePotholes(0.016);
+  const slow = { before: 30, after: pl.speed, crashed: pl.crashed, hp: pl.hp, hp0: pl.maxHp };
+  revive(pl);
+  pl.distance = deep.distance; pl.x = deep.x; pl.speed = 30; pl.hp = pl.maxHp;
+  const hp0 = pl.hp;
+  g.updatePotholes(0.016);
+  const fall = { crashed: pl.crashed, dead: pl.dead, hp: pl.hp, hpKept: pl.hp === hp0, detached: !!pl.crashRiderDetached };
+  pl.crashTimer = 0.01;
+  const up = g.updateCrashedState(pl, 0.05);
+  const back = { crashed: pl.crashed, dead: pl.dead, hp: pl.hp, invuln: pl.invuln, respawnedFlag: up };
+  for (const p of g.potholes) { p.active = false; p.mesh.visible = false; }
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  revive(pl); pl.hp = pl.maxHp; pl.shield = 0; pl.attackCharging = false; pl.attackCharge = 0; pl.chargeSide = 0;
+  return { info, slow, fall, back };
+});
+check('baches: los superficiales merman la velocidad y los hondos te tiran de la moto', potholeTest.info.count >= 12 && potholeTest.info.deep >= 1 && potholeTest.info.shallow >= 1 && potholeTest.slow.after < potholeTest.slow.before * 0.7 && !potholeTest.slow.crashed && potholeTest.slow.hp === potholeTest.slow.hp0 && potholeTest.fall.crashed && !potholeTest.fall.dead && potholeTest.fall.hpKept && potholeTest.fall.detached && potholeTest.back.respawnedFlag && !potholeTest.back.crashed && !potholeTest.back.dead && potholeTest.back.hp >= 55, JSON.stringify(potholeTest));
 
 const weaponsTest = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game, pl = g.player, W = T.WEAPONS;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.deadT = 0; r._deadFinished = false;
+  };
   const itemKeys = Object.keys(W).filter((k) => k !== 'fists');
   const bad = [];
   let healed = false;
@@ -555,12 +717,14 @@ const weaponsTest = await p.evaluate(() => {
   const [rA, rB] = rivals;
   const setup = (target) => {
     for (const r of g.racers) {
-      if (r !== pl && r !== target && r !== rB) { r.distance = 1600; r.x = -6; r.crashed = false; r.finished = false; }
+      if (r !== pl && r !== target && r !== rB) { r.distance = 1600; r.x = -6; revive(r); }
     }
-    pl.distance = 500; pl.x = 0; pl.speed = 22; pl.crashed = false; pl.finished = false; pl.hp = pl.maxHp;
+    revive(pl);
+    pl.distance = 500; pl.x = 0; pl.speed = 22; pl.hp = pl.maxHp;
     pl.stunTimer = 0; pl.slowTimer = 0; pl.attackCd = 0; pl.attackCharging = false; pl.attackCharge = 0;
-    target.distance = 500; target.x = 1.05; target.hp = target.maxHp; target.shield = 0; target.crashed = false;
-    target.finished = false; target.slowTimer = 0; target.stunTimer = 0; target.attackCd = 0; target.weapon = 'fists';
+    revive(target);
+    target.distance = 500; target.x = 1.05; target.hp = target.maxHp; target.shield = 0;
+    target.slowTimer = 0; target.stunTimer = 0; target.attackCd = 0; target.weapon = 'fists';
   };
   // taser: aturde e impide atacar
   setup(rA);
@@ -571,21 +735,21 @@ const weaponsTest = await p.evaluate(() => {
   const stunnedCantAttack = g.attemptAttack(rA, -1, 1, 0) === false;
   // extintor: área que frena a varios
   pl.weapon = 'fists'; g.attachWeapon(pl);
-  for (const r of [rA, rB]) { r.distance = pl.distance; r.x = pl.x - 1.2; r.hp = r.maxHp; r.crashed = false; r.finished = false; r.slowTimer = 0; r.stunTimer = 0; }
+  for (const r of [rA, rB]) { revive(r); r.distance = pl.distance; r.x = pl.x - 1.2; r.hp = r.maxHp; r.shield = 0; r.slowTimer = 0; r.stunTimer = 0; }
   rB.x = pl.x - 2.2;
   g.givePickup(pl, { type: 'extintor' }); pl.attackCd = 0;
   const extHit = g.attemptAttack(pl, -1);
   const ext = { hit: extHit, slowA: rA.slowTimer, slowB: rB.slowTimer, stunA: rA.stunTimer };
   // bomba: aturde en área a varios
   pl.weapon = 'fists'; g.attachWeapon(pl);
-  for (const r of [rA, rB]) { r.distance = pl.distance; r.x = pl.x - 1.2; r.hp = r.maxHp; r.slowTimer = 0; r.stunTimer = 0; }
+  for (const r of [rA, rB]) { revive(r); r.distance = pl.distance; r.x = pl.x - 1.2; r.hp = r.maxHp; r.shield = 0; r.slowTimer = 0; r.stunTimer = 0; }
   rB.x = pl.x - 2.1;
   g.givePickup(pl, { type: 'bomba' }); pl.attackCd = 0;
   const bombHit = g.attemptAttack(pl, -1);
   const bomb = { hit: bombHit, stunA: rA.stunTimer, stunB: rB.stunTimer };
   // limpiar para las pruebas siguientes
   pl.weapon = 'fists'; pl.uses = Infinity; g.attachWeapon(pl);
-  for (const r of g.racers) { r.crashed = false; r.finished = false; r.slowTimer = 0; r.stunTimer = 0; r.attackCd = 0; r.hp = r.maxHp; }
+  for (const r of g.racers) { revive(r); r.slowTimer = 0; r.stunTimer = 0; r.attackCd = 0; r.hp = r.maxHp; r.shield = 0; r.stagger = 0; }
   pl.hp = pl.maxHp; pl.stunTimer = 0; pl.slowTimer = 0; pl.attackCharging = false; pl.attackCharge = 0;
   g.deactivateCop(); g.heat = 0; g.copCooldown = 9;
   return {
@@ -747,12 +911,18 @@ check('la tomba embiste y se puede tumbar a palo', copTest.rammed.hpDrop && copT
 // 10c) Rebufo, honda, combo de golpes y roce con tráfico
 const flowTest = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.deadT = 0; r._deadFinished = false;
+  };
   g.state = 'race'; g.heat = 0; g.copCooldown = 8; g.deactivateCop();
-  pl.distance = 1200; pl.x = 0; pl.speed = 38; pl.boost = 40; pl.crashed = false; pl.finished = false;
-  pl.hp = pl.maxHp; pl.shield = 0; pl.invuln = 0; pl.boosting = false; pl.carCd = 2;
-  for (const r of g.racers) if (!r.isPlayer) { r.distance = 1000; r.x = -4; r.crashed = false; r.finished = false; }
+  revive(pl);
+  pl.distance = 1200; pl.x = 0; pl.speed = 38; pl.boost = 40;
+  pl.hp = pl.maxHp; pl.shield = 0; pl.boosting = false; pl.carCd = 2;
+  for (const r of g.racers) if (!r.isPlayer) { revive(r); r.distance = 1000; r.x = -4; }
   const rival = g.racers.find((r) => !r.isPlayer);
-  rival.distance = pl.distance + 6.4; rival.x = pl.x + 0.25; rival.speed = pl.speed; rival.crashed = false; rival.finished = false;
+  revive(rival);
+  rival.distance = pl.distance + 6.4; rival.x = pl.x + 0.25; rival.speed = pl.speed;
   g.debugControls = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
   for (let i = 0; i < 20; i++) g.updateDraft(0.05);
   const draftInfo = { drafting: g.drafting, boost: pl.boost, time: g.draftTime };
@@ -772,13 +942,14 @@ const flowTest = await p.evaluate(() => {
     text: document.getElementById('draftText').textContent,
     cls: document.getElementById('draftHint').classList.contains('sling'),
   };
-  // combo con palo
+  // combo de dos golpes (puños, sin tumbar la moto)
   g.combo = 0; g.comboTimer = 0; g.comboMax = 0; g.stats.comboMax = 0;
-  pl.weapon = 'palo'; pl.uses = 6; g.attachWeapon(pl);
+  pl.weapon = 'fists'; pl.uses = Infinity; if (pl.heldWeapon) g.attachWeapon(pl); pl.attackCharging = false;
+  revive(rival);
   rival.distance = pl.distance; rival.x = pl.x + 1.1; rival.hp = rival.maxHp; rival.shield = 0;
-  rival.crashed = false; rival.invuln = 0; rival.finished = false;
   for (let i = 0; i < 2; i++) {
-    pl.attackCd = 0; rival.x = pl.x + 1.1; rival.distance = pl.distance; rival.hp = rival.maxHp;
+    revive(rival);
+    pl.attackCd = 0; rival.x = pl.x + 1.1; rival.distance = pl.distance; rival.hp = rival.maxHp; rival.stagger = 0;
     g.attemptAttack(pl, 1);
   }
   const combo = { combo: g.combo, max: g.stats.comboMax, timer: g.comboTimer };
@@ -811,9 +982,9 @@ check('racha de combate x2 y roce con auto dan nitro', flowTest.combo.combo === 
 const finish = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game, pl = g.player;
   g.debugControls = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
-  pl.crashed = false; pl.hp = pl.maxHp; pl.shield = 0; pl.speed = 45;
+  pl.crashed = false; pl.dead = false; pl.eliminated = false; pl.stagger = 0; pl.finished = false; pl.hp = pl.maxHp; pl.shield = 0; pl.speed = 45;
   pl.distance = g.raceDistance - 30;
-  for (const r of g.racers) if (!r.isPlayer) { r.distance = Math.min(r.distance, g.raceDistance - 220); r.finished = false; r.crashed = false; }
+  for (const r of g.racers) if (!r.isPlayer) { r.distance = Math.min(r.distance, g.raceDistance - 220); r.finished = false; r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.finishPlace = 0; }
   const races0 = g.records.races || 0;
   T.step(1.2);
   const res = {
@@ -876,10 +1047,10 @@ const cupTest = await p.evaluate(() => {
   for (let stage = 0; stage < 4; stage++) {
     T.step(3.8);
     const pl = g.player;
-    pl.crashed = false; pl.finished = false; pl.hp = pl.maxHp; pl.shield = 0; pl.invuln = 3; pl.speed = 45;
+    pl.crashed = false; pl.dead = false; pl.eliminated = false; pl.stagger = 0; pl.finished = false; pl.hp = pl.maxHp; pl.shield = 0; pl.invuln = 3; pl.speed = 45;
     pl.distance = g.raceDistance - 25;
     for (const r of g.racers) {
-      if (!r.isPlayer) { r.crashed = false; r.finished = false; r.distance = Math.min(r.distance, g.raceDistance - 240); }
+      if (!r.isPlayer) { r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.finished = false; r.finishPlace = 0; r.distance = Math.min(r.distance, g.raceDistance - 240); }
     }
     T.step(1.0);
     T.step(0.9);
@@ -939,21 +1110,49 @@ check('Copa: abandonar desbloquea garaje y vuelve a amistoso', cupTest.afterAban
 const routes = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game;
   const out = {};
-  for (const id of ['elchochal', 'pichinguillo']) {
+  for (const id of ['elchochal', 'pichinguillo', 'popayork', 'caucanistan', 'guatarilla', 'tuquerres']) {
     g.selectRoute(id);
     T.step(0.1);
     out[id] = {
-      id: g.routeId, night: !!g.route.night, rain: !!g.route.rain,
+      id: g.routeId, name: g.route.name, night: !!g.route.night, rain: !!g.route.rain,
       world: !!g.world?.group?.parent, hiddenRivals: g.racers.filter((r) => !r.isPlayer).every((r) => !r.group.visible),
       trafficHidden: g.traffic.every((c) => !c.group.visible),
       playerBeam: g.player.bike.beam.visible ? 1 : 0,
       skyChildren: g.world?.group?.children?.length || 0,
+      length: g.route.length,
+      info: document.getElementById('routeInfo').textContent,
     };
   }
   g.selectRoute('mercayork');
   return out;
 });
-check('rutas nocturna y lluviosa cargan completas con faros y cielo', routes.elchochal.id === 'elchochal' && routes.elchochal.night && routes.elchochal.world && routes.elchochal.hiddenRivals && routes.elchochal.playerBeam === 1 && routes.pichinguillo.rain && routes.pichinguillo.world && routes.pichinguillo.trafficHidden && routes.pichinguillo.playerBeam === 0 && routes.elchochal.skyChildren > 6, JSON.stringify(routes));
+check('las 8 rutas cargan completas: noche, lluvia, ciudad blanca, montaña, fiesta y nevado', routes.elchochal.night && routes.elchochal.playerBeam === 1 && routes.elchochal.skyChildren > 6 && routes.pichinguillo.rain && routes.pichinguillo.playerBeam === 0 && routes.popayork.world && routes.popayork.name === 'POPAYORK' && routes.popayork.info.includes('ciudad blanca') && routes.caucanistan.world && routes.caucanistan.name === 'CAUCANISTAN' && routes.caucanistan.info.includes('montaña') && routes.guatarilla.world && routes.guatarilla.name === 'GUATARILLA' && routes.guatarilla.info.includes('banderines') && routes.tuquerres.world && routes.tuquerres.name === 'TUQUERRES' && routes.tuquerres.info.includes('nieve') && [routes.elchochal, routes.pichinguillo, routes.popayork, routes.caucanistan, routes.guatarilla, routes.tuquerres].every((r) => r.world && r.hiddenRivals && r.trafficHidden), JSON.stringify(Object.fromEntries(Object.entries(routes).map(([k, v]) => [k, { name: v.name, world: v.world, info: v.info.slice(0, 42) }]))));
+const routeLens = Object.values(routes).map((r) => r.length);
+const minRouteLen = Math.min(...routeLens), maxRouteLen = Math.max(...routeLens);
+const minEstSec = minRouteLen / (52 * 1.24);
+check('carreras largas: rutas de 41-55 km que duran al menos 10 minutos', routeLens.length === 6 && routeLens.every((l) => l >= 40950 && l <= 55020) && minEstSec >= 600, JSON.stringify({ minRouteLen, maxRouteLen, minEstMin: +(minEstSec / 60).toFixed(1) }));
+
+// 12a) Muerte del jugador: queda eliminado, no se levanta y termina la carrera
+const deathTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game;
+  g.startRace();
+  g.state = 'race';
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+  const pl = g.player;
+  pl.crashed = false; pl.dead = false; pl.eliminated = false; pl.stagger = 0; pl.finished = false; pl.invuln = 0;
+  pl.hp = 5; pl.shield = 0; pl.attackCharging = false; pl.attackCharge = 0;
+  g.damageRacer(pl, 20, null, 'test');
+  const down = { dead: pl.dead, crashed: pl.crashed, hp: pl.hp };
+  for (let i = 0; i < 45; i++) g.updateCrashedState(pl, 0.05);
+  const out = {
+    state: g.state, eliminated: !!g.results?.eliminated, resultDead: !!g.results?.dead,
+    dead: pl.dead, crashed: pl.crashed, hp: pl.hp,
+  };
+  g.toMenu();
+  return { down, out };
+});
+check('si matan al jugador queda eliminado, no se levanta y termina la carrera', deathTest.down.dead && deathTest.down.crashed && deathTest.down.hp === 0 && deathTest.out.eliminated && deathTest.out.resultDead && deathTest.out.dead && deathTest.out.crashed && deathTest.out.hp === 0 && deathTest.out.state === 'finished', JSON.stringify(deathTest));
 
 // 12b) Modo táctil: controles visibles y funcionando
 const pTouch = await openPage('?low=1&touch=1&t=' + Date.now());

@@ -134,6 +134,9 @@ button { font-family: inherit; cursor: pointer; border: 0; }
 .leader-row .lr-hp i { display: block; height: 100%; background: #4fe57e; border-radius: 99px; }
 .leader-row.down { opacity: 0.65; }
 .leader-row.down .lr-hp i { background: #ff5545; }
+.leader-row.dead { opacity: 0.38; }
+.leader-row.dead .lr-name { text-decoration: line-through; }
+.leader-row.dead .lr-hp i { background: #777; }
 
 .combo-tag {
   position: absolute; left: 14px; bottom: 112px; padding: 5px 12px; border-radius: 8px;
@@ -701,3 +704,8 @@ body.touch-mode .charge-bar { height: 6px; }
   .results-cup { margin-top: 6px; padding: 5px 7px; }
   .cup-res-row { font-size: 8.5px; }
 }
+
+/* 8 rutas en grilla compacta de 4 columnas */
+#routeTabs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.route-tab { min-width: 0; padding: 5px 5px; font-size: 9px; overflow: hidden; }
+.route-tab small { display: block; font-size: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

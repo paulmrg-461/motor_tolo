@@ -1,0 +1,20 @@
+MOTOS 3D — modelos GLB de terceros (Creative Commons Attribution 4.0)
+
+Los siguientes modelos fueron descargados de Poly Pizza (https://poly.pizza)
+y se usan bajo licencia Creative Commons Attribution 4.0 Internacional
+(CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+
+- bike_sport_red.glb — "Motorcycle" por Poly by Google
+  https://poly.pizza/m/dse64pqMKAR
+- bike_cruiser_blue.glb — "Motorcycle" por Poly by Google
+  https://poly.pizza/m/5_MTCnqfUTr
+- bike_chopper_yellow.glb — "Motorcycle" por Poly by Google
+  https://poly.pizza/m/cFvmALDjMKw
+- bike_naked_blue.glb — "Motorcycle, Suzuki SV650" por Paul Spooner
+  https://poly.pizza/m/1yfyze7uGxS
+- bike_sport_futuristic.glb — "Motorcycle" por jeremy
+  https://poly.pizza/m/0lBe-ApqJs4
+
+Modificaciones realizadas para el juego: normalización de escala y orientación,
+optimización de textura (1024 px JPEG), ajuste de materiales, pintura dinámica
+por piloto y anclajes de manubrio para que el piloto sujete las agarraderas.

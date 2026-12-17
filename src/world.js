@@ -649,6 +649,55 @@ function addDistanceSign(group, route, s, remaining) {
   group.add(pole);
 }
 
+function addFestivalFlags(group, route, lowQuality, rng) {
+  const cols = [0xff4b42, 0xffd23f, 0x28d7ff, 0xff77c8, 0x66f58d, 0xff8a2a, 0xffffff];
+  const sets = lowQuality
+    ? Math.max(3, Math.min(14, Math.round(route.length / 1700)))
+    : Math.max(6, Math.min(28, Math.round(route.length / 700)));
+  const per = 8;
+  const total = sets * per;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([-0.22, 0, 0, 0.22, 0, 0, 0, -0.56, 0], 3));
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, metalness: 0.05, side: THREE.DoubleSide, envMapIntensity: 0.45 });
+  const flags = new THREE.InstancedMesh(geo, mat, total);
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+  const ropeMat = new THREE.MeshStandardMaterial({ color: 0x2a2520, roughness: 0.85 });
+  let fi = 0;
+  const len = route.length, half = route.roadHalf;
+  for (let si = 0; si < sets; si++) {
+    const s = 230 + si * ((len - 430) / Math.max(1, sets - 1));
+    const c = roadCenter(route, s);
+    const yaw = roadYaw(route, s);
+    const pts = [];
+    for (let k = 0; k <= 10; k++) {
+      const t = k / 10;
+      const x = c + (t * 2 - 1) * (half + 0.15);
+      const y = 5.4 - 0.95 * Math.sin(Math.PI * t);
+      pts.push(new THREE.Vector3(x, y, -s));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.022, 5, false), ropeMat));
+    for (let j = 0; j < per; j++) {
+      const t = (j + 0.65) / (per + 0.3);
+      const p = curve.getPoint(t);
+      dummy.position.set(p.x, p.y - 0.03, p.z);
+      dummy.rotation.set(0, yaw + (rng() - 0.5) * 0.25, 0);
+      const sc = 0.86 + rng() * 0.28;
+      dummy.scale.set(sc, sc, sc);
+      dummy.updateMatrix();
+      flags.setMatrixAt(fi, dummy.matrix);
+      col.set(cols[(fi + si) % cols.length]);
+      flags.setColorAt(fi, col);
+      fi++;
+    }
+  }
+  flags.count = fi;
+  flags.castShadow = !lowQuality;
+  group.add(flags);
+}
+
 export function buildWorld(route, lowQuality = false, scene = null) {
   const group = new THREE.Group();
   group.name = 'world';
@@ -656,6 +705,8 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   const half = route.roadHalf;
   const sMin = -75;
   const sMax = len + 150;
+  // Rutas largas (41-55 km): pasos proporcionales para no multiplicar la malla
+  const longStep = Math.min(2.5, Math.max(1, len / 2600));
 
   // cielo y decoración (sigue a la cámara para que nunca se acabe el horizonte)
   const skyGroup = new THREE.Group();
@@ -687,7 +738,7 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   for (const side of [-1, 1]) {
     const left = side < 0 ? -half - 4.4 : half;
     const right = side < 0 ? -half : half + 4.4;
-    const g = ribbonGeometry(route, sMin, sMax, 10, left, right, -0.045, 22);
+    const g = ribbonGeometry(route, sMin, sMax, 10 * longStep, left, right, -0.045, 22);
     const m = new THREE.Mesh(g, shoulderMat);
     m.receiveShadow = true;
     group.add(m);
@@ -710,7 +761,7 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     emissiveMap: route.night ? roadTex : null,
     emissiveIntensity: route.night ? 0.18 : 0,
   });
-  const road = new THREE.Mesh(ribbonGeometry(route, sMin, sMax, 7, -half, half, 0, 15), roadMat);
+  const road = new THREE.Mesh(ribbonGeometry(route, sMin, sMax, 7 * longStep, -half, half, 0, 15), roadMat);
   road.receiveShadow = true;
   group.add(road);
 
@@ -724,17 +775,17 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   const railLow = new THREE.MeshStandardMaterial({ color: route.night ? 0x4a5362 : 0xb9c2cf, roughness: 0.32, metalness: 0.8, envMapIntensity: 1.2, side: THREE.DoubleSide });
   for (const side of [-1, 1]) {
     const off = side * (half + 0.58);
-    const wall = new THREE.Mesh(wallGeometry(route, off, 0, 0.72, 9, sMin, sMax), railMat);
+    const wall = new THREE.Mesh(wallGeometry(route, off, 0, 0.72, 9 * longStep, sMin, sMax), railMat);
     wall.receiveShadow = true;
     group.add(wall);
-    const top = new THREE.Mesh(ribbonGeometry(route, sMin, sMax, 9, off - 0.16, off + 0.16, 0.73, 12), railLow);
+    const top = new THREE.Mesh(ribbonGeometry(route, sMin, sMax, 9 * longStep, off - 0.16, off + 0.16, 0.73, 12), railLow);
     group.add(top);
   }
 
   // postes reflectores y luces de la carretera (todas las rutas)
   {
     const d = new THREE.Object3D();
-    const reflStep = lowQuality ? 48 : 26;
+    const reflStep = lowQuality ? 64 : 36;
     const maxPosts = Math.ceil((sMax - sMin) / reflStep) * 2 + 4;
     const postGeo = new THREE.BoxGeometry(0.12, 0.82, 0.12);
     postGeo.translate(0, 0.41, 0);
@@ -761,7 +812,8 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     posts.count = ri; markers.count = ri;
     group.add(posts, markers);
 
-    const lampCount = lowQuality ? 20 : 44;
+    const lampSpacing = lowQuality ? 95 : 58;
+    const lampCount = Math.max(lowQuality ? 20 : 44, Math.min(lowQuality ? 520 : 720, Math.round((sMax - sMin) / lampSpacing)));
     const spacing = (sMax - sMin) / Math.max(1, lampCount);
     const poleGeo = new THREE.CylinderGeometry(0.07, 0.12, 6.4, 6);
     const poleMat = new THREE.MeshStandardMaterial({ color: route.night ? 0x3a4250 : 0x4b525e, roughness: 0.55, metalness: 0.5 });
@@ -826,7 +878,8 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   addGantry(group, route, len, 'META', 'MOTOR TOLO 3D · DEVPAL', lowQuality);
 
   // carteles de distancia
-  for (let s = 400; s < len; s += 500) addDistanceSign(group, route, s, len - s);
+  const signStep = Math.max(500, (len - 600) / 10);
+  for (let s = 400; s < len - 250; s += signStep) addDistanceSign(group, route, s, len - s);
 
   // vallas de patrocinadores (los mismos del barrio)
   const billboardCount = lowQuality ? 3 : 5;
@@ -865,6 +918,8 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     return seed / 4294967296;
   })(route.id.split('').reduce((a, c) => a + c.charCodeAt(0), 17));
 
+  if (route.festival) addFestivalFlags(group, route, lowQuality, rng);
+
   if (route.scenery === 'city') {
     // edificios instanciados con ventanas encendidas
     const winTex = makeWindowTextures();
@@ -880,14 +935,20 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     });
     const bGeo = new THREE.BoxGeometry(1, 1, 1);
     bGeo.translate(0, 0.5, 0);
-    const count = lowQuality ? 70 : 150;
+    const count = lowQuality
+      ? Math.max(70, Math.min(1600, Math.round(len / 32)))
+      : Math.max(150, Math.min(3200, Math.round(len / 14)));
     const inst = new THREE.InstancedMesh(bGeo, bMat, count);
-    const palette = [0xd8b9a6, 0xb8c7d9, 0xcdb49b, 0xa8bcc9, 0xdcb7a3, 0xaebfd8, 0xc8a6a0];
+    const palette = route.cityPalette || [0xd8b9a6, 0xb8c7d9, 0xcdb49b, 0xa8bcc9, 0xdcb7a3, 0xaebfd8, 0xc8a6a0];
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
     let n = 0;
+    const perSideCity = Math.max(1, Math.floor(count / 2));
+    const citySpan = sMax - sMin;
     for (let side of [-1, 1]) {
-      for (let s = sMin; s < sMax && n < count; s += lowQuality ? 38 : 25) {
+      for (let bi = 0; bi < perSideCity && n < count; bi++) {
+        const s = sMin + (bi / Math.max(1, perSideCity - 1)) * citySpan + (rng() - 0.5) * 10;
+        if (n >= count - 1) break;
         const c = roadCenter(route, s + (rng() * 12));
         const off = half + 8 + rng() * 18;
         const h = 7 + rng() * 28 + (rng() < 0.18 ? 15 : 0);
@@ -927,11 +988,16 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     });
     const skyGeo = new THREE.BoxGeometry(1, 1, 1);
     skyGeo.translate(0, 0.5, 0);
-    const skyCount = lowQuality ? 26 : 56;
+    const skyCount = lowQuality
+      ? Math.max(26, Math.min(520, Math.round(len / 90)))
+      : Math.max(56, Math.min(1100, Math.round(len / 48)));
     const skyline = new THREE.InstancedMesh(skyGeo, skyMat, skyCount);
     let si = 0;
+    const perSideSky = Math.max(1, Math.ceil(skyCount / 2));
+    const skySpan = sMax - sMin;
     for (const side of [-1, 1]) {
-      for (let s = sMin; s < sMax && si < skyCount; s += lowQuality ? 95 : 48) {
+      for (let ki = 0; ki < perSideSky && si < skyCount; ki++) {
+        const s = sMin + (ki / Math.max(1, perSideSky - 1)) * skySpan + (rng() - 0.5) * 16;
         const c = roadCenter(route, s);
         const off = half + 58 + rng() * 85;
         const h = 22 + rng() * 58;
@@ -953,15 +1019,23 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     const leafGeo = palm ? new THREE.ConeGeometry(1.5, 1.4, 8) : new THREE.ConeGeometry(2.1, 5.2, 7);
     if (palm) leafGeo.translate(0, 0.6, 0);
     const trunkMat = new THREE.MeshStandardMaterial({ color: palm ? 0x80603d : 0x5d4228, roughness: 0.95 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: route.scenery === 'mountain' ? 0x1d3b2d : palm ? 0x2f8f4e : 0x356b33, roughness: 0.92 });
-    const count = lowQuality ? 90 : 190;
+    const leafMat = new THREE.MeshStandardMaterial({
+      color: route.leafColor ?? (route.scenery === 'mountain' ? 0x1d3b2d : palm ? 0x2f8f4e : 0x356b33),
+      roughness: 0.92,
+    });
+    const count = lowQuality
+      ? Math.max(90, Math.min(1700, Math.round(len / 26)))
+      : Math.max(190, Math.min(3200, Math.round(len / 10)));
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
     const leaves = new THREE.InstancedMesh(leafGeo, leafMat, count);
     const dummy = new THREE.Object3D();
     let ti = 0;
-    for (let s = sMin; s < sMax && ti < count; s += lowQuality ? 25 : 14) {
-      for (const side of [-1, 1]) {
-        if (rng() < 0.2) continue;
+    const perSideTrees = Math.ceil(count / 2);
+    const treeSpan = sMax - sMin;
+    for (let side of [-1, 1]) {
+      for (let ki = 0; ki < perSideTrees && ti < count; ki++) {
+        const s = sMin + ((ki + rng()) / Math.max(1, perSideTrees)) * treeSpan;
+        if (rng() < 0.16) continue;
         const off = half + 4.5 + rng() * (lowQuality ? 22 : 32);
         const c = roadCenter(route, s) + side * off;
         const z = -s + (rng() - 0.5) * 8;
@@ -976,24 +1050,34 @@ export function buildWorld(route, lowQuality = false, scene = null) {
         dummy.updateMatrix();
         leaves.setMatrixAt(ti, dummy.matrix);
         ti++;
-        if (ti >= count) break;
       }
     }
     trunks.count = ti; leaves.count = ti;
     trunks.castShadow = true; leaves.castShadow = true;
     group.add(trunks, leaves);
 
-    // montañas de fondo
-    const mMat = new THREE.MeshStandardMaterial({ color: route.night ? 0x101a25 : route.scenery === 'mountain' ? 0x345348 : 0x4e7f6a, roughness: 1 });
-    const mCount = lowQuality ? 10 : 18;
+    // montañas de fondo (con nieve en la cima si la ruta lo pide)
+    const mMat = new THREE.MeshStandardMaterial({
+      color: route.mountainColor ?? (route.night ? 0x101a25 : route.scenery === 'mountain' ? 0x345348 : 0x4e7f6a),
+      roughness: 1,
+    });
+    const snowMat = route.snowCaps ? new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.82, envMapIntensity: 0.5 }) : null;
+    const mCount = lowQuality ? 18 : 36;
     for (let i = 0; i < mCount; i++) {
       const s = sMin + (i / mCount) * (sMax - sMin);
       const side = i % 2 ? 1 : -1;
       const h = 60 + rng() * 95;
-      const mount = new THREE.Mesh(new THREE.ConeGeometry(65 + rng() * 75, h, 7), mMat);
+      const rad = 65 + rng() * 75;
+      const mount = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 7), mMat);
       mount.position.set(roadCenter(route, s) + side * (170 + rng() * 140), h * 0.48 - 4, -s);
       mount.rotation.y = rng() * 3;
       group.add(mount);
+      if (route.snowCaps && snowMat) {
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.34, h * 0.27, 7), snowMat);
+        cap.position.set(mount.position.x, mount.position.y + h * 0.365, mount.position.z);
+        cap.rotation.y = mount.rotation.y;
+        group.add(cap);
+      }
     }
 
     // agua a un lado en Pichinguillo

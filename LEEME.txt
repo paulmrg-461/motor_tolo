@@ -6,9 +6,13 @@ COMO JUGAR
 - Si tu navegador bloquea archivos locales, levanta un servidor:
     python3 -m http.server 8099 --bind 127.0.0.1
   y entra a http://127.0.0.1:8099/index.html
-- Corre contra 5 rivales por carreteras colombianas inspiradas en el barrio:
-  MercaYork, Palo Grande, El Chochal y Pichinguillo.
-- Llega primero a la META. Se vale todo: golpear, esquivar autos y agarrar armas.
+- Corre contra 5 rivales por 8 carreteras colombianas inspiradas en el barrio:
+  MercaYork, Palo Grande, El Chochal, Pichinguillo, PopaYork, Caucanistan,
+  Guatarilla y Tuquerres. Cada carrera mide entre 41 y 55 km y dura entre
+  10 y 15 minutos (al menos 10 minutos incluso a fondo).
+- Llega primero a la META. Se vale todo: golpear, esquivar el trafico pesado
+  y los baches, y agarrar armas. Si te matan (vida en 0) quedas eliminado y
+  no te volves a levantar; la carrera termina para vos.
 
 CONTROLES
   W / flecha arriba      Acelerar
@@ -29,11 +33,6 @@ ARMAS Y OBJETOS (21)
   Ladrillo, Pescado (frena), Sarten, Manguera (area que frena), Rastrillo
   (frena), Bolillo de Tombo, Globo de Agua (area que frena), Bomba de Humo
   (aturde en area) y Cascara de Platano (resbala y frena).
-  Se agarran pasando por encima y tienen usos limitados.
-
-ARMAS CLASICAS
-  Palo Grueso, Cadena, Martillo, Casco (escudo), Chancla, Pepino Cohombro,
-  Bocina (golpe en area) y Presa de Pavo (recupera vida).
   Se agarran pasando por encima y tienen usos limitados.
 
 PILOTOS (41)
@@ -70,9 +69,25 @@ GOLPES CARGADOS, PESO Y CAIDAS
   Los grandotes y gorditos aguantan mas y necesitan mas carga; los
   chiquitos y flacos salen volando antes, pero su moto corre y acelera
   un poco mas porque pesan menos.
+  Con un par de golpes (acumulando tambaque) o con un objeto muy duro
+  (palo, martillo, silla, sarten, ladrillo) el rival vuela de la moto aunque
+  le quede vida; si sigue vivo, vuelve a subirse en unos segundos. Pero si la
+  vida llega a 0 lo MATAN: el piloto queda tirado en el asfalto y no se
+  levanta nunca mas (si te pasa a vos, quedas eliminado y salen resultados).
   Al caer, el piloto sale despedido, gira, rebota y rueda por el asfalto
   mientras la moto derrapa de costado. La moto y el piloto se inclinan al
   doblar, hunden la horquilla al frenar y vibran con el motor.
+  Los pilotos sujetan el manubrio con las dos manos y separan el brazo
+  izquierdo o derecho al pegar punos o golpear con objetos.
+
+TRAFICO PESADO Y BACHES
+  Hay mas autos (14 a 30 segun ruta y dificultad), mas realistas y variados:
+  sedan, hatchback, camioneta SUV, pickup y taxi, con vidrios, rines, espejos,
+  placas, luces y silueta detallada. Se reciclan delante y detras tuyo para
+  que siempre haya trafico y cueste pasar entre tanto vehiculo.
+  En la carretera hay BACHES que tenes que esquivar: los superficiales te
+  merman la velocidad y los hondos te tiran de la moto. Tambien afectan a
+  los rivales y a la IA, que intenta esquivarlos.
 
 REBUFO, HONDA, RACHA Y ROCES
   Pegate detras de un rival en su carril para agarrar REBUFO: recarga nitro
@@ -89,9 +104,12 @@ LA TOMBA
 GRAFICOS
   Cielo con sol/luna, nubes y estrellas que sigue a la camara, edificios con
   ventanas encendidas, skyline, letreros neon, farolas y postes reflectores.
-  Motos con sombras suaves, halos de luz, haz y charco de luz de noche, llama
-  de nitro, caballito y humo de derrape. Chispas redondas, lineas de velocidad
-  en pantalla al hacer nitro y mas detalles en la carretera.
+  Motos 3D GLB de Poly Pizza (Poly by Google, Paul Spooner y jeremy, CC BY 4.0,
+  ver assets/models/bikes/LICENSE.txt) con pintura dinamica, sombras suaves,
+  halos de luz, haz y charco de luz de noche, llama de nitro y caballito.
+  Pilotaje con manos en el manubrio y brazos que se separan al pegar.
+  Grafiqueria realista: reflejos PMREM, bloom + MSAA, sombras reales 2048,
+  asfalto con relieve y charcos, lluvia en lineas y rocio en la rueda trasera.
 
 TALLER DEL BARRIO
   Ganas monedas por puesto, KOs, golpes, armas y records. En TALLER mejoras:
@@ -100,11 +118,15 @@ TALLER DEL BARRIO
     Mano Dura (+7% dano por nivel)
   Cada mejora llega hasta nivel 5 y se guarda para la proxima carrera.
 
-RUTAS
-  MercaYork: autopista capitalina al atardecer.
-  Palo Grande: curvas entre arboles gigantes.
-  El Chochal: noche entre montanas con rayos.
-  Pichinguillo: lluvia y palmas junto al rio.
+RUTAS (8) — 41 a 55 km, 10 a 15 minutos por carrera
+  MercaYork: autopista capitalina al atardecer (44,1 km).
+  Palo Grande: curvas entre arboles gigantes (50,4 km).
+  El Chochal: noche entre montanas con rayos (52,5 km).
+  Pichinguillo: lluvia y palmas junto al rio (40,95 km).
+  PopaYork: ciudad blanca de fachadas claras y calles amplias (48,3 km).
+  Caucanistan: cordillera verde de curvas cerradas (53,55 km).
+  Guatarilla: pueblo en fiesta con banderines de colores (43,05 km).
+  Tuquerres: montanas con nieve en la cima y aire frio (55,02 km).
 
 INTERFAZ Y AJUSTES
   - Garaje: lista rapida agrupada por equipos, flechas, contador 1/41 y stats.

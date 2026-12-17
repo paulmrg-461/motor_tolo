@@ -9,6 +9,7 @@ import { FX } from './fx.js';
 import { Game } from './game.js';
 import { UI } from './ui.js';
 import { loadRiggedAssets } from './rigged.js';
+import { loadBikeModels } from './bikeModels.js';
 import { roadCenter, roadSlope } from './world.js';
 import { RIDERS, WEAPONS } from './const.js';
 import { clamp, damp } from './utils.js';
@@ -59,6 +60,11 @@ async function boot() {
     await loadRiggedAssets();
   } catch (e) {
     console.warn('No se pudieron cargar los GLB; se usan pilotos procedurales:', e);
+  }
+  try {
+    await loadBikeModels();
+  } catch (e) {
+    console.warn('No se pudieron cargar las motos GLB; se usan motos procedurales:', e);
   }
   setLoading('ARMANDO CARRETERAS, MOTORES Y AUDIO...');
 

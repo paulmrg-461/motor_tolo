@@ -18,6 +18,11 @@ export function formatTime(sec) {
   return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
 }
 
+export function formatDistance(m) {
+  const n = Math.max(0, Math.round(Number(m) || 0));
+  return n >= 10000 ? `${(n / 1000).toFixed(1)} km` : n >= 1000 ? `${(n / 1000).toFixed(1)} km` : `${n} m`;
+}
+
 export class UI {
   constructor(game, audio) {
     this.game = game;
@@ -44,7 +49,7 @@ export class UI {
       pauseModal: $('pauseModal'), resultsModal: $('resultsModal'),
       helpModal: $('helpModal'), recordsModal: $('recordsModal'),
       countdown: $('countdown'), subtitle: $('subtitle'), crashBanner: $('crashBanner'),
-      crashTimer: $('crashTimer'), toastLayer: $('toastLayer'),
+      crashTimer: $('crashTimer'), crashMsg: $('crashMsg'), crashUnit: $('crashUnit'), toastLayer: $('toastLayer'),
       leaderList: $('leaderList'), progressMarkers: $('progressMarkers'), progressFill: $('progressFill'),
       speedNum: $('speedNum'), hpFill: $('hpFill'), shieldFill: $('shieldFill'), hpText: $('hpText'),
       nitroFill: $('nitroFill'), weaponIcon: $('weaponIcon'), weaponName: $('weaponName'), weaponUses: $('weaponUses'),
@@ -262,7 +267,7 @@ export class UI {
     const g = this.game;
     this.el.routeTabs.innerHTML = ROUTES.map((r) => `
       <button class="route-tab${r.id === g.routeId ? ' active' : ''}" data-route="${r.id}">
-        ${r.name}<small>${r.length} m · ${r.sub}</small>
+        ${r.name}<small>${(r.length / 1000).toFixed(0)} km · ${r.sub}</small>
       </button>`).join('');
     this.el.routeTabs.querySelectorAll('[data-route]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -274,7 +279,7 @@ export class UI {
     const best = g.records.best?.[r.id];
     const rec = best ? `MEJOR: <b>${formatTime(best.time)}</b> (${best.place}°)` : 'SIN MARCA TODAVÍA';
     const weather = r.rain ? 'LLUVIA' : r.night ? 'NOCHE' : r.weather === 'sunset' ? 'ATARDECER' : 'DÍA';
-    this.el.routeInfo.innerHTML = `<b>${r.full}</b> · ${r.sub} · ${r.length} m · ${weather}<br>${r.desc}<br>Tráfico: ${r.traffic} vehículos · ${rec}`;
+    this.el.routeInfo.innerHTML = `<b>${r.full}</b> · ${r.sub} · ${(r.length / 1000).toFixed(0)} km · ${weather} · <b>10-15 min</b><br>${r.desc}<br>Tráfico pesado y baches · ${rec}`;
   }
 
   renderDifficulties() {
@@ -522,7 +527,7 @@ export class UI {
           <div class="pi-cell"><span>RUTA</span><b>${h.route.name}${g.cup?.active ? ' · C' + (g.cup.stage + 1) + '/4' : ''}</b></div>
           <div class="pi-cell"><span>POSICIÓN</span><b>${h.rank}° / ${h.total}</b></div>
           <div class="pi-cell"><span>TIEMPO</span><b>${formatTime(g.raceTime)}</b></div>
-          <div class="pi-cell"><span>FALTAN</span><b>${Math.max(0, Math.ceil(h.raceDistance - h.distance))} m</b></div>
+          <div class="pi-cell"><span>FALTAN</span><b>${formatDistance(h.raceDistance - h.distance)}</b></div>
           <div class="pi-cell"><span>MONEDAS</span><b>🪙 ${g.records.coins || 0}</b></div>
           <div class="pi-cell"><span>MEJOR RUTA</span><b>${best ? formatTime(best.time) : '—'}</b></div>`;
       }
@@ -540,8 +545,8 @@ export class UI {
     const cup = res.cup || null;
     if (modal) {
       modal.classList.remove('place-1', 'place-2', 'place-3');
-      const podiumPlace = cup?.complete ? (cup.champion ? 1 : 2) : res.place;
-      if (podiumPlace <= 3) modal.classList.add(`place-${podiumPlace}`);
+      const podiumPlace = res.eliminated ? 0 : (cup?.complete ? (cup.champion ? 1 : 2) : res.place);
+      if (podiumPlace >= 1 && podiumPlace <= 3) modal.classList.add(`place-${podiumPlace}`);
     }
     this.el.countdown.classList.add('hidden');
     this.el.speedFx?.classList.remove('fast', 'boost');
@@ -550,7 +555,10 @@ export class UI {
     document.body.classList.remove('racing');
     let title = res.place === 1 ? '¡PRIMER PUESTO!' : res.place === 2 ? '¡SEGUNDO PUESTO!' : res.place === 3 ? '¡TERCER PUESTO!' : `PUESTO ${res.place}°`;
     let kicker = res.place === 1 ? '¡CAMPEÓN DE LA CARRERA!' : 'META';
-    if (cup?.complete) {
+    if (res.eliminated) {
+      title = '☠️ ELIMINADO';
+      kicker = 'TE MATARON · FUERA DE CARRERA';
+    } else if (cup?.complete) {
       title = cup.champion ? '¡CAMPEÓN DE LA COPA!' : 'COPA TERMINADA';
       kicker = `COPA DEL BARRIO · ${cup.totalStages} FECHAS`;
     } else if (cup) {
@@ -565,8 +573,8 @@ export class UI {
       <div class="res-stat"><b>${res.hits}</b><span>GOLPES</span></div>
       <div class="res-stat"><b>${res.topSpeed}</b><span>KM/H MÁX</span></div>`;
     $('resultsBoard').innerHTML = (res.board || []).slice(0, 6).map((row) => `
-      <div class="res-row${row.isPlayer ? ' me' : ''}">
-        <span class="rp">${row.place}°</span>
+      <div class="res-row${row.isPlayer ? ' me' : ''}${row.dead ? ' dead' : ''}">
+        <span class="rp">${row.dead ? '☠' : row.place + '°'}</span>
         <span class="rn">${row.name}</span>
         <span class="rt">${row.time ? formatTime(row.time) : '—'}</span>
       </div>`).join('');
@@ -609,7 +617,9 @@ export class UI {
       <div class="help-tip"><b>ARMAS · 21 OBJETOS:</b> pasá por encima de los brillantes para agarrarlos. 🪵 Palo, ⛓️ Cadena, 🔨 Martillo, 🪖 Casco (escudo), 🩴 Chancla, 🥒 Pepino, 📣 Bocina (área), 🍗 Presa de Pavo (cura vida), 🧯 Extintor (área + frena), 🪑 Silla, ⚡ Taser (aturde), 🥓 Mortadela, 🧱 Ladrillo, 🐟 Pescado (frena), 🍳 Sartén, 🚿 Manguera (área + frena), 🧹 Rastrillo (frena), 🥖 Bolillo, 🎈 Globo (área + frena), 💣 Bomba (aturde en área) y 🍌 Plátano (resbala y frena).</div>
       <div class="help-tip"><b>NITRO:</b> con ESPACIO o el botón 🔥 acelerás al máximo; se recarga solo. La bocina/pepo de guerra de la tecla F empuja a los rivales cercanos.</div>
       <div class="help-tip"><b>GOLPE CARGADO:</b> mantené Q/E (o el botón 👊) para cargar el golpe; al soltar pega mucho más duro y, si la carga es suficiente, <b>desmonta al rival</b>. Los grandotes y gorditos aguantan más; los chiquitos y flacos salen volando más fácil, pero su moto corre y acelera un poco más.</div>
-      <div class="help-tip"><b>OJO:</b> si te tiran al piso volvés en un par de segundos. Si agarrás el casco te protege el siguiente golpe. En la ruta nocturna caen rayos...</div>
+      <div class="help-tip"><b>OJO:</b> con un par de golpes o un objeto muy duro (palo, martillo, silla, sartén, ladrillo) te tiran de la moto; si te tiran al piso volvés en un par de segundos, pero <b>si te matan (vida en 0) quedás fuera y no te levantás más</b>. Si agarrás el casco te protege el siguiente golpe. En la ruta nocturna caen rayos...</div>
+      <div class="help-tip"><b>RUTAS LARGAS (10-15 MIN):</b> las carreras duran 41-55 km. Cuidado con el tráfico pesado y los <b>baches</b>: los hondos te hacen volar de la moto y los superficiales te merman la velocidad. Esquivarlos también hace la diferencia.</div>
+      <div class="help-tip" style="opacity:.78"><b>CRÉDITOS 3D:</b> motos de Poly by Google, Paul Spooner y jeremy vía Poly Pizza (CC BY 4.0); pilotos Quaternius (CC0).</div>
       <div class="help-tip"><b>MANDO:</b> RT acelerar, LT frenar, stick manejar, X/B golpear izquierda/derecha, A nitro, Y bocina.</div>`;
     this.el.helpModal.classList.remove('hidden');
     this.audio.ui();
@@ -781,8 +791,8 @@ export class UI {
         ? 'GOLPE · MANTENÉ'
         : charge >= 0.55 ? '¡GOLPE DEMOLEDOR!' : 'CARGANDO GOLPE…';
     }
-    const remaining = Math.max(0, Math.ceil(h.raceDistance - h.distance));
-    this.el.distLeft.textContent = remaining > 0 ? `FALTAN ${remaining} m` : '¡META!';
+    const remaining = Math.max(0, h.raceDistance - h.distance);
+    this.el.distLeft.textContent = remaining > 0.5 ? `FALTAN ${formatDistance(remaining)}` : '¡META!';
     // barra de derrape / nitro visual en velocidad
     if (p) {
       this.el.speedNum.style.color = p.boosting ? '#66e5ff' : h.crashed ? '#ff7766' : '#ffd23f';
@@ -819,10 +829,18 @@ export class UI {
         this.el.draftHint.classList.remove('sling');
       }
     }
-    // banner de caída
+    // banner de caída / eliminado
     if (h.crashed) {
       this.el.crashBanner.classList.remove('hidden');
-      this.el.crashTimer.textContent = Math.max(0, h.crashTimer).toFixed(1);
+      if (h.dead) {
+        if (this.el.crashMsg) this.el.crashMsg.textContent = '☠️ ELIMINADO · QUEDÁS FUERA';
+        this.el.crashTimer.textContent = '';
+        if (this.el.crashUnit) this.el.crashUnit.textContent = '';
+      } else {
+        if (this.el.crashMsg) this.el.crashMsg.textContent = '¡CAÍDO! VOLVÉS EN';
+        this.el.crashTimer.textContent = Math.max(0, h.crashTimer).toFixed(1);
+        if (this.el.crashUnit) this.el.crashUnit.textContent = 's';
+      }
     } else {
       this.el.crashBanner.classList.add('hidden');
     }
@@ -834,7 +852,7 @@ export class UI {
     const html = list.map((r, i) => {
       const hpPct = Math.max(0, Math.min(100, (r.hp / r.maxHp) * 100));
       const accent = r.isPlayer ? '#ffd23f' : hexCss(r.cfg.bikeColor);
-      return `<div class="leader-row${r.isPlayer ? ' me' : ''}${r.crashed ? ' down' : ''}" style="--accent:${accent}">
+      return `<div class="leader-row${r.isPlayer ? ' me' : ''}${r.crashed ? ' down' : ''}${r.dead ? ' dead' : ''}" style="--accent:${accent}">
         <span class="lr-pos">${r.finished ? r.finishPlace : i + 1}</span>
         <span class="lr-name">${r.cfg.name.split(' ')[0]}</span>
         <span class="lr-hp"><i style="width:${hpPct.toFixed(0)}%"></i></span>

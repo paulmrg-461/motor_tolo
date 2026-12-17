@@ -3,6 +3,7 @@
 //  Todo construido con geometrías Three.js: cero texturas externas.
 // ============================================================
 import * as THREE from 'three';
+import { createBikeInstance, pickBikeModelId } from './bikeModels.js';
 
 const matCache = new Map();
 
@@ -107,7 +108,7 @@ function makeWheel(radius = 0.34, width = 0.14, accent = 0xffd23f) {
   return g;
 }
 
-export function makeBike(cfg, opts = {}) {
+function makeProceduralBike(cfg, opts = {}) {
   const root = new THREE.Group();
   const lean = new THREE.Group();
   root.add(lean);
@@ -284,6 +285,87 @@ export function makeBike(cfg, opts = {}) {
   root.userData.bike = {
     lean, wheelF, wheelR: wheelRR, flame, bodyMat, accentMat, style, shadow,
     long, headlight: null, headGlow, tailGlow, beam, lightPool,
+    modelId: 'procedural',
+    fit: {
+      seatY: 0.92, seatZ: 0.25,
+      grips: {
+        left: new THREE.Vector3(-0.44, 1.1, -0.46),
+        right: new THREE.Vector3(0.44, 1.1, -0.46),
+      },
+    },
+  };
+  return root;
+}
+
+// Moto con modelo GLB (Poly Pizza CC BY 4.0). Si los modelos aún no están
+// cargados o fallaron, usa la moto procedural original como respaldo.
+export function makeBike(cfg, opts = {}) {
+  const color = opts.color ?? cfg.bikeColor ?? 0xe8352f;
+  const accent = opts.accent ?? cfg.bikeAccent ?? 0xffd23f;
+  const modelId = pickBikeModelId(cfg, opts);
+  const inst = createBikeInstance(modelId, color, accent);
+  if (!inst) return makeProceduralBike(cfg, opts);
+
+  const style = cfg.bikeStyle || 'sport';
+  const def = inst.def;
+  const root = new THREE.Group();
+  const lean = new THREE.Group();
+  root.add(lean);
+  lean.add(inst.root);
+
+  // Grupos de rueda (referencias para el giro/animación del juego)
+  const wheelF = new THREE.Group();
+  wheelF.position.set(0, def.wheelF.y, def.wheelF.z);
+  lean.add(wheelF);
+  const wheelR = new THREE.Group();
+  wheelR.position.set(0, def.wheelR.y, def.wheelR.z);
+  lean.add(wheelR);
+
+  // Llama de nitro en el escape
+  const flame = mesh(
+    new THREE.ConeGeometry(0.085, 0.58, 8),
+    new THREE.MeshBasicMaterial({ color: 0x66d9ff, transparent: true, opacity: 0.86, depthWrite: false, blending: THREE.AdditiveBlending }),
+    def.exhaust.x, def.exhaust.y, def.exhaust.z + 0.18
+  );
+  flame.rotation.x = Math.PI / 2;
+  flame.visible = false;
+  lean.add(flame);
+
+  // Halos de farol y luz trasera
+  const headGlow = new THREE.Sprite(getGlowMat('warm'));
+  headGlow.position.set(0, def.head.y, def.head.z);
+  headGlow.scale.set(0.96, 0.96, 1);
+  lean.add(headGlow);
+  const tailGlow = new THREE.Sprite(getGlowMat('red'));
+  tailGlow.position.set(0, def.tail.y, def.tail.z);
+  tailGlow.scale.set(0.5, 0.5, 1);
+  lean.add(tailGlow);
+
+  // Haz delantero nocturno y charco de luz
+  const beam = mesh(
+    new THREE.ConeGeometry(2.25, 9.2, 14, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffeec2, transparent: true, opacity: 0.075, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+    0, def.head.y - 0.04, def.head.z - 4.15
+  );
+  beam.rotation.x = Math.PI / 2;
+  beam.visible = false;
+  lean.add(beam);
+  const lightPool = mesh(new THREE.PlaneGeometry(5.0, 10.0), getLightPoolMat(), 0, 0.035, def.head.z - 3.85);
+  lightPool.rotation.x = -Math.PI / 2;
+  lightPool.visible = false;
+  root.add(lightPool);
+
+  // Sombra suave de contacto
+  const shadow = mesh(new THREE.PlaneGeometry(1.55, 2.75), getShadowMat(), 0, 0.016, 0);
+  shadow.rotation.x = -Math.PI / 2;
+  root.add(shadow);
+
+  root.userData.bike = {
+    lean, wheelF, wheelR, flame,
+    bodyMat: inst.bodyMat, accentMat: inst.accentMat,
+    paintMats: inst.paintMats, accentMats: inst.accentMats,
+    style, shadow, long: 1, headlight: null, headGlow, tailGlow, beam, lightPool,
+    modelId: inst.modelId, fit: inst.fit, topY: 1.32, rearZ: def.tail.z,
   };
   return root;
 }
@@ -291,8 +373,16 @@ export function makeBike(cfg, opts = {}) {
 export function paintBike(bikeRoot, color, accent) {
   const b = bikeRoot?.userData?.bike;
   if (!b) return;
-  b.bodyMat.color.set(color);
-  b.accentMat.color.set(accent);
+  const paints = b.paintMats || (b.bodyMat ? [b.bodyMat] : []);
+  for (const m of paints) {
+    if (!m) continue;
+    if (m.userData?.tintUniform) m.userData.tintUniform.value.set(color);
+    m.color.set(color);
+  }
+  const accents = b.accentMats || (b.accentMat ? [b.accentMat] : []);
+  for (const m of accents) if (m) m.color.set(accent);
+  if (b.bodyMat) b.bodyMat.color.set(color);
+  if (b.accentMat) b.accentMat.color.set(accent);
 }
 
 // ------------------------------------------------------------
@@ -587,49 +677,317 @@ export function makePickupMesh(type) {
   return g;
 }
 
-// Carro de tráfico simple para la carretera
-export function makeTrafficCar(colors = [0x2f6df6, 0xe8352f, 0xf1c40f, 0xecf0f1, 0x2ecc71]) {
-  const g = new THREE.Group();
-  const color = colors[(Math.random() * colors.length) | 0];
-  const bodyMat = new THREE.MeshPhysicalMaterial({
-    color, roughness: 0.3, metalness: 0.35, clearcoat: 0.75, clearcoatRoughness: 0.16, envMapIntensity: 1.1,
+// ------------------------------------------------------------
+//  Autos de tráfico más reales (silueta extruida, vidrios,
+//  rines, luces, espejos, placas y variantes: sedán, hatch,
+//  camioneta, pickup y taxi). Geometrías y materiales compartidos.
+// ------------------------------------------------------------
+const CAR_DEFS = {
+  sedan: {
+    W: 1.82, L: 4.46, wr: 0.33, wz: 1.36,
+    prof: [[-2.2, 0.34], [-2.24, 0.62], [-2.08, 0.86], [-1.05, 0.98], [-0.52, 1.42], [0.55, 1.45], [1.2, 1.02], [2.04, 0.92], [2.2, 0.62], [2.12, 0.34]],
+  },
+  hatch: {
+    W: 1.76, L: 4.02, wr: 0.32, wz: 1.24,
+    prof: [[-1.98, 0.34], [-2.02, 0.64], [-1.86, 0.86], [-0.98, 0.97], [-0.48, 1.43], [0.95, 1.46], [1.62, 1.05], [1.94, 0.86], [1.98, 0.58], [1.92, 0.34]],
+  },
+  suv: {
+    W: 1.95, L: 4.68, wr: 0.39, wz: 1.38,
+    prof: [[-2.28, 0.42], [-2.34, 0.76], [-2.16, 1.02], [-1.08, 1.12], [-0.58, 1.72], [1.15, 1.75], [1.52, 1.24], [2.2, 1.14], [2.33, 0.78], [2.25, 0.42]],
+    rails: true,
+  },
+  pickup: {
+    W: 1.94, L: 4.86, wr: 0.38, wz: 1.5,
+    prof: [[-2.38, 0.42], [-2.44, 0.78], [-2.26, 1.05], [-1.18, 1.14], [-0.66, 1.72], [0.25, 1.75], [0.42, 1.2], [2.3, 1.16], [2.42, 0.78], [2.34, 0.42]],
+    bed: true,
+  },
+  taxi: {
+    W: 1.82, L: 4.48, wr: 0.33, wz: 1.36, taxi: true,
+    prof: [[-2.21, 0.34], [-2.25, 0.62], [-2.09, 0.86], [-1.06, 0.98], [-0.52, 1.43], [0.55, 1.46], [1.21, 1.02], [2.05, 0.92], [2.21, 0.62], [2.13, 0.34]],
+  },
+};
+
+const CAR_CACHE = { geos: {}, mats: {}, template: {} };
+const CAR_INKS = [0xf4f5f7, 0xf4f5f7, 0xe2e5ea, 0xc3c9d1, 0x9aa2ad, 0x2f74bd, 0xc93f36, 0x2f8b5a, 0xd98128, 0xe8bc23, 0x3d434e];
+
+function carMat(key, make) {
+  if (!CAR_CACHE.mats[key]) CAR_CACHE.mats[key] = make();
+  return CAR_CACHE.mats[key];
+}
+
+function extrudedCarBody(prof, width) {
+  const shape = new THREE.Shape();
+  shape.moveTo(prof[0][0], prof[0][1]);
+  for (let i = 1; i < prof.length; i++) shape.lineTo(prof[i][0], prof[i][1]);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: width, bevelEnabled: true, bevelThickness: 0.045, bevelSize: 0.05,
+    bevelSegments: 2, steps: 1, curveSegments: 3,
   });
-  const dark = mat(0x14171d, { roughness: 0.55, metalness: 0.45, envMapIntensity: 0.8 });
-  const glass = mat(0xa9d8ff, { roughness: 0.07, transparent: true, opacity: 0.42, metalness: 0.15, envMapIntensity: 1.2 });
-  const body = mesh(new THREE.BoxGeometry(1.75, 0.55, 3.8), bodyMat, 0, 0.56, 0);
+  geo.rotateY(-Math.PI / 2);
+  geo.translate(width / 2, 0, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function slopeGlassData(p0, p1, width, thick) {
+  const dz = p1[0] - p0[0], dy = p1[1] - p0[1];
+  const len = Math.hypot(dz, dy);
+  return {
+    geo: new THREE.BoxGeometry(width, len * 0.92, thick),
+    y: (p0[1] + p1[1]) / 2,
+    z: (p0[0] + p1[0]) / 2,
+    rx: Math.atan2(dz, dy),
+  };
+}
+
+function carGeos(style) {
+  if (CAR_CACHE.geos[style]) return CAR_CACHE.geos[style];
+  const def = CAR_DEFS[style] || CAR_DEFS.sedan;
+  const W = def.W, L = def.L, p = def.prof;
+  const g = {};
+  g.body = extrudedCarBody(p, W * 0.93);
+  g.wh = [p[3][0], p[3][1], p[4][0], p[4][1], p[5][0], p[5][1], p[6][0], p[6][1]];
+  const tireMat = carMat('tire', () => new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.88, metalness: 0.05 }));
+  const rimMat = carMat('rim', () => new THREE.MeshStandardMaterial({ color: 0xc4cbd5, roughness: 0.24, metalness: 0.88, envMapIntensity: 1.3 }));
+  const hubMat = carMat('hub', () => new THREE.MeshStandardMaterial({ color: 0x6f757f, roughness: 0.4, metalness: 0.7 }));
+  const darkMat = carMat('dark', () => new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.58, metalness: 0.35, envMapIntensity: 0.8 }));
+  const glassMat = carMat('glass', () => new THREE.MeshStandardMaterial({ color: 0x1b2c3c, roughness: 0.08, metalness: 0.25, transparent: true, opacity: 0.62, envMapIntensity: 1.35 }));
+  const headMat = carMat('head', () => new THREE.MeshStandardMaterial({ color: 0xfff6d6, emissive: 0xffe6a1, emissiveIntensity: 1.6, roughness: 0.2 }));
+  const tailMat = carMat('tail', () => new THREE.MeshStandardMaterial({ color: 0xff3a2f, emissive: 0xff1a12, emissiveIntensity: 1.7, roughness: 0.25 }));
+  const plateMat = carMat('plate', () => new THREE.MeshStandardMaterial({ color: 0xf2e9b8, roughness: 0.6 }));
+  g.tireMat = tireMat; g.rimMat = rimMat; g.hubMat = hubMat; g.darkMat = darkMat;
+  g.glassMat = glassMat; g.headMat = headMat; g.tailMat = tailMat; g.plateMat = plateMat;
+  // geometrías compartidas por estilo (se reutilizan en cada auto)
+  const sideZ0 = p[3][0] + (p[4][0] - p[3][0]) * 0.34;
+  const sideZ1 = p[6][0] - (p[6][0] - p[5][0]) * 0.3;
+  const sideLen = Math.max(0.75, (sideZ1 - sideZ0) * 0.84);
+  const sideH = Math.max(0.26, (p[4][1] - p[3][1]) * 0.68);
+  const sideY = p[3][1] + (p[4][1] - p[3][1]) * 0.56;
+  g.sideGeo = new THREE.BoxGeometry(0.025, sideH, sideLen);
+  g.side = { y: sideY, z: (sideZ0 + sideZ1) / 2 };
+  g.ws = slopeGlassData([p[3][0], p[3][1]], [p[4][0], p[4][1]], W * 0.8, 0.045);
+  g.rw = slopeGlassData([p[5][0], p[5][1]], [p[6][0], p[6][1]], W * 0.78, 0.045);
+  g.tireGeo = new THREE.CylinderGeometry(def.wr, def.wr, 0.23, 18);
+  g.rimGeo = new THREE.CylinderGeometry(def.wr * 0.6, def.wr * 0.6, 0.235, 14);
+  g.hubGeo = new THREE.CylinderGeometry(def.wr * 0.2, def.wr * 0.2, 0.24, 10);
+  g.grilleGeo = new THREE.BoxGeometry(W * 0.46, 0.16, 0.06);
+  g.bumperGeo = new THREE.BoxGeometry(W * 0.92, 0.15, 0.12);
+  g.lightGeo = new THREE.BoxGeometry(0.42, 0.15, 0.07);
+  g.tailGeo = new THREE.BoxGeometry(0.45, 0.14, 0.07);
+  g.plateGeoR = new THREE.BoxGeometry(0.42, 0.14, 0.025);
+  g.plateGeoF = new THREE.BoxGeometry(0.38, 0.12, 0.025);
+  g.mirrorGeo = new THREE.BoxGeometry(0.16, 0.09, 0.13);
+  g.pillarGeo = new THREE.BoxGeometry(0.04, sideH * 1.04, 0.13);
+  if (def.taxi) {
+    g.signGeo = new THREE.BoxGeometry(0.62, 0.16, 0.22);
+    g.stripeGeo = new THREE.BoxGeometry(0.025, 0.13, L * 0.72);
+  } else if (def.rails) {
+    g.railGeo = new THREE.BoxGeometry(0.06, 0.05, (p[5][0] - p[4][0]) * 0.92);
+  } else if (def.bed) {
+    g.bedFloorGeo = new THREE.BoxGeometry(W * 0.82, 0.05, 1.56);
+    g.tailgateGeo = new THREE.BoxGeometry(W * 0.86, 0.4, 0.06);
+  }
+  g.shadowGeo = new THREE.PlaneGeometry(W + 1.25, L + 1.0);
+  CAR_CACHE.geos[style] = g;
+  return g;
+}
+
+export function makeTrafficCar(colors = [0x2f6df6, 0xe8352f, 0xf1c40f, 0xecf0f1, 0x2ecc71], forcedStyle = null) {
+  const roll = Math.random();
+  const style = forcedStyle || (roll < 0.42 ? 'sedan' : roll < 0.58 ? 'hatch' : roll < 0.76 ? 'suv' : roll < 0.9 ? 'pickup' : 'taxi');
+  const def = CAR_DEFS[style] || CAR_DEFS.sedan;
+  const geos = carGeos(style);
+  const g = new THREE.Group();
+  let color;
+  if (def.taxi) color = 0xf4c218;
+  else if (Array.isArray(colors) && colors.length && !forcedStyle && Math.random() < 0.22) color = colors[(Math.random() * colors.length) | 0];
+  else color = CAR_INKS[(Math.random() * CAR_INKS.length) | 0];
+  const bodyMat = carMat('body_' + color, () => new THREE.MeshPhysicalMaterial({
+    color, roughness: 0.27, metalness: 0.38, clearcoat: 0.85, clearcoatRoughness: 0.12, envMapIntensity: 1.2,
+  }));
+  const W = def.W, L = def.L, p = def.prof;
+  const body = new THREE.Mesh(geos.body, bodyMat);
+  body.position.y = 0.02;
   g.add(body);
-  const cabin = mesh(new THREE.BoxGeometry(1.58, 0.5, 1.95), bodyMat, 0, 1.02, 0.1);
-  g.add(cabin);
-  const windshield = mesh(new THREE.BoxGeometry(1.42, 0.34, 0.05), glass, 0, 1.05, -0.89);
-  windshield.rotation.x = -0.18;
-  g.add(windshield);
-  const rearGlass = mesh(new THREE.BoxGeometry(1.42, 0.31, 0.05), glass, 0, 1.04, 1.09);
-  g.add(rearGlass);
+
+  // vidrios: parabrisas y luneta inclinados + ventanas laterales
+  const ws = new THREE.Mesh(geos.ws.geo, geos.glassMat);
+  ws.position.set(0, geos.ws.y, geos.ws.z); ws.rotation.x = geos.ws.rx; g.add(ws);
+  const rw = new THREE.Mesh(geos.rw.geo, geos.glassMat);
+  rw.position.set(0, geos.rw.y, geos.rw.z); rw.rotation.x = geos.rw.rx; g.add(rw);
+  for (const sx of [-1, 1]) {
+    const sw = new THREE.Mesh(geos.sideGeo, geos.glassMat);
+    sw.position.set(sx * (W * 0.465 + 0.045), geos.side.y, geos.side.z);
+    g.add(sw);
+    const pillar = new THREE.Mesh(geos.pillarGeo, bodyMat);
+    pillar.position.set(sx * (W * 0.465 + 0.056), geos.side.y, geos.side.z - 0.03);
+    g.add(pillar);
+  }
+
+  // ruedas con caucho, rin y tapacubos
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      const wheel = mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.2, 12), dark, sx * 0.86, 0.34, sz * 1.2);
-      wheel.rotation.z = Math.PI / 2;
-      g.add(wheel);
+      const wx = sx * (W * 0.5 - 0.035), wz = sz * def.wz, wy = def.wr;
+      const tire = new THREE.Mesh(geos.tireGeo, geos.tireMat);
+      tire.rotation.z = Math.PI / 2; tire.position.set(wx, wy, wz); g.add(tire);
+      const rim = new THREE.Mesh(geos.rimGeo, geos.rimMat);
+      rim.rotation.z = Math.PI / 2; rim.position.set(wx + sx * 0.005, wy, wz); g.add(rim);
+      const hub = new THREE.Mesh(geos.hubGeo, geos.hubMat);
+      hub.rotation.z = Math.PI / 2; hub.position.set(wx + sx * 0.01, wy, wz); g.add(hub);
     }
   }
-  const lightMat = mat(0xfff1ba, { emissive: 0xffe08a, emissiveIntensity: 1.2 });
-  const tailMat = mat(0xff2d2d, { emissive: 0xff1a1a, emissiveIntensity: 1.5 });
+
+  // paragolpes, parrilla, espejos, placas y luces
+  const frontZ = p[1][0], rearZ = p[8][0];
+  const grille = new THREE.Mesh(geos.grilleGeo, geos.darkMat);
+  grille.position.set(0, p[1][1] + 0.04, frontZ - 0.02); g.add(grille);
+  const bumperF = new THREE.Mesh(geos.bumperGeo, geos.darkMat);
+  bumperF.position.set(0, p[0][1] + 0.12, frontZ + 0.02); g.add(bumperF);
+  const bumperR = new THREE.Mesh(geos.bumperGeo, geos.darkMat);
+  bumperR.position.set(0, p[9][1] + 0.12, rearZ - 0.02); g.add(bumperR);
+  const headY = (p[1][1] + p[2][1]) / 2 + 0.05;
   for (const sx of [-1, 1]) {
-    g.add(mesh(new THREE.BoxGeometry(0.36, 0.15, 0.05), lightMat, sx * 0.55, 0.62, -1.91));
-    g.add(mesh(new THREE.BoxGeometry(0.34, 0.14, 0.05), tailMat, sx * 0.55, 0.64, 1.91));
+    const hl = new THREE.Mesh(geos.lightGeo, geos.headMat);
+    hl.position.set(sx * W * 0.31, headY, p[2][0] - 0.035); g.add(hl);
+    const tl = new THREE.Mesh(geos.tailGeo, geos.tailMat);
+    tl.position.set(sx * W * 0.31, p[7][1] - 0.1, p[7][0] + 0.035); g.add(tl);
+    const mirror = new THREE.Mesh(geos.mirrorGeo, bodyMat);
+    mirror.position.set(sx * (W * 0.5 + 0.08), p[3][1] + 0.14, p[3][0] + (p[4][0] - p[3][0]) * 0.4);
+    g.add(mirror);
   }
-  const shadow = mesh(new THREE.PlaneGeometry(3.1, 5.4), getShadowMat(), 0, 0.018, 0);
-  shadow.rotation.x = -Math.PI / 2;
+  const plateR = new THREE.Mesh(geos.plateGeoR, geos.plateMat);
+  plateR.position.set(0, p[8][1] * 0.76, p[8][0] + 0.045); g.add(plateR);
+  const plateF = new THREE.Mesh(geos.plateGeoF, geos.plateMat);
+  plateF.position.set(0, p[0][1] + 0.2, frontZ - 0.045); g.add(plateF);
+
+  if (def.taxi) {
+    const signMat = carMat('taxiSign', () => new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xffd23f, emissiveIntensity: 1.1, roughness: 0.4 }));
+    const sign = new THREE.Mesh(geos.signGeo, signMat);
+    sign.position.set(0, p[4][1] + 0.11, (p[4][0] + p[5][0]) / 2); g.add(sign);
+    for (const sx of [-1, 1]) {
+      const stripe = new THREE.Mesh(geos.stripeGeo, geos.darkMat);
+      stripe.position.set(sx * (W * 0.5 + 0.01), 0.72, 0.05); g.add(stripe);
+    }
+  } else if (def.rails) {
+    for (const sx of [-1, 1]) {
+      const rail = new THREE.Mesh(geos.railGeo, geos.darkMat);
+      rail.position.set(sx * W * 0.35, p[4][1] + 0.06, (p[4][0] + p[5][0]) / 2); g.add(rail);
+    }
+  } else if (def.bed) {
+    const bedFloor = new THREE.Mesh(geos.bedFloorGeo, geos.darkMat);
+    bedFloor.position.set(0, p[7][1] - 0.02, p[7][0] - 0.5); g.add(bedFloor);
+    const tailgate = new THREE.Mesh(geos.tailgateGeo, bodyMat);
+    tailgate.position.set(0, p[7][1] + 0.16, p[8][0] - 0.04); g.add(tailgate);
+  }
+
+  const shadow = new THREE.Mesh(geos.shadowGeo, getShadowMat());
+  shadow.position.y = 0.02; shadow.rotation.x = -Math.PI / 2;
   g.add(shadow);
-  // halos suaves de faros y luces traseras
   const hglow = new THREE.Sprite(getGlowMat('warm'));
-  hglow.position.set(0, 0.64, -1.98);
+  hglow.position.set(0, headY + 0.02, p[1][0] - 0.12);
   hglow.scale.set(1.25, 1.25, 1);
   g.add(hglow);
   const tglow = new THREE.Sprite(getGlowMat('red'));
-  tglow.position.set(0, 0.66, 1.98);
+  tglow.position.set(0, p[7][1] - 0.08, p[8][0] + 0.14);
   tglow.scale.set(0.85, 0.85, 1);
   g.add(tglow);
+  const bodyBox = new THREE.Box3(new THREE.Vector3(-W * 0.5, 0, -L * 0.5), new THREE.Vector3(W * 0.5, p[4][1] + 0.18, L * 0.5));
+  g.userData.carInfo = {
+    style, halfW: W * 0.5, halfL: L * 0.5, len: L, width: W,
+    height: p[4][1], lights: { headY, frontZ, rearZ },
+  };
+  return g;
+}
+
+// ------------------------------------------------------------
+//  Baches de la carretera: textura irregular compartida
+// ------------------------------------------------------------
+let _potholeGeos = null, _potholeMats = {};
+function potholeTexture(deep) {
+  const S = 160;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, S, S);
+  const cx = S / 2, cy = S / 2;
+  const rnd = (seed => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; })(deep ? 7331 : 4421);
+  const poly = (radius, jitter, n) => {
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const r = radius * (1 - jitter + rnd() * jitter * 2);
+      pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+    }
+    return pts;
+  };
+  const trace = (pts) => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+  };
+  // borde roto de asfalto
+  ctx.fillStyle = deep ? 'rgba(96,88,76,0.9)' : 'rgba(88,83,75,0.85)';
+  trace(poly(S * 0.47, 0.13, 15)); ctx.fill();
+  ctx.fillStyle = deep ? 'rgba(34,31,28,0.98)' : 'rgba(44,41,37,0.95)';
+  trace(poly(S * 0.39, 0.14, 15)); ctx.fill();
+  // hueco profundo
+  const grd = ctx.createRadialGradient(cx, cy, 2, cx, cy, S * 0.33);
+  if (deep) {
+    grd.addColorStop(0, 'rgba(2,3,4,1)');
+    grd.addColorStop(0.65, 'rgba(10,11,13,0.98)');
+    grd.addColorStop(1, 'rgba(32,30,27,0.9)');
+  } else {
+    grd.addColorStop(0, 'rgba(12,13,15,0.95)');
+    grd.addColorStop(1, 'rgba(45,42,37,0.8)');
+  }
+  ctx.fillStyle = grd;
+  trace(poly(S * 0.34, 0.16, 13)); ctx.fill();
+  // grietas
+  ctx.strokeStyle = 'rgba(10,10,12,0.85)';
+  ctx.lineWidth = 2.2;
+  for (let i = 0; i < (deep ? 9 : 6); i++) {
+    const a = rnd() * Math.PI * 2;
+    let r = S * 0.34;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    for (let k = 0; k < 3; k++) {
+      r += S * (0.06 + rnd() * 0.06);
+      const aa = a + (rnd() - 0.5) * 0.45;
+      ctx.lineTo(cx + Math.cos(aa) * r, cy + Math.sin(aa) * r);
+    }
+    ctx.stroke();
+  }
+  if (deep) {
+    // brillo de agua en el fondo
+    ctx.fillStyle = 'rgba(90,140,170,0.18)';
+    ctx.beginPath();
+    ctx.ellipse(cx - S * 0.03, cy + S * 0.03, S * 0.11, S * 0.045, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+export function makePotholeMesh(deep = false) {
+  if (!_potholeGeos) _potholeGeos = new THREE.PlaneGeometry(1.95, 2.35);
+  const key = deep ? 'deep' : 'shallow';
+  if (!_potholeMats[key]) {
+    _potholeMats[key] = new THREE.MeshBasicMaterial({
+      map: potholeTexture(deep), transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    });
+  }
+  const g = new THREE.Group();
+  const plane = new THREE.Mesh(_potholeGeos, _potholeMats[key]);
+  plane.rotation.x = -Math.PI / 2;
+  plane.position.y = 0.034;
+  g.add(plane);
+  if (deep) g.scale.setScalar(1.06);
+  g.userData.deep = deep;
   return g;
 }
 
