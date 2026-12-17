@@ -61,6 +61,13 @@ function loadRecords() {
           armor: Number.isInteger(raw.upgrades?.armor) ? clamp(raw.upgrades.armor, 0, MAX_UPGRADE_LEVEL) : 0,
           weapon: Number.isInteger(raw.upgrades?.weapon) ? clamp(raw.upgrades.weapon, 0, MAX_UPGRADE_LEVEL) : 0,
         },
+        settings: {
+          music: Number.isFinite(raw.settings?.music) ? clamp(raw.settings.music, 0, 1) : 0.7,
+          sfx: Number.isFinite(raw.settings?.sfx) ? clamp(raw.settings.sfx, 0, 1) : 0.85,
+          voice: Number.isFinite(raw.settings?.voice) ? clamp(raw.settings.voice, 0, 1) : 0.95,
+          subtitles: raw.settings?.subtitles !== false,
+          muted: raw.settings?.muted === true,
+        },
       };
     }
   } catch (e) { /* noop */ }
@@ -68,6 +75,7 @@ function loadRecords() {
     races: 0, wins: 0, kos: 0, best: {}, riderWins: {},
     lastRider: 0, lastRoute: ROUTES[0].id, difficulty: 'normal', palette: 0,
     coins: 0, upgrades: { engine: 0, armor: 0, weapon: 0 },
+    settings: { music: 0.7, sfx: 0.85, voice: 0.95, subtitles: true, muted: false },
   };
 }
 
@@ -133,6 +141,26 @@ export class Game {
     this._tmpV = new THREE.Vector3();
     this._tmpV2 = new THREE.Vector3();
     this.audio.setVenueAmbience(this.route.id);
+    this.applySettings();
+  }
+
+  applySettings() {
+    const st = this.records.settings || {};
+    this.audio.setVolumes(st.music ?? 0.7, st.sfx ?? 0.85, st.voice ?? 0.95);
+    this.audio.setMuted(!!st.muted);
+    this.ui?.syncMute?.();
+  }
+
+  setSetting(key, value) {
+    const st = this.records.settings || (this.records.settings = {});
+    if (['music', 'sfx', 'voice'].includes(key)) st[key] = clamp(Number(value) || 0, 0, 1);
+    else if (key === 'subtitles') st.subtitles = !!value;
+    else if (key === 'muted') st.muted = !!value;
+    else return false;
+    this.saveRecords();
+    this.applySettings();
+    this.ui?.onSettingChanged?.(key);
+    return true;
   }
 
   // ---------------------------------------------------------

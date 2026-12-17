@@ -24,6 +24,7 @@
       <h1>MOTOR <span>TOLO</span> 3D</h1>
       <p id="loadingText">CARGANDO MOTOS, PILOTOS Y CARRETERAS...</p>
       <div class="load-bar"><div></div></div>
+      <p id="loadingTip" class="loading-tip"></p>
       <small>CREADO POR DEVPAUL · 100% OFFLINE</small>
     </div>
   </div>
@@ -88,18 +89,18 @@
   <!-- Controles táctiles -->
   <div id="touchControls">
     <div class="touch-steer">
-      <button class="tbtn steer" data-touch="left" aria-label="Izquierda">◀</button>
-      <button class="tbtn steer" data-touch="right" aria-label="Derecha">▶</button>
+      <button class="tbtn steer" data-touch="left" aria-label="Izquierda"><span>◀</span><small>IZQ</small></button>
+      <button class="tbtn steer" data-touch="right" aria-label="Derecha"><span>▶</span><small>DER</small></button>
     </div>
     <div class="touch-act">
-      <button class="tbtn hit" data-touch="punchL" aria-label="Golpe izquierda">👊</button>
-      <button class="tbtn hit" data-touch="punchR" aria-label="Golpe derecha">👊</button>
-      <button class="tbtn horn" data-touch="horn" aria-label="Bocina">📣</button>
+      <button class="tbtn hit" data-touch="punchL" aria-label="Golpe izquierda"><span>👊</span><small>GOLPE</small></button>
+      <button class="tbtn hit" data-touch="punchR" aria-label="Golpe derecha"><span>👊</span><small>GOLPE</small></button>
+      <button class="tbtn horn" data-touch="horn" aria-label="Bocina"><span>📣</span><small>BOCINA</small></button>
     </div>
     <div class="touch-drive">
-      <button class="tbtn boost" data-touch="boost" aria-label="Nitro">🔥</button>
-      <button class="tbtn brake" data-touch="brake" aria-label="Frenar">🛑</button>
-      <button class="tbtn accel" data-touch="accel" aria-label="Acelerar">🏍️</button>
+      <button class="tbtn boost" data-touch="boost" aria-label="Nitro"><span>🔥</span><small>NITRO</small></button>
+      <button class="tbtn brake" data-touch="brake" aria-label="Frenar"><span>🛑</span><small>FRENO</small></button>
+      <button class="tbtn accel" data-touch="accel" aria-label="Acelerar"><span>🏍️</span><small>ACELERAR</small></button>
     </div>
   </div>
 
@@ -128,15 +129,21 @@
           <div id="routeTabs"></div>
           <div id="routeInfo"></div>
           <div class="diff-row" id="diffRow"></div>
+          <div id="diffDesc" class="diff-desc"></div>
         </section>
       </div>
       <div class="menu-actions">
         <button id="startBtn" class="big-btn">🔥 ¡ARRIBA AL ASFALTO! <small>ENTER</small></button>
       </div>
+      <div class="menu-hint">
+        <span class="hint-desktop"><kbd>W A S D</kbd> manejar · <kbd>Q / E</kbd> golpear · <kbd>ESPACIO</kbd> nitro · <kbd>F</kbd> bocina · <kbd>P</kbd> pausa</span>
+        <span class="hint-touch">Tocá los botones en pantalla: manejar, acelerar, frenar, nitro, golpear y bocina. Arriba a la derecha está la pausa.</span>
+      </div>
       <div class="menu-footer">
-        <button id="helpBtn" class="ghost-btn">📖 CÓMO SE JUEGA</button>
+        <button id="helpBtn" class="ghost-btn">📖 AYUDA</button>
         <button id="recordsBtn" class="ghost-btn">🏆 RÉCORDS</button>
         <button id="tallerBtn" class="ghost-btn">🛠️ TALLER</button>
+        <button id="settingsBtn" class="ghost-btn">⚙️ AJUSTES</button>
         <button id="muteBtn" class="ghost-btn">🔊 SONIDO</button>
       </div>
     </div>
@@ -144,13 +151,16 @@
 
   <!-- Pausa -->
   <div id="pauseModal" class="overlay hidden">
-    <div class="modal">
+    <div class="modal pause-modal">
       <h2>PAUSA</h2>
-      <p>La carrera está detenida. Tomate un tinto y seguí.</p>
+      <p>La carrera está detenida. Tomate un tinto y seguí cuando quieras.</p>
+      <div id="pauseInfo" class="pause-info"></div>
+      <div class="pause-tip">💡 <b>Rebufo:</b> pegate detrás de un rival para recargar nitro. <b>Honda:</b> salí por un costado y acelerá. <b>Racha:</b> golpeá seguido para multiplicar monedas.</div>
       <div class="modal-actions">
-        <button id="resumeBtn" class="big-btn">SEGUIR CORRIENDO</button>
-        <button id="pauseRestartBtn" class="ghost-btn">REINICIAR CARRERA</button>
-        <button id="pauseMenuBtn" class="ghost-btn">VOLVER AL GARAJE</button>
+        <button id="resumeBtn" class="big-btn">▶ SEGUIR CORRIENDO <small>P / ESC</small></button>
+        <button id="pauseRestartBtn" class="ghost-btn">🔁 REINICIAR CARRERA</button>
+        <button id="pauseMuteBtn" class="ghost-btn">🔊 SONIDO: ON</button>
+        <button id="pauseMenuBtn" class="ghost-btn">🏠 VOLVER AL GARAJE</button>
       </div>
     </div>
   </div>
@@ -164,7 +174,7 @@
       <div id="resultsStats"></div>
       <div id="resultsBoard"></div>
       <div class="modal-actions">
-        <button id="retryBtn" class="big-btn">🔁 CORRER OTRA VEZ</button>
+        <button id="retryBtn" class="big-btn">🔁 CORRER OTRA VEZ <small>ENTER</small></button>
         <button id="resultsMenuBtn" class="ghost-btn">VOLVER AL GARAJE</button>
       </div>
     </div>
@@ -173,6 +183,7 @@
   <!-- Taller / mejoras -->
   <div id="upgradeModal" class="overlay hidden">
     <div class="modal upgrade-modal">
+      <button class="modal-x" id="upgradeXBtn" aria-label="Cerrar taller">✕</button>
       <h2>TALLER DEL BARRIO</h2>
       <p>Gastá las monedas que ganás corriendo, pegando y tumbando rivales.</p>
       <div id="upgradeContent"></div>
@@ -185,6 +196,7 @@
   <!-- Ayuda -->
   <div id="helpModal" class="overlay hidden">
     <div class="modal">
+      <button class="modal-x" id="helpXBtn" aria-label="Cerrar ayuda">✕</button>
       <h2>CÓMO SE JUEGA</h2>
       <div id="helpContent"></div>
       <div class="modal-actions">
@@ -196,10 +208,30 @@
   <!-- Récords -->
   <div id="recordsModal" class="overlay hidden">
     <div class="modal">
+      <button class="modal-x" id="recordsXBtn" aria-label="Cerrar récords">✕</button>
       <h2>RÉCORDS DEL BARRIO</h2>
       <div id="recordsContent"></div>
       <div class="modal-actions">
         <button id="recordsCloseBtn" class="big-btn">LISTO</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ajustes -->
+  <div id="settingsModal" class="overlay hidden">
+    <div class="modal settings-modal">
+      <button class="modal-x" id="settingsXBtn" aria-label="Cerrar ajustes">✕</button>
+      <h2>AJUSTES</h2>
+      <p>Volumen y comodidad. Se guarda para la próxima vez.</p>
+      <div class="settings-list">
+        <label class="setting-line"><span>🎵 Música</span><input id="volMusic" type="range" min="0" max="100" step="1" value="70"><b id="volMusicVal">70</b></label>
+        <label class="setting-line"><span>🔊 Efectos</span><input id="volSfx" type="range" min="0" max="100" step="1" value="85"><b id="volSfxVal">85</b></label>
+        <label class="setting-line"><span>🗣️ Voz</span><input id="volVoice" type="range" min="0" max="100" step="1" value="95"><b id="volVoiceVal">95</b></label>
+        <label class="setting-toggle"><input id="subsToggle" type="checkbox" checked><span>💬 Subtítulos del comentarista</span></label>
+        <label class="setting-toggle"><input id="muteToggle" type="checkbox"><span>🔇 Silenciar todo</span></label>
+      </div>
+      <div class="modal-actions">
+        <button id="settingsCloseBtn" class="big-btn">LISTO</button>
       </div>
     </div>
   </div>

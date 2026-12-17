@@ -51,8 +51,10 @@ export class UI {
       distLeft: $('distLeft'), hudPos: $('hudPos'), hudTime: $('hudTime'), hudRoute: $('hudRoute'), hudHeat: $('hudHeat'),
       riderCard: $('riderCard'), paletteRow: $('paletteRow'), routeTabs: $('routeTabs'),
       riderQuick: $('riderQuick'), riderCount: $('riderCount'),
-      routeInfo: $('routeInfo'), diffRow: $('diffRow'), muteBtn: $('muteBtn'),
+      routeInfo: $('routeInfo'), diffRow: $('diffRow'), diffDesc: $('diffDesc'), muteBtn: $('muteBtn'),
       upgradeModal: $('upgradeModal'), upgradeContent: $('upgradeContent'),
+      settingsModal: $('settingsModal'), settingsBtn: $('settingsBtn'),
+      pauseInfo: $('pauseInfo'), pauseMuteBtn: $('pauseMuteBtn'), speedometer: $('speedometer'),
       menuCoins: $('menuCoins'), menuBest: $('menuBest'),
       speedFx: $('speedFx'),
       comboTag: $('comboTag'), draftHint: $('draftHint'), draftText: $('draftText'), draftBar: $('draftBar'),
@@ -64,6 +66,7 @@ export class UI {
       audio.voice.onSay = (text) => this.onVoiceSay(text);
     }
     document.body.classList.toggle('touch-mode', !!game.input?.touchDevice);
+    game.applySettings();
     this.refreshMenu();
     this.syncMute();
   }
@@ -91,8 +94,35 @@ export class UI {
     click('helpBtn', () => this.openHelp());
     click('recordsBtn', () => this.openRecords());
     click('tallerBtn', () => this.openUpgrades());
+    click('settingsBtn', () => this.openSettings());
     click('upgradeCloseBtn', () => this.el.upgradeModal.classList.add('hidden'));
-    click('muteBtn', () => { g.audio.toggleMute(); this.syncMute(); });
+    click('upgradeXBtn', () => this.el.upgradeModal.classList.add('hidden'));
+    click('helpXBtn', () => this.el.helpModal.classList.add('hidden'));
+    click('recordsXBtn', () => this.el.recordsModal.classList.add('hidden'));
+    click('settingsCloseBtn', () => this.el.settingsModal.classList.add('hidden'));
+    click('settingsXBtn', () => this.el.settingsModal.classList.add('hidden'));
+    click('muteBtn', () => this.toggleMute());
+    click('pauseMuteBtn', () => this.toggleMute());
+    const bindSlider = (id, valId, key) => {
+      const inp = $(id), out = $(valId);
+      if (!inp) return;
+      const apply = () => {
+        if (out) out.textContent = inp.value;
+        g.setSetting(key, Number(inp.value) / 100);
+      };
+      inp.addEventListener('input', apply);
+      inp.addEventListener('change', apply);
+    };
+    bindSlider('volMusic', 'volMusicVal', 'music');
+    bindSlider('volSfx', 'volSfxVal', 'sfx');
+    bindSlider('volVoice', 'volVoiceVal', 'voice');
+    const subsEl = $('subsToggle');
+    if (subsEl) subsEl.addEventListener('change', () => {
+      g.setSetting('subtitles', subsEl.checked);
+      if (!subsEl.checked) this.clearSubtitle();
+    });
+    const muteEl = $('muteToggle');
+    if (muteEl) muteEl.addEventListener('change', () => g.setSetting('muted', muteEl.checked));
     this.el.upgradeContent?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-up]');
       if (!btn || btn.disabled) return;
@@ -116,12 +146,17 @@ export class UI {
 
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
-      const modalOpen = !this.el.helpModal.classList.contains('hidden') || !this.el.recordsModal.classList.contains('hidden') || !this.el.upgradeModal.classList.contains('hidden');
+      const modalOpen = !this.el.helpModal.classList.contains('hidden') || !this.el.recordsModal.classList.contains('hidden') ||
+        !this.el.upgradeModal.classList.contains('hidden') || !this.el.settingsModal.classList.contains('hidden');
       if (modalOpen) {
-        if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space') {
+        // sliders y checkbox usan Enter/Espacio normal; solo cerramos con Escape o si no es control de formulario
+        const tag = e.target && e.target.tagName;
+        const isField = tag === 'INPUT' || tag === 'SELECT';
+        if (e.code === 'Escape' || ((e.code === 'Enter' || e.code === 'Space') && !isField)) {
           this.el.helpModal.classList.add('hidden');
           this.el.recordsModal.classList.add('hidden');
           this.el.upgradeModal.classList.add('hidden');
+          this.el.settingsModal.classList.add('hidden');
           this.audio.ui();
         }
         return;
@@ -146,6 +181,8 @@ export class UI {
         else if (e.code === 'ArrowRight') { this.game.cycleRider(1); }
         else if (e.code === 'ArrowUp') { this.game.cycleRoute(1); }
         else if (e.code === 'ArrowDown') { this.game.cycleRoute(-1); }
+        else if (e.code === 'KeyH') { this.openHelp(); }
+        else if (e.code === 'KeyR') { this.openRecords(); }
       }
     });
   }
@@ -169,6 +206,7 @@ export class UI {
       `<span class="rider-tag">${cfg.gender === 'female' ? 'PILOTA' : 'PILOTO'} #${cfg.number}</span>`,
       cfg.team ? `<span class="rider-tag team">${cfg.team}</span>` : '',
     ].join('');
+    this.el.riderCard.style.setProperty('--rider-color', hexCss(cfg.bikeColor || 0xffd23f));
     this.el.riderCard.innerHTML = `
       <div class="rider-name">${cfg.full}</div>
       <div class="rider-tags">${tags}</div>
@@ -181,8 +219,15 @@ export class UI {
     // selector rápido de los 41 pilotos
     if (this.el.riderQuick) {
       if (this.el.riderQuick.options.length !== RIDERS.length) {
-        this.el.riderQuick.innerHTML = RIDERS.map((r, i) =>
-          `<option value="${i}">${String(i + 1).padStart(2, '0')} · ${r.full}${r.team ? ' — ' + r.team : ''}</option>`
+        const groups = [];
+        RIDERS.forEach((r, i) => {
+          const team = r.team || 'OTROS PILOTOS';
+          let grp = groups.find((x) => x.label === team);
+          if (!grp) { grp = { label: team, items: [] }; groups.push(grp); }
+          grp.items.push(`<option value="${i}">${String(i + 1).padStart(2, '0')} · ${r.full}</option>`);
+        });
+        this.el.riderQuick.innerHTML = groups.map((grp) =>
+          `<optgroup label="${grp.label}">${grp.items.join('')}</optgroup>`
         ).join('');
       }
       this.el.riderQuick.value = String(g.riderIndex);
@@ -231,6 +276,12 @@ export class UI {
         g.setDifficulty(btn.dataset.diff);
       });
     });
+    const descs = {
+      facil: 'Rivales más lentos y La Tomba casi no aparece. Ideal para conocer las rutas.',
+      normal: 'Carrera pareja, tráfico normal y La Tomba al acecho. La experiencia clásica.',
+      duro: 'Rivales rapidísimos, más tráfico y La Tomba agresiva. Solo para cracks.',
+    };
+    if (this.el.diffDesc) this.el.diffDesc.textContent = descs[g.difficulty] || '';
   }
 
   refreshMenu() {
@@ -284,6 +335,51 @@ export class UI {
   syncMute() {
     const muted = !!this.audio?.muted;
     if (this.el.muteBtn) this.el.muteBtn.textContent = muted ? '🔇 SONIDO: OFF' : '🔊 SONIDO: ON';
+    if (this.el.pauseMuteBtn) this.el.pauseMuteBtn.textContent = muted ? '🔇 SONIDO: OFF' : '🔊 SONIDO: ON';
+    const mt = $('muteToggle');
+    if (mt) mt.checked = muted;
+  }
+
+  toggleMute() {
+    const next = !this.audio.muted;
+    this.game.setSetting('muted', next);
+    this.syncMute();
+  }
+
+  onSettingChanged(key) {
+    if (key === 'subtitles' && this.game.records.settings?.subtitles === false) this.clearSubtitle();
+    if (key === 'muted') this.syncMute();
+  }
+
+  clearSubtitle() {
+    this.subQueue = [];
+    this.subTimer = 0;
+    this.subCurrent = '';
+    this.el.subtitle.classList.add('hidden');
+    this.el.subtitle.textContent = '';
+  }
+
+  applySettingsToControls() {
+    const st = this.game.records.settings || {};
+    const set = (id, valId, v) => {
+      const inp = $(id), out = $(valId);
+      const pct = Math.round((v ?? 0) * 100);
+      if (inp) inp.value = String(pct);
+      if (out) out.textContent = String(pct);
+    };
+    set('volMusic', 'volMusicVal', st.music);
+    set('volSfx', 'volSfxVal', st.sfx);
+    set('volVoice', 'volVoiceVal', st.voice);
+    const subs = $('subsToggle');
+    if (subs) subs.checked = st.subtitles !== false;
+    const mt = $('muteToggle');
+    if (mt) mt.checked = !!st.muted;
+  }
+
+  openSettings() {
+    this.applySettingsToControls();
+    this.el.settingsModal.classList.remove('hidden');
+    this.audio.ui();
   }
 
   // ---------------------------------------------------------
@@ -299,6 +395,7 @@ export class UI {
     this.el.resultsModal.classList.add('hidden');
     this.el.helpModal.classList.add('hidden');
     this.el.recordsModal.classList.add('hidden');
+    this.el.settingsModal.classList.add('hidden');
     this.el.hud.classList.remove('hidden');
     this.el.crashBanner.classList.add('hidden');
     this.el.subtitle.classList.add('hidden');
@@ -325,6 +422,7 @@ export class UI {
     this.el.resultsModal.classList.add('hidden');
     this.el.helpModal.classList.add('hidden');
     this.el.recordsModal.classList.add('hidden');
+    this.el.settingsModal.classList.add('hidden');
     this.el.countdown.classList.add('hidden');
     this.el.crashBanner.classList.add('hidden');
     this.el.subtitle.classList.add('hidden');
@@ -341,26 +439,48 @@ export class UI {
     const el = this.el.countdown;
     if (!el) return;
     clearTimeout(this._countdownTimer);
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
     if (n > 0) {
       el.textContent = String(n);
       el.classList.remove('hidden');
     } else {
       el.textContent = '¡YA!';
       el.classList.remove('hidden');
-      this._countdownTimer = setTimeout(() => el.classList.add('hidden'), 650);
+      this._countdownTimer = setTimeout(() => el.classList.add('hidden'), 700);
     }
   }
 
   setPaused(paused) {
     this.el.pauseModal.classList.toggle('hidden', !paused);
-    if (paused) this.audio.ui();
-    else {
+    if (paused) {
+      const g = this.game;
+      const h = g.hudState;
+      if (this.el.pauseInfo) {
+        const best = g.records.best?.[g.routeId];
+        this.el.pauseInfo.innerHTML = `
+          <div class="pi-cell"><span>RUTA</span><b>${h.route.name}</b></div>
+          <div class="pi-cell"><span>POSICIÓN</span><b>${h.rank}° / ${h.total}</b></div>
+          <div class="pi-cell"><span>TIEMPO</span><b>${formatTime(g.raceTime)}</b></div>
+          <div class="pi-cell"><span>FALTAN</span><b>${Math.max(0, Math.ceil(h.raceDistance - h.distance))} m</b></div>
+          <div class="pi-cell"><span>MONEDAS</span><b>🪙 ${g.records.coins || 0}</b></div>
+          <div class="pi-cell"><span>MEJOR RUTA</span><b>${best ? formatTime(best.time) : '—'}</b></div>`;
+      }
+      this.syncMute();
+      this.audio.ui();
+    } else {
       document.body.classList.add('racing');
     }
   }
 
   showResults(res) {
     this.el.resultsModal.classList.remove('hidden');
+    const modal = this.el.resultsModal.querySelector('.modal');
+    if (modal) {
+      modal.classList.remove('place-1', 'place-2', 'place-3');
+      if (res.place <= 3) modal.classList.add(`place-${res.place}`);
+    }
     this.el.countdown.classList.add('hidden');
     this.el.speedFx?.classList.remove('fast', 'boost');
     this.el.comboTag?.classList.add('hidden');
@@ -429,6 +549,7 @@ export class UI {
   //  Avisos / subtítulos / flashes
   // ---------------------------------------------------------
   toast(text, kind = 'info') {
+    if (this.lastToast && this.lastToast.text === text && (this.game.time - this.lastToast.at) < 1.2) return;
     this.lastToast = { text, kind, at: this.game.time };
     const layer = this.el.toastLayer;
     if (!layer) return;
@@ -447,6 +568,7 @@ export class UI {
 
   onVoiceSay(text) {
     if (!this.isRacing || !text) return;
+    if (this.game.records.settings?.subtitles === false) return;
     const clean = String(text).trim();
     if (!clean) return;
     if (this.subQueue[this.subQueue.length - 1] === clean) return;
@@ -485,17 +607,21 @@ export class UI {
   update(dt, game) {
     // subtítulos encolados
     if (this.isRacing) {
-      if (this.subTimer > 0) {
-        this.subTimer -= dt;
-        if (this.subTimer <= 0) this.el.subtitle.classList.add('hidden');
-      }
-      if (this.subTimer <= 0.15 && this.subQueue.length) {
-        const text = this.subQueue.shift();
-        this.subCurrent = text;
-        this.lastSubtitle = text;
-        this.el.subtitle.textContent = text;
-        this.el.subtitle.classList.remove('hidden');
-        this.subTimer = 2.5;
+      if (game.records.settings?.subtitles === false) {
+        if (!this.el.subtitle.classList.contains('hidden')) this.clearSubtitle();
+      } else {
+        if (this.subTimer > 0) {
+          this.subTimer -= dt;
+          if (this.subTimer <= 0) this.el.subtitle.classList.add('hidden');
+        }
+        if (this.subTimer <= 0.15 && this.subQueue.length) {
+          const text = this.subQueue.shift();
+          this.subCurrent = text;
+          this.lastSubtitle = text;
+          this.el.subtitle.textContent = text;
+          this.el.subtitle.classList.remove('hidden');
+          this.subTimer = 2.5;
+        }
       }
     }
     if (game.state === 'menu' || game.state === 'paused') return;
@@ -558,6 +684,7 @@ export class UI {
         this.el.speedFx.classList.toggle('boost', !!p.boosting && !h.crashed);
         this.el.speedFx.classList.toggle('fast', !p.boosting && h.speed > 125 && !h.crashed);
       }
+      if (this.el.speedometer) this.el.speedometer.style.setProperty('--speed', Math.min(1, h.speed / 240).toFixed(3));
     }
     // racha de combate
     if (this.el.comboTag) {

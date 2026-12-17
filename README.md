@@ -10,6 +10,12 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 
 ![Ruta nocturna en El Chochal](capturas/noche.png)
 
+![Ajustes de volumen, subtítulos y silencio](capturas/ajustes.png)
+
+| Menú móvil horizontal | Carrera táctil |
+|---|---|
+| ![Menú móvil](capturas/movil-menu.png) | ![Carrera móvil](capturas/movil-carrera.png) |
+
 ## Cómo jugar
 
 - **Web/offline:** abrí `index.html` (o ejecutá `./JUGAR.sh` / `JUGAR.bat`), o levantá un servidor con `npm run serve` y entrá a `http://127.0.0.1:8099`.
@@ -59,6 +65,19 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **Récords persistentes (localStorage):** mejor tiempo y puesto por ruta, carreras, victorias, KOs totales, victorias por piloto, monedas y mejoras del taller.
 - **Móvil:** controles táctiles sin solaparse, calidad adaptada con `?low=1`, y modo táctil automático. `?touch=1` fuerza controles táctiles.
 
+## Interfaz y experiencia (UI/UX)
+
+- **Garaje claro y rápido:** selector desplegable agrupado por los 8 equipos/barrios, flechas ‹ ›, contador `1 / 41`, borde del color de la moto, etiquetas de complexión/equipo y barras de aguante/velocidad/fuerza.
+- **Dificultad explicada:** al elegir Fácil/Normal/Duro se muestra una descripción de cómo cambia la carrera.
+- **Pistas de control:** el menú muestra los atajos de teclado en escritorio y un texto guía en táctil; la pantalla de carga enseña un consejo útil al azar.
+- **Ajustes persistentes:** sliders de música, efectos y voz; interruptores de subtítulos del comentarista y silencio total; se guardan en `localStorage` y afectan al audio en vivo. La tecla `M` y los botones de sonido del menú/pausa siguen funcionando y se sincronizan.
+- **Modales más cómodos:** botón ✕ arriba a la derecha en ayuda, récords, taller y ajustes; cierre con `Escape`; `H` abre ayuda y `R` abre récords desde el menú; foco visible para teclado.
+- **Pausa útil:** muestra ruta, posición, tiempo, distancia restante, monedas y mejor marca, más un consejo de rebufo/honda/racha y botón de sonido.
+- **Resultados con podio:** el modal cambia de color para 1°, 2° y 3° puesto; muestra tiempo, KOs, golpes, velocidad máxima, monedas ganadas, racha/roces y tabla de posiciones; `Enter` corre de nuevo.
+- **HUD más legible:** barra de progreso con puntos de los 6 pilotos, medidor de velocidad con subrayado dinámico, contador de cuenta regresiva con animación, avisos sin duplicados y subtítulos con ícono de diálogo.
+- **Táctil cuidado:** botones con etiqueta (`IZQ`, `DER`, `GOLPE`, `BOCINA`, `NITRO`, `FRENO`, `ACELERAR`), HUD reorganizado sin solapes, avisos en el hueco inferior central y menú compacto en dos columnas para celular horizontal.
+- **Accesibilidad:** respeto por `prefers-reduced-motion` (sin animaciones de líneas de velocidad ni saltos), foco visible y controles de formulario con `color-scheme: dark`.
+
 ## Android
 
 - APK firmado: `apk/MOTOR-TOLO-3D.apk` (`com.devpaul.motortolo`, minSdk 24, target 35).
@@ -74,18 +93,22 @@ moto, estilo, nombre, número y colores de equipo/barrio.
 
 ## Pruebas
 
-`npm test` levanta Chromium headless y valida 25 pruebas de humo:
+`npm test` levanta Chromium headless y valida 35 pruebas de humo:
 
 - arranque, carga y menú;
 - 6 motos 3D con pilotos GLB y garaje;
 - cambio de piloto (incluye a Andres Bravolas gordo y moreno y a los 41 pilotos del fútbol), pintura y ruta;
-- ayuda, récords, taller con monedas/mejoras y pausa;
+- ayuda, récords, taller con monedas/mejoras y pausa con resumen de carrera;
+- UI/UX: ajustes de volumen/subtítulos/silencio persistentes, descripción de dificultad, pistas de control y pie completo;
+- selector rápido agrupado por equipos y elección de Cesar Noso, Kerry Copito, Rosa Melpito y Benito Camelo;
 - cuenta regresiva, aceleración, HUD y manejo con límite de barrera;
 - nitro, recogida de armas, combate con palo, escudo del casco, bocina en área, KO y reaparición;
 - tráfico y choque;
 - frases originales del comentarista (casco, gordo, orilla, meta, etc.) y subtítulos;
 - contexto de carrera (orilla, meta, líder, rayo) y llegada a meta con resultados y récords;
-- rutas nocturna y lluviosa; sin errores de consola.
+- rutas nocturna y lluviosa;
+- rebufo, honda, racha x2, roce con tráfico, La Tomba y frases nuevas;
+- modo táctil en 844×390 con botones etiquetados y sin solapes; sin errores de consola.
 
 ## Créditos
 

@@ -79,6 +79,16 @@ RUTAS
   El Chochal: noche entre montanas con rayos.
   Pichinguillo: lluvia y palmas junto al rio.
 
+INTERFAZ Y AJUSTES
+  - Garaje: lista rapida agrupada por equipos, flechas, contador 1/41 y stats.
+  - Ajustes (⚙): volumenes de musica, efectos y voz; subtitulos y silencio.
+    Se guardan para la proxima vez. Tecla M silencia.
+  - Pausa (P/ESC): muestra ruta, puesto, tiempo, distancia, monedas y mejor
+    marca, con consejos de rebufo/honda/racha y boton de sonido.
+  - Pantalla tactil: botones etiquetados (IZQ, DER, GOLPE, BOCINA, NITRO,
+    FRENO, ACELERAR), menú compacto en horizontal y HUD sin solapes.
+  - H: ayuda, R: records en el menu. Resultados con podio por puesto.
+
 ANDROID
   APK firmado: apk/MOTOR-TOLO-3D.apk (Android 7+).
   Usa WebView a pantalla completa horizontal, controles tactiles, TTS nativo

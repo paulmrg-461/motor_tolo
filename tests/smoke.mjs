@@ -155,12 +155,13 @@ const allRiders = await p.evaluate(() => {
   pick('Vitor Tolo');
   return {
     count: R.length, unique: ids.size, valid, missing,
-    optCount: opts.length, cesar, kerry, rosa, benito,
+    optCount: opts.length, optGroups: document.querySelectorAll('#riderQuick optgroup').length,
+    cesar, kerry, rosa, benito,
     restored: g.player.cfg.full, countLabel: document.getElementById('riderCount').textContent,
     hiddenOk: g.racers.filter((r) => !r.isPlayer).every((r) => !r.group.visible),
   };
 });
-check('41 pilotos del fútbol en moto con selector rápido y equipos', allRiders.count === 41 && allRiders.unique === 41 && allRiders.valid && allRiders.missing.length === 0 && allRiders.optCount === 41, JSON.stringify({ count: allRiders.count, missing: allRiders.missing }));
+check('41 pilotos del fútbol en moto con selector rápido agrupado por equipo', allRiders.count === 41 && allRiders.unique === 41 && allRiders.valid && allRiders.missing.length === 0 && allRiders.optCount === 41 && allRiders.optGroups === 8, JSON.stringify({ count: allRiders.count, missing: allRiders.missing, groups: allRiders.optGroups }));
 check('elegir Cesar Noso, Kerry Copito, Rosa Melpito y Benito Camelo en el garaje', allRiders.cesar.full === 'Cesar Noso' && allRiders.cesar.team.includes('NARANJAS') && allRiders.cesar.card.includes('Cesar Noso') && allRiders.cesar.card.includes('NARANJAS') && allRiders.cesar.unique === 6 && allRiders.kerry.full === 'Kerry Copito' && allRiders.kerry.team.includes('MORADOS') && allRiders.rosa.full === 'Rosa Melpito' && allRiders.rosa.team.includes('DORADOS') && allRiders.benito.full === 'Benito Camelo' && allRiders.benito.team.includes('ROSADAS') && allRiders.restored === 'Vitor Tolo' && allRiders.countLabel.includes('1 / 41') && allRiders.hiddenOk, JSON.stringify({ cesar: allRiders.cesar.team, kerry: allRiders.kerry.team, rosa: allRiders.rosa.team, benito: allRiders.benito.team }));
 
 // 3) Ayuda y récords abren y cierran
@@ -215,6 +216,51 @@ const upgrade = await p.evaluate(() => {
   };
 });
 check('taller: monedas, mejoras de motor/carrocería/mano y guardado', upgrade.open && upgrade.cards === 3 && upgrade.row1.includes('MONEDAS') && upgrade.afterEngine.lv === 1 && upgrade.afterEngine.speed > upgrade.before.speed * 1.024 && upgrade.afterEngine.coins === 440 && upgrade.afterArmor.lv === 1 && upgrade.afterArmor.hp === upgrade.before.maxHp + 8 && upgrade.afterArmor.coins === 380 && upgrade.afterWeapon.lv === 1 && upgrade.afterWeapon.power > upgrade.before.power * 1.069 && upgrade.afterWeapon.coins === 320 && upgrade.cardsText.includes('Nv. 1/5') && upgrade.saved.upgrades.engine === 1 && upgrade.saved.coins === 320 && upgrade.disabledNoCoins && upgrade.closed && upgrade.riderHiddenOk && upgrade.coinsLabel.includes('320'), JSON.stringify({ before: upgrade.before, engine: upgrade.afterEngine, armor: upgrade.afterArmor, weapon: upgrade.afterWeapon }));
+
+// 3c) UI/UX: ajustes persistentes, dificultad explicada y pistas de controles
+const uiUx = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, ui = T.ui;
+  const diffBtn = (id) => document.querySelector(`#diffRow [data-diff="${id}"]`);
+  diffBtn('duro').click();
+  const diffDuro = document.getElementById('diffDesc').textContent;
+  diffBtn('normal').click();
+  const diffNormal = document.getElementById('diffDesc').textContent;
+  document.getElementById('settingsBtn').click();
+  const sOpen = !document.getElementById('settingsModal').classList.contains('hidden');
+  const defaults = {
+    music: document.getElementById('volMusic').value,
+    sfx: document.getElementById('volSfx').value,
+    voice: document.getElementById('volVoice').value,
+    subs: document.getElementById('subsToggle').checked,
+    muted: document.getElementById('muteToggle').checked,
+  };
+  const vm = document.getElementById('volMusic');
+  vm.value = '40'; vm.dispatchEvent(new Event('input', { bubbles: true }));
+  const music40 = { setting: g.records.settings.music, label: document.getElementById('volMusicVal').textContent };
+  const mt = document.getElementById('muteToggle');
+  mt.checked = true; mt.dispatchEvent(new Event('change', { bubbles: true }));
+  const muted = {
+    audio: g.audio.muted,
+    btn: document.getElementById('muteBtn').textContent,
+    pauseBtn: document.getElementById('pauseMuteBtn').textContent,
+    saved: JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}').settings.muted,
+  };
+  mt.checked = false; mt.dispatchEvent(new Event('change', { bubbles: true }));
+  const sub = document.getElementById('subsToggle');
+  sub.checked = false; sub.dispatchEvent(new Event('change', { bubbles: true }));
+  const subOff = g.records.settings.subtitles;
+  sub.checked = true; sub.dispatchEvent(new Event('change', { bubbles: true }));
+  document.getElementById('settingsXBtn').click();
+  const sClosed = document.getElementById('settingsModal').classList.contains('hidden');
+  vm.value = '70'; vm.dispatchEvent(new Event('input', { bubbles: true }));
+  const hintText = document.querySelector('.menu-hint').textContent;
+  const footer = [...document.querySelectorAll('.menu-footer .ghost-btn')].map((b) => b.textContent);
+  const tip = document.getElementById('loadingTip').textContent;
+  const unMutedAfter = g.audio.muted === false && g.records.settings.subtitles === true && Math.abs(g.records.settings.music - 0.7) < 0.001;
+  return { diffDuro, diffNormal, sOpen, defaults, music40, muted, subOff, sClosed, hintText, footer, tip, unMutedAfter };
+});
+check('UI/UX: ajustes de volumen, subtítulos y silencio persistentes', uiUx.sOpen && uiUx.defaults.music === '70' && uiUx.defaults.sfx === '85' && uiUx.defaults.voice === '95' && uiUx.defaults.subs === true && uiUx.music40.setting === 0.4 && uiUx.music40.label === '40' && uiUx.muted.audio && uiUx.muted.btn.includes('OFF') && uiUx.muted.pauseBtn.includes('OFF') && uiUx.muted.saved === true && uiUx.subOff === false && uiUx.sClosed && uiUx.unMutedAfter, JSON.stringify({ defaults: uiUx.defaults, music40: uiUx.music40, muted: uiUx.muted, subOff: uiUx.subOff }));
+check('UI/UX: dificultad explicada, pistas de control y pie con ajustes', uiUx.diffDuro.includes('rapidísimos') && uiUx.diffNormal.includes('pareja') && uiUx.hintText.includes('W A S D') && uiUx.hintText.includes('nitro') && uiUx.footer.length === 5 && uiUx.footer.some((t) => t.includes('AYUDA')) && uiUx.footer.some((t) => t.includes('AJUSTES')) && uiUx.tip.trim().length > 5, JSON.stringify({ footer: uiUx.footer, tip: uiUx.tip }));
 
 // 4) Carrera: cuenta regresiva, aceleración, velocidad y HUD
 const raceStart = await p.evaluate(() => {
@@ -426,13 +472,21 @@ const subtitle = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game;
   T.ui.subQueue = []; T.ui.subTimer = 0; T.ui.subCurrent = '';
   document.getElementById('subtitle').classList.add('hidden');
+  // con subtítulos apagados no se encola nada
+  g.setSetting('subtitles', false);
+  g.audio.voice.say('NO DEBE APARECER', { priority: 2 });
+  T.ui.update(0.2, g);
+  const off = { queue: T.ui.subQueue.length, hidden: document.getElementById('subtitle').classList.contains('hidden') };
+  // los volvemos a prender
+  g.setSetting('subtitles', true);
+  T.ui.subQueue = []; T.ui.subTimer = 0; T.ui.subCurrent = '';
   g.audio.voice.say('¡Prueba de narración callejera!', { priority: 2 });
   T.ui.update(0.2, g);
   T.step(0.05);
   const el = document.getElementById('subtitle');
-  return { hidden: el.classList.contains('hidden'), text: el.textContent, last: T.ui.lastSubtitle };
+  return { off, hidden: el.classList.contains('hidden'), text: el.textContent, last: T.ui.lastSubtitle };
 });
-check('subtítulos del comentarista en pantalla', subtitle.last.includes('Prueba de narración') || subtitle.text.includes('Prueba de narración'), JSON.stringify(subtitle));
+check('subtítulos del comentarista en pantalla y opción para apagarlos', subtitle.off.queue === 0 && subtitle.off.hidden && !subtitle.hidden && (subtitle.last.includes('Prueba de narración') || subtitle.text.includes('Prueba de narración')), JSON.stringify({ off: subtitle.off, text: subtitle.text }));
 
 // 9) Pausa congela la carrera
 const pause = await p.evaluate(() => {
@@ -441,12 +495,14 @@ const pause = await p.evaluate(() => {
   const t0 = g.raceTime, d0 = g.player.distance;
   g.togglePause();
   const st = g.state, modal = !document.getElementById('pauseModal').classList.contains('hidden');
+  const pInfo = document.getElementById('pauseInfo').textContent;
+  const pMute = document.getElementById('pauseMuteBtn').textContent;
   T.step(0.6);
   const frozen = g.raceTime === t0 && g.player.distance === d0 && g.state === 'paused';
   g.togglePause();
-  return { st, modal, frozen, resumed: g.state === 'race', closed: document.getElementById('pauseModal').classList.contains('hidden') };
+  return { st, modal, frozen, resumed: g.state === 'race', closed: document.getElementById('pauseModal').classList.contains('hidden'), pInfo, pMute, routeName: g.route.name };
 });
-check('pausa detiene el tiempo y se reanuda', pause.st === 'paused' && pause.modal && pause.frozen && pause.resumed && pause.closed, JSON.stringify(pause));
+check('pausa con resumen de carrera, sonido y tiempo detenido', pause.st === 'paused' && pause.modal && pause.frozen && pause.resumed && pause.closed && pause.pInfo.includes('POSICIÓN') && pause.pInfo.includes('TIEMPO') && pause.pInfo.includes(pause.routeName) && pause.pMute.includes('SONIDO'), JSON.stringify({ info: pause.pInfo.slice(0, 90), mute: pause.pMute }));
 
 // 10) Frases contextuales del juego (orilla/meta/líder) y rayos en ruta nocturna
 const context = await p.evaluate(() => {
@@ -598,6 +654,7 @@ const finish = await p.evaluate(() => {
   T.step(1.2);
   res.modalOpen = !document.getElementById('resultsModal').classList.contains('hidden');
   res.title = document.getElementById('resultsTitle').textContent;
+  res.podium = document.querySelector('#resultsModal .modal').classList.contains('place-1');
   res.statsText = document.getElementById('resultsStats').textContent;
   res.boardRows = document.querySelectorAll('#resultsBoard .res-row').length;
   const savedRec = JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}');
@@ -621,7 +678,7 @@ const finish = await p.evaluate(() => {
   res.menuPalette = g.bikePalette;
   return res;
 });
-check('llegada a la meta, resultados, récords y vuelta al menú', finish.state === 'finished' && finish.finished && finish.place >= 1 && finish.hasResults && finish.racesDelta === 1 && finish.saved && finish.modalOpen && finish.title.length > 3 && finish.statsText.includes('TIEMPO') && finish.boardRows === 6 && finish.coinsEarned > 0 && finish.coinsTotal === 320 + finish.coinsEarned && finish.subText.includes('🪙') && finish.subText.includes('RACHA MÁX') && finish.comboMax >= 2 && finish.nearMisses >= 1 && finish.upgradesSaved && finish.retryState === 'countdown' && finish.resultsClosed && finish.menuState === 'menu' && finish.menuVisible && finish.rivalsHidden, JSON.stringify({ state: finish.state, place: finish.place, title: finish.title, retry: finish.retryState }));
+check('llegada a la meta, resultados, récords y vuelta al menú', finish.state === 'finished' && finish.finished && finish.place >= 1 && finish.hasResults && finish.racesDelta === 1 && finish.saved && finish.modalOpen && finish.podium && finish.title.length > 3 && finish.statsText.includes('TIEMPO') && finish.boardRows === 6 && finish.coinsEarned > 0 && finish.coinsTotal === 320 + finish.coinsEarned && finish.subText.includes('🪙') && finish.subText.includes('RACHA MÁX') && finish.comboMax >= 2 && finish.nearMisses >= 1 && finish.upgradesSaved && finish.retryState === 'countdown' && finish.resultsClosed && finish.menuState === 'menu' && finish.menuVisible && finish.rivalsHidden, JSON.stringify({ state: finish.state, place: finish.place, title: finish.title, retry: finish.retryState }));
 
 // 12) Ruta nocturna y lluviosa se construyen sin errores
 const routes = await p.evaluate(() => {
@@ -645,6 +702,8 @@ check('rutas nocturna y lluviosa cargan completas con faros y cielo', routes.elc
 
 // 12b) Modo táctil: controles visibles y funcionando
 const pTouch = await openPage('?low=1&touch=1&t=' + Date.now());
+await pTouch.setViewport({ width: 844, height: 390 });
+await sleep(160);
 const touch = await pTouch.evaluate(() => {
   const T = window.__TOLO__, g = T.game;
   T.renderer.setAnimationLoop(null);
@@ -663,9 +722,19 @@ const touch = await pTouch.evaluate(() => {
   const moved = g.player.speed > 2;
   accel.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, pointerType: 'touch' }));
   const released = !T.input.touchHeld.accel;
-  return { bodyTouch, visible, btnCount, held, moved, released, state: g.state };
+  const rect = (sel) => {
+    const r = document.querySelector(sel)?.getBoundingClientRect();
+    return r ? { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height } : null;
+  };
+  const labels = [...document.querySelectorAll('#touchControls .tbtn small')].map((e) => e.textContent);
+  const pr = rect('#progressWrap'), hb = rect('#hudBottom'), tl = rect('#toastLayer');
+  const stR = rect('.touch-steer'), drR = rect('.touch-drive');
+  const layout = pr && hb && tl && stR && drR && pr.b <= hb.t + 2 && tl.l >= stR.r - 2 && tl.r <= drR.l + 2;
+  T.ui.updateHUD(g);
+  T.render();
+  return { bodyTouch, visible, btnCount, held, moved, released, state: g.state, labels, layout, rects: { pr, hb, tl, stR, drR } };
 });
-check('modo táctil con botones visibles y aceleración al tocar', touch.bodyTouch && touch.visible && touch.btnCount === 8 && touch.held && touch.moved && touch.released && touch.state === 'race', JSON.stringify(touch));
+check('modo táctil con botones etiquetados, sin solapes y aceleración al tocar', touch.bodyTouch && touch.visible && touch.btnCount === 8 && touch.held && touch.moved && touch.released && touch.state === 'race' && touch.labels.length === 8 && touch.labels.every((t) => t && t.length >= 3) && touch.labels.includes('ACELERAR') && touch.labels.includes('NITRO') && touch.layout, JSON.stringify({ labels: touch.labels, layout: touch.layout, rects: touch.rects }));
 await pTouch.close();
 
 // 13) Sin errores de consola/página

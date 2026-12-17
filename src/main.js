@@ -36,7 +36,20 @@ function fail(msg) {
 window.addEventListener('error', (e) => console.error(e.error || e.message));
 window.addEventListener('unhandledrejection', (e) => console.error(e.reason));
 
+const LOADING_TIPS = [
+  'Pegate detrás de un rival para agarrar rebufo y recargar nitro.',
+  'Salí del rebufo por un costado para disparar la honda.',
+  'El casco te da un escudo azul que absorbe el próximo golpe.',
+  'Pasá rozando los autos sin chocarlos: ganás nitro extra.',
+  'Los golpes seguidos arman racha x2…x9 y suman más monedas.',
+  'En el taller mejorás motor, carrocería y mano dura con monedas.',
+  'Si subís el calor con KOs, La Tomba sale a perseguirte.',
+  'La Presa de Pavo te devuelve vida; el Pepino pega fuerte.',
+];
+
 async function boot() {
+  const tipEl = document.getElementById('loadingTip');
+  if (tipEl) tipEl.textContent = '💡 ' + LOADING_TIPS[(Math.random() * LOADING_TIPS.length) | 0];
   setLoading('CARGANDO PILOTOS 3D Y MOTOS...');
   try {
     await loadRiggedAssets();
