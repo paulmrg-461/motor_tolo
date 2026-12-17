@@ -274,12 +274,12 @@ const combat = await p.evaluate(() => {
   const shieldAfter = pl.shield;
   const hpAfterBlock = pl.hp;
   // pegar con casco al rival
-  rival.hp = rival.maxHp; rival.crashed = false; rival.invuln = 0; rival.distance = pl.distance; rival.x = pl.x + 1.1; pl.attackCd = 0;
+  rival.hp = rival.maxHp; rival.shield = 0; rival.crashed = false; rival.finished = false; rival.invuln = 0; rival.distance = pl.distance; rival.x = pl.x + 1.1; pl.attackCd = 0;
   const cascoHit = g.attemptAttack(pl, 1);
   // bocina en área
   pl.weapon = 'bocina'; pl.uses = 2; pl.attackCd = 0; g.attachWeapon(pl);
   const r2 = g.racers.find((r) => !r.isPlayer && r !== rival);
-  r2.distance = pl.distance; r2.x = pl.x - 1.4; r2.hp = r2.maxHp; r2.crashed = false;
+  r2.distance = pl.distance; r2.x = pl.x - 1.4; r2.hp = r2.maxHp; r2.shield = 0; r2.crashed = false; r2.finished = false; r2.invuln = 0;
   const area = g.attemptAttack(pl, -1);
   const areaDmg = r2.hp < r2.maxHp && rival.hp <= rival.maxHp;
   return { hit, blocked, broken, ko, respawn, shield0, shieldAfter, hpBefore, hpAfterBlock, cascoHit, area, areaDmg };
@@ -332,14 +332,15 @@ const voiceCheck = await p.evaluate(() => {
   out.fart = line(() => { v.fart('¡Cochino hijueputa!'); });
   out.dog = line(() => { v.dog('¡Cojan al Trosky!'); });
   out.sponsor = line(() => { v.sponsor('Con el patrocinio de Mechas el Otro.'); });
+  out.cop = line(() => { v.lastCop = -99; v.cop(100); });
   const methods = ['possession', 'hit', 'pickup', 'kill', 'save', 'bird', 'streaker', 'venue', 'nurse', 'lightning', 'dribble', 'lowHealth', 'fatPossession', 'carryWing', 'carryGoal', 'counter', 'pared', 'momentum', 'mood', 'goal', 'fart', 'dog', 'sponsor'];
   out.allMethods = methods.every((m) => typeof v[m] === 'function');
-  out.wrappers = ['commentRaceStart', 'commentRaceFinish', 'commentFatPossession', 'commentCarryWing', 'commentCarryGoal', 'commentCounter', 'commentPared', 'commentMomentum', 'commentMood', 'commentHit', 'commentKill', 'commentPickup', 'commentNurse', 'commentSave'].every((m) => typeof g.audio[m] === 'function');
+  out.wrappers = ['commentRaceStart', 'commentRaceFinish', 'commentFatPossession', 'commentCarryWing', 'commentCarryGoal', 'commentCounter', 'commentPared', 'commentMomentum', 'commentMood', 'commentHit', 'commentKill', 'commentPickup', 'commentNurse', 'commentSave', 'commentCop'].every((m) => typeof g.audio[m] === 'function');
   v._pick = origPick; v.say = origSay;
   return out;
 });
 check('frases originales: casco, palo, pepino, bocina, pavo y gordito', voiceCheck.casco === 'Saca las panochas, saca las panochas' && voiceCheck.palo.includes('palo') && voiceCheck.pepino.includes('pepino') && voiceCheck.bocina.includes('agua por el patio') && /Mamá, (esta|la) presa/.test(voiceCheck.pavo) && voiceCheck.gordo.includes('rotico del culo al gordo'), JSON.stringify({ casco: voiceCheck.casco, gordo: voiceCheck.gordo }));
-check('frases originales de carrera, golpes y comentarista', voiceCheck.orilla.includes('Por la orilla') && voiceCheck.medio.includes('Por el medio') && voiceCheck.contra.includes('Contragolpe') && voiceCheck.pared.includes('Pared callejera') && voiceCheck.chancla.includes('chancla') && voiceCheck.kill.includes('hospital') && /picha|curvas|delicia|burro|baldosa|quincena/.test(voiceCheck.enfermera) && voiceCheck.raceStart.includes('carrera') && voiceCheck.raceFinish.includes('se llevó la carrera') && voiceCheck.equipo.includes('racha') && voiceCheck.mood.includes('paliza') && voiceCheck.fart.includes('Cochino') && voiceCheck.dog.includes('Trosky') && voiceCheck.sponsor.includes('patrocinio') && voiceCheck.allMethods && voiceCheck.wrappers, JSON.stringify({ start: voiceCheck.raceStart, finish: voiceCheck.raceFinish, kill: voiceCheck.kill }));
+check('frases originales de carrera, golpes y comentarista', voiceCheck.orilla.includes('Por la orilla') && voiceCheck.medio.includes('Por el medio') && voiceCheck.contra.includes('Contragolpe') && voiceCheck.pared.includes('Pared callejera') && voiceCheck.chancla.includes('chancla') && voiceCheck.kill.includes('hospital') && /picha|curvas|delicia|burro|baldosa|quincena/.test(voiceCheck.enfermera) && voiceCheck.raceStart.includes('carrera') && voiceCheck.raceFinish.includes('se llevó la carrera') && voiceCheck.equipo.includes('racha') && voiceCheck.mood.includes('paliza') && voiceCheck.fart.includes('Cochino') && voiceCheck.dog.includes('Trosky') && voiceCheck.sponsor.includes('patrocinio') && /agárrenlo|tomba|motorizado|calabozo|moto/i.test(voiceCheck.cop) && voiceCheck.allMethods && voiceCheck.wrappers, JSON.stringify({ start: voiceCheck.raceStart, finish: voiceCheck.raceFinish, kill: voiceCheck.kill }));
 
 // Subtítulos en pantalla al hablar el comentarista
 const subtitle = await p.evaluate(() => {
@@ -399,6 +400,43 @@ const context = await p.evaluate(() => {
   return { calls, flash };
 });
 check('contexto de carrera dispara frases de orilla, meta, líder y rayo', context.calls.includes('commentCarryWing') && context.calls.includes('commentCarryGoal') && context.calls.includes('commentPossession') && context.calls.includes('commentFatPossession') && context.flash, JSON.stringify(context));
+
+// 10b) La Tomba: calor, persecución, embestida, derribo y huida
+const copTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  g.state = 'race';
+  pl.distance = 1000; pl.x = 0; pl.speed = 42; pl.hp = pl.maxHp = 130; pl.shield = 0;
+  pl.crashed = false; pl.finished = false; pl.invuln = 0;
+  for (const r of g.racers) if (!r.isPlayer) { r.distance = 800; r.x = -3; r.finished = false; r.crashed = false; }
+  g.heat = 2; g.copCooldown = 0;
+  g.deactivateCop();
+  g.updateCop(0.016);
+  const cop = g.cop;
+  const spawned = { active: !!(cop && cop.active), visible: !!cop?.group?.visible, heat: g.heat, hasLights: !!cop?.bike?.copLights?.length };
+  T.ui.updateHUD(g);
+  const hudActive = !document.getElementById('hudHeat').classList.contains('hidden') && document.getElementById('hudHeat').classList.contains('active') && document.getElementById('hudHeat').textContent.includes('TOMBA');
+  // acercarlo para que embista
+  cop.distance = pl.distance - 1.0; cop.x = pl.x + 1.5; cop.speed = pl.speed; cop.crashed = false; cop.ramCd = 0;
+  pl.speed = 42; pl.hp = pl.maxHp; pl.invuln = 0;
+  g.debugControls = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  g.updateCop(0.016);
+  const rammed = { hp: pl.hp, hpDrop: pl.hp < pl.maxHp, ramCd: cop.ramCd };
+  // el jugador se defiende con el palo y tumba a la tomba
+  pl.weapon = 'palo'; pl.uses = 6; g.attachWeapon(pl);
+  pl.attackCd = 0; pl.attackSide = 1;
+  cop.x = pl.x + 1.2; cop.distance = pl.distance; cop.hp = 5; cop.crashed = false;
+  const hit = g.attemptAttack(pl, 1);
+  const downed = { hit, crashed: cop.crashed, heat: g.heat, cops: g.stats.cops || 0, toast: T.ui.lastToast?.text || '' };
+  cop.crashTimer = 0.01;
+  g.updateCop(0.05);
+  const gone = { active: cop.active, visible: cop.group.visible, cooldown: g.copCooldown };
+  g.heat = 0; g.copCooldown = 0; g.deactivateCop();
+  T.ui.updateHUD(g);
+  const hudHidden = document.getElementById('hudHeat').classList.contains('hidden');
+  return { spawned, hudActive, rammed, downed, gone, hudHidden };
+});
+check('la tomba aparece al subir el calor, persigue con sirena y HUD', copTest.spawned.active && copTest.spawned.visible && copTest.spawned.hasLights && copTest.spawned.heat === 2 && copTest.hudActive, JSON.stringify(copTest.spawned));
+check('la tomba embiste y se puede tumbar a palo', copTest.rammed.hpDrop && copTest.downed.hit && copTest.downed.crashed && copTest.downed.heat === 1 && copTest.downed.cops >= 1 && copTest.downed.toast.includes('TOMBA') && !copTest.gone.active && !copTest.gone.visible && copTest.gone.cooldown > 0 && copTest.hudHidden, JSON.stringify({ ram: copTest.rammed, down: copTest.downed, gone: copTest.gone }));
 
 // 11) Meta, resultados, récords y reinicio/menú
 const finish = await p.evaluate(() => {

@@ -493,6 +493,16 @@ export class GameAudio {
     }
   }
 
+  siren() {
+    if (!this.ready) return;
+    this._tone(680, 0.2, { type: 'square', gain: 0.042, slide: 1.12 });
+    this._tone(880, 0.2, { type: 'square', gain: 0.04, slide: 0.92, delay: 0.19 });
+  }
+
+  commentCop(now) {
+    return this.voice ? this.voice.cop(now) : false;
+  }
+
   commentFart(line) {
     return this.voice ? this.voice.fart(line) : false;
   }

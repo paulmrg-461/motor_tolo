@@ -119,6 +119,15 @@ const NURSE_LINES = [
   '¡Está más buena que una quincena de un magistrado!',
 ];
 
+const COP_LINES = [
+  '¡Agárrenlo que se nos escapa!',
+  '¡Pará ahí, motorizado!',
+  '¡La tomba no perdona, entrégate!',
+  '¡Te vamos a llevar al calabozo!',
+  '¡No corras más que ya te tenemos!',
+  '¡Bajate de esa moto ya mismo!',
+];
+
 const FAT_POSSESSION_LINES = [
   'No le encuentran el rotico del culo al gordo',
   'Maten a ese hijueputa',
@@ -316,6 +325,7 @@ export class Commentator {
     this.lastCarryGoal = -99;
     this.lastCarryAny = -99;
     this.lastFatPossession = -99;
+    this.lastCop = -99;
     this.lastHit = -99;
     this.lastGoal = -99;
     this.lastLowHealth = -99;
@@ -549,6 +559,7 @@ export class Commentator {
     this.lastCarryGoal = -99;
     this.lastCarryAny = -99;
     this.lastFatPossession = -99;
+    this.lastCop = -99;
     this.lastHit = -99;
     this.lastGoal = -99;
     this.lastLowHealth = -99;
@@ -810,6 +821,13 @@ export class Commentator {
     const line = this._pick(LOW_HEALTH_LINES).replace('{p}', name);
     const ok = this.say(line, { priority: 2, rate: 1.12, pitch: 0.76 });
     if (ok) this.lastLowHealth = now;
+    return ok;
+  }
+
+  cop(now) {
+    if (now - this.lastCop < 4.5) return false;
+    const ok = this.say(this._pick(COP_LINES), { priority: 2, rate: 1.1, pitch: 0.76 });
+    if (ok) this.lastCop = now;
     return ok;
   }
 

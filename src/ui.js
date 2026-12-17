@@ -47,7 +47,7 @@ export class UI {
       leaderList: $('leaderList'), progressMarkers: $('progressMarkers'), progressFill: $('progressFill'),
       speedNum: $('speedNum'), hpFill: $('hpFill'), shieldFill: $('shieldFill'), hpText: $('hpText'),
       nitroFill: $('nitroFill'), weaponIcon: $('weaponIcon'), weaponName: $('weaponName'), weaponUses: $('weaponUses'),
-      distLeft: $('distLeft'), hudPos: $('hudPos'), hudTime: $('hudTime'), hudRoute: $('hudRoute'),
+      distLeft: $('distLeft'), hudPos: $('hudPos'), hudTime: $('hudTime'), hudRoute: $('hudRoute'), hudHeat: $('hudHeat'),
       riderCard: $('riderCard'), paletteRow: $('paletteRow'), routeTabs: $('routeTabs'),
       routeInfo: $('routeInfo'), diffRow: $('diffRow'), muteBtn: $('muteBtn'),
       dmgLayer: $('dmgLayer'),
@@ -223,6 +223,7 @@ export class UI {
     this.el.crashBanner.classList.add('hidden');
     this.el.subtitle.classList.add('hidden');
     this.el.toastLayer.innerHTML = '';
+    if (this.el.hudHeat) { this.el.hudHeat.classList.add('hidden'); this.el.hudHeat.classList.remove('active'); }
     document.body.classList.add('racing');
     this._forceHud = true;
     this.hudAccum = 1;
@@ -433,6 +434,20 @@ export class UI {
     const p = game.player;
     this.el.speedNum.textContent = String(h.speed);
     this.el.hudPos.textContent = `${h.rank}°/${h.total}`;
+    const heat = game.heat || 0;
+    const copActive = !!(game.cop && game.cop.active && !game.cop.crashed);
+    if (this.el.hudHeat) {
+      if (heat > 0 || (game.cop && game.cop.active)) {
+        this.el.hudHeat.classList.remove('hidden');
+        this.el.hudHeat.classList.toggle('active', copActive);
+        this.el.hudHeat.textContent = copActive
+          ? `🚨 TOMBA · ${'★'.repeat(Math.max(1, heat))}`
+          : `🚨 ${heat} AVISO${heat > 1 ? 'S' : ''}`;
+      } else {
+        this.el.hudHeat.classList.add('hidden');
+        this.el.hudHeat.classList.remove('active');
+      }
+    }
     this.el.hudTime.textContent = formatTime(game.raceTime);
     this.el.hudRoute.textContent = `${h.route.name} · ${DIFFICULTIES[game.difficulty].label}`;
     const hpRatio = Math.max(0, Math.min(1, h.hp / h.maxHp));

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import {
   RIDERS, ROUTES, DIFFICULTIES, WEAPONS, PICKUP_POOL, SPONSORS,
-  FART_PHRASES, RIDER_SIZES, BODY_PROFILES, STORAGE_KEY,
+  FART_PHRASES, RIDER_SIZES, BODY_PROFILES, STORAGE_KEY, COP_CFG,
 } from './const.js';
 import { clamp, damp, rand, randInt, chance, pick, dist2 } from './utils.js';
 import {
@@ -108,6 +108,11 @@ export class Game {
     this._hornCd = 0;
     this._ambientCd = rand(5, 9);
     this.stats = { hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0 };
+    this.cop = null;
+    this.heat = 0;
+    this.copCooldown = 0;
+    this._copSirenTimer = 0;
+    this._copSide = 1;
     this.cameraShake = 0;
     this.riderWheelSpin = 0;
     this._tmpV = new THREE.Vector3();
@@ -154,6 +159,7 @@ export class Game {
 
   clearRacers() {
     for (const r of this.racers) this.disposeRacer(r);
+    if (this.cop) { this.disposeRacer(this.cop); this.cop = null; }
     this.racers = [];
     this.player = null;
   }
@@ -206,7 +212,7 @@ export class Game {
     return arr;
   }
 
-  createRacer(cfg, isPlayer, idx, grid, route, raceDistance) {
+  createRacer(cfg, isPlayer, idx, grid, route, raceDistance, opts = {}) {
     const size = RIDER_SIZES[cfg.size] || RIDER_SIZES.normal;
     const body = BODY_PROFILES[cfg.bodyType] || BODY_PROFILES.normal;
     const palette = isPlayer && this.bikePalette > 0 ? BIKE_PALETTES[this.bikePalette] : null;
@@ -215,7 +221,7 @@ export class Game {
       bikeColor: palette && !palette.auto ? palette.color : cfg.bikeColor,
       bikeAccent: palette && !palette.auto ? palette.accent : cfg.bikeAccent,
     };
-    const group = makeBike(bikeCfg);
+    const group = opts.cop ? makeCopBike(bikeCfg) : makeBike(bikeCfg);
     group.userData.bike.lean.add(createRider(cfg));
     const riderMount = group.userData.bike.lean.children[group.userData.bike.lean.children.length - 1];
     riderMount.position.set(0, 0.11, 0.12);
@@ -332,6 +338,175 @@ export class Game {
   }
 
   // ---------------------------------------------------------
+  //  La Tomba: persecución policial cuando sube el calor
+  // ---------------------------------------------------------
+  deactivateCop() {
+    if (!this.cop) return;
+    this.cop.active = false;
+    if (this.cop.group) this.cop.group.visible = false;
+  }
+
+  createCop() {
+    if (this.cop) { this.disposeRacer(this.cop); this.cop = null; }
+    const p = this.player;
+    const grid = { x: p ? p.x : 0, d: (p ? p.distance : 0) - 34 };
+    const cop = this.createRacer(COP_CFG, false, 99, grid, this.route, this.raceDistance, { cop: true });
+    cop.isCop = true;
+    cop.active = false;
+    cop.group.visible = false;
+    cop.hp = cop.maxHp = 82;
+    cop.ramCd = 0;
+    cop.weapon = 'fists';
+    cop.uses = Infinity;
+    cop.speed = 0;
+    this.cop = cop;
+    return cop;
+  }
+
+  spawnCop() {
+    if (!this.player) return;
+    if (!this.cop) this.createCop();
+    const cop = this.cop, p = this.player;
+    cop.active = true;
+    cop.group.visible = true;
+    cop.crashed = false;
+    cop.crashTimer = 0;
+    cop.hp = cop.maxHp = 82;
+    cop.speed = Math.max(28, p.speed + 9);
+    cop.distance = p.distance - 34;
+    cop.x = clamp(p.x + rand(-2.2, 2.2), -(this.route.roadHalf - 1.4), this.route.roadHalf - 1.4);
+    cop.steer = 0;
+    cop.ramCd = 1.1;
+    cop.boosting = false;
+    cop.attackCd = 0;
+    cop.attackAnim = 0;
+    cop.lowSaid = false;
+    cop.invuln = 0.6;
+    this._copSide = chance(0.5) ? 1 : -1;
+    cop._sideFlip = this.time + rand(2.4, 4.2);
+    this._copSirenTimer = 0;
+    if (cop.nameTag) cop.nameTag.visible = true;
+    this.updateRacerTag(cop);
+    this.audio.siren?.();
+    this.audio.commentCop?.(this.time);
+    this.ui?.toast?.('🚨 ¡VIENE LA TOMBA!', 'danger');
+  }
+
+  updateCop(dt) {
+    if (this.copCooldown > 0) this.copCooldown -= dt;
+    if (!this.cop || !this.cop.active) {
+      if (this.state === 'race' && this.player && !this.player.finished &&
+          this.heat >= 2 && this.copCooldown <= 0) {
+        this.spawnCop();
+      }
+      return;
+    }
+    const cop = this.cop, p = this.player, route = this.route;
+    if (!p) return;
+    cop.attackCd = Math.max(0, cop.attackCd - dt);
+    cop.attackAnim = Math.max(0, cop.attackAnim - dt);
+    cop.ramCd = Math.max(0, cop.ramCd - dt);
+    cop.invuln = Math.max(0, cop.invuln - dt);
+    if (cop.crashed) {
+      cop.crashTimer -= dt;
+      cop.speed = damp(cop.speed, 0, 9, dt);
+      cop.bike.lean.rotation.z = damp(cop.bike.lean.rotation.z, cop.crashSide * 1.3, 9, dt);
+      this.updateRacerVisual(cop, dt);
+      if (cop.crashTimer <= 0) {
+        this.deactivateCop();
+        this.copCooldown = 11;
+      }
+      return;
+    }
+    if (this.time > (cop._sideFlip || 0)) {
+      cop._sideFlip = this.time + rand(2.6, 4.6);
+      this._copSide = -(this._copSide || 1);
+    }
+    const side = this._copSide;
+    const limit = route.roadHalf - 1.15;
+    const targetX = clamp(p.x + side * 1.7, -limit, limit);
+    const diff = p.distance - cop.distance;
+    let targetSpeed = p.speed + clamp(diff * 0.55, -5, 11);
+    if (diff > 46) targetSpeed = p.speed + 11;
+    else if (diff < -8) targetSpeed = p.speed - 5;
+    if (p.crashed) targetSpeed = Math.max(16, p.speed - 4);
+    // dificultad: la tomba corre un poco más en duro
+    if (this.difficulty === 'duro') targetSpeed *= 1.03;
+    else if (this.difficulty === 'facil') targetSpeed *= 0.96;
+    cop.boosting = Math.abs(diff) > 14 && cop.boost > 10;
+    if (cop.boosting) cop.boost = Math.max(0, cop.boost - 22 * dt);
+    else cop.boost = Math.min(100, cop.boost + 9 * dt);
+    if (cop.boosting) targetSpeed *= 1.07;
+    cop.speed = damp(cop.speed, clamp(targetSpeed, 0, 68), 1.8, dt);
+    cop.distance += cop.speed * dt;
+    if (cop.distance > p.distance + 10) cop.distance = p.distance + 10;
+    const oldX = cop.x;
+    cop.x = damp(cop.x, targetX, 2.3, dt);
+    cop.steer = clamp((targetX - cop.x) * 0.7 + ((cop.x - oldX) / Math.max(dt, 0.001)) * 0.045, -1, 1);
+    // si se queda muy atrás, pierde el rastro
+    if (p.distance - cop.distance > 150) {
+      this.deactivateCop();
+      this.copCooldown = 8;
+      this.heat = Math.max(0, this.heat - 1);
+      this.ui?.toast?.('¡PERDISTE A LA TOMBA!', 'go');
+      return;
+    }
+    // embestida / intento de atrapar
+    const dS = Math.abs(p.distance - cop.distance);
+    const dX = Math.abs(p.x - cop.x);
+    if (!p.crashed && cop.ramCd <= 0 && dS < 2.15 && dX < 2.05) {
+      cop.ramCd = 1.35;
+      const pushDir = Math.sign(p.x - cop.x) || side;
+      p.x = clamp(p.x + pushDir * 0.55, -(route.roadHalf - 0.9), route.roadHalf - 0.9);
+      p.speed *= 0.94;
+      this.fx.hit(p._worldPos, pushDir);
+      this.audio.hit('slap');
+      this.audio.commentHit?.(this.time, null, p.cfg.full, 'La Tomba');
+      this.cameraShake = Math.max(this.cameraShake, 0.42);
+      this.ui?.hurtFlash?.();
+      this.damageRacer(p, this.difficulty === 'duro' ? 10 : this.difficulty === 'facil' ? 5 : 7, cop, 'tumba');
+    }
+    // sirena y luces intermitentes
+    this._copSirenTimer -= dt;
+    if (this._copSirenTimer <= 0) {
+      this._copSirenTimer = 0.95;
+      this.audio.siren?.();
+    }
+    const lights = cop.bike.copLights;
+    if (lights) {
+      const ph = Math.floor(this.time * 7) % 2 === 0;
+      if (lights[0]?.material) lights[0].material.emissiveIntensity = ph ? 2.6 : 0.2;
+      if (lights[1]?.material) lights[1].material.emissiveIntensity = ph ? 0.2 : 2.6;
+    }
+    cop.bike.flame.visible = cop.boosting && cop.speed > 10;
+    this.updateRacerVisual(cop, dt);
+  }
+
+  crashCop(cop, attacker) {
+    if (!cop || cop.crashed) return;
+    cop.crashed = true;
+    cop.crashTimer = 2.2;
+    cop.crashSide = chance(0.5) ? -1 : 1;
+    cop.hp = 0;
+    cop.speed = 0;
+    cop.boosting = false;
+    cop.attackAnim = 0;
+    cop.bike.flame.visible = false;
+    this.fx.crash(cop._worldPos);
+    this.audio.crash();
+    if (attacker?.isPlayer) {
+      this.stats.cops = (this.stats.cops || 0) + 1;
+      this.heat = Math.max(0, this.heat - 1);
+      this.audio.commentKill?.('La Tomba', attacker.cfg.full, this.time);
+      this.audio.commentMomentum?.(attacker.cfg.name, this.time);
+      this.ui?.toast?.('🚨 ¡TOMBA AL PISO!', 'ko');
+    } else {
+      this.audio.commentKill?.('La Tomba', 'La carretera', this.time);
+    }
+    if (cop.nameTag) this.updateRacerTag(cop);
+  }
+
+  // ---------------------------------------------------------
   //  Pickups, tráfico y tomba
   // ---------------------------------------------------------
   clearPickups() {
@@ -404,6 +579,11 @@ export class Game {
     this.stats = { hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0 };
     this.cameraShake = 0;
     this._hornCd = 0;
+    this.heat = 0;
+    this.copCooldown = 0;
+    this._copSirenTimer = 0;
+    this._copSide = 1;
+    this.deactivateCop();
     this.countdown = 3.2;
     this._countNum = 4;
   }
@@ -494,6 +674,9 @@ export class Game {
     this.pausedFrom = null;
     this.results = null;
     this.countdown = 0;
+    this.heat = 0;
+    this.copCooldown = 0;
+    this.deactivateCop();
     this.placeRacersOnGrid(true);
     this.resetRaceEntities();
     this.setMenuVisibility();
@@ -685,6 +868,8 @@ export class Game {
       this.integrateRacer(r, c, dt);
     }
 
+    // la tomba persigue si el calor sube
+    this.updateCop(dt);
     // colisiones entre motos
     this.resolveRacerCollisions(dt);
     // tráfico
@@ -1129,8 +1314,9 @@ export class Game {
     racer.attackSide = side;
     this.audio.whoosh?.(0.5);
     let targets = [];
+    const pool = (this.cop && this.cop.active && !this.cop.crashed) ? [...this.racers, this.cop] : this.racers;
     if (w.area) {
-      for (const o of this.racers) {
+      for (const o of pool) {
         if (o === racer || o.crashed || o.finished) continue;
         const dS = o.distance - racer.distance;
         const dX = o.x - racer.x;
@@ -1138,7 +1324,7 @@ export class Game {
       }
     } else {
       let best = null, bestScore = 1e9;
-      for (const o of this.racers) {
+      for (const o of pool) {
         if (o === racer || o.crashed || o.finished) continue;
         const dS = o.distance - racer.distance;
         const dX = o.x - racer.x;
@@ -1198,7 +1384,8 @@ export class Game {
         this.ui?.hitMarker?.();
       }
       if (target.hp <= 0) {
-        this.crashRacer(target, racer);
+        if (target.isCop) this.crashCop(target, racer);
+        else this.crashRacer(target, racer);
       } else if (target.hp / target.maxHp < 0.3 && !target.lowSaid) {
         target.lowSaid = true;
         this.audio.commentLowHealth?.(target.cfg.full, this.time);
@@ -1253,9 +1440,14 @@ export class Game {
       attacker.stats.kos++;
       if (attacker.isPlayer) {
         this.stats.kos++;
+        this.heat = Math.min(4, (this.heat || 0) + 1);
         this.audio.commentKill?.(target.cfg.full, attacker.cfg.full, this.time);
         this.audio.commentMomentum?.(attacker.cfg.name, this.time);
         this.ui?.toast?.(`¡${target.cfg.name} AL PISO!`, 'ko');
+      } else if (attacker.isCop) {
+        this.audio.commentKill?.(target.cfg.full, 'La Tomba', this.time);
+      } else {
+        this.audio.commentKill?.(target.cfg.full, attacker.cfg.full, this.time);
       }
     } else {
       this.audio.commentKill?.(target.cfg.full, 'La carretera', this.time);
@@ -1404,6 +1596,7 @@ export class Game {
   }
 
   finishRace(player) {
+    this.deactivateCop();
     this.updateRanks();
     const place = player.finishPlace || player.rank;
     this.state = 'finished';

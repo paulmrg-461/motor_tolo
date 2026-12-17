@@ -109,6 +109,14 @@ export const RIDERS = [
   }),
 ];
 
+export const COP_CFG = rider({
+  id: 'tomba', name: 'LA TOMBA', full: 'La Tomba', gender: 'male', size: 'normal',
+  bodyType: 'normal', build: 1.0, skin: 0xc98d63, hair: 0x18120d, hairStyle: 'short',
+  shirt: 0x1b2a4a, shorts: 0x0f172a, accent: 0x9fe7ff, bikeColor: 0x1b2a4a,
+  bikeAccent: 0x9fe7ff, number: 0, bikeStyle: 'touring',
+  bio: 'La patrulla del barrio. Si te ve la cara, te persigue.',
+});
+
 export const ROUTES = [
   {
     id: 'mercayork', name: 'MERCAYORK', full: 'MERCAYORK', sub: 'Autopista capitalina',
