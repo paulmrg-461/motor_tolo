@@ -8,6 +8,8 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 
 ![Carrera callejera a golpes](capturas/carrera.png)
 
+![Ruta nocturna en El Chochal](capturas/noche.png)
+
 ## Cómo jugar
 
 - **Web/offline:** abrí `index.html` (o ejecutá `./JUGAR.sh` / `JUGAR.bat`), o levantá un servidor con `npm run serve` y entrá a `http://127.0.0.1:8099`.
@@ -27,6 +29,14 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 | Bocina / pedo de guerra | F (o H) | Y | 📣 |
 | Pausa | P / ESC | Start | II |
 | Silenciar | M | — | botón en menú |
+
+## Gráficos
+
+- **Cielo vivo que sigue a la cámara:** domo con degradado de tres tonos, sol/ luna con halo, nubes suaves, estrellas en la noche y horizonte que nunca se corta aunque avances por toda la ruta.
+- **Ciudad con vida:** fachadas iluminadas con ventanas encendidas, skyline lejano en capas, carteles neón (MERCA YORK, MOTOR TOLO, BARRIO, SABOR...), vallas de patrocinadores y farolas con halos cálidos.
+- **Carretera detallada:** textura de asfalto con desgaste de llantas, parches, grietas, doble línea amarilla, líneas blancas y reflejos de humedad en la ruta de lluvia; postes reflectores amarillos y barreras metálicas a los lados.
+- **Motos y pilotos cuidados:** sombras suaves, halos en el farol y la luz trasera, haz de luz y charco iluminado en la ruta nocturna, llama de nitro, caballito sutil al acelerar con nitro y humo de derrape.
+- **Combate vistoso:** chispas redondas con brillo, humo suave, números de daño flotantes, destello de impacto, luces rojas/azules intermitentes de La Tomba y líneas de velocidad en pantalla al hacer nitro o correr a fondo.
 
 ## Dinámicas
 

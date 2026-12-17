@@ -53,6 +53,7 @@ export class UI {
       routeInfo: $('routeInfo'), diffRow: $('diffRow'), muteBtn: $('muteBtn'),
       upgradeModal: $('upgradeModal'), upgradeContent: $('upgradeContent'),
       menuCoins: $('menuCoins'), menuBest: $('menuBest'),
+      speedFx: $('speedFx'),
       dmgLayer: $('dmgLayer'),
     };
 
@@ -283,6 +284,7 @@ export class UI {
     this.el.subtitle.classList.add('hidden');
     this.el.toastLayer.innerHTML = '';
     if (this.el.hudHeat) { this.el.hudHeat.classList.add('hidden'); this.el.hudHeat.classList.remove('active'); }
+    this.el.speedFx?.classList.remove('fast', 'boost');
     document.body.classList.add('racing');
     this._forceHud = true;
     this.hudAccum = 1;
@@ -305,6 +307,7 @@ export class UI {
     this.el.crashBanner.classList.add('hidden');
     this.el.subtitle.classList.add('hidden');
     this.el.toastLayer.innerHTML = '';
+    this.el.speedFx?.classList.remove('fast', 'boost');
     document.body.classList.remove('racing');
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     this.refreshMenu();
@@ -335,6 +338,7 @@ export class UI {
   showResults(res) {
     this.el.resultsModal.classList.remove('hidden');
     this.el.countdown.classList.add('hidden');
+    this.el.speedFx?.classList.remove('fast', 'boost');
     document.body.classList.remove('racing');
     const title = res.place === 1 ? '¡PRIMER PUESTO!' : res.place === 2 ? '¡SEGUNDO PUESTO!' : res.place === 3 ? '¡TERCER PUESTO!' : `PUESTO ${res.place}°`;
     $('resultsTitle').textContent = title;
@@ -524,6 +528,10 @@ export class UI {
     // barra de derrape / nitro visual en velocidad
     if (p) {
       this.el.speedNum.style.color = p.boosting ? '#66e5ff' : h.crashed ? '#ff7766' : '#ffd23f';
+      if (this.el.speedFx) {
+        this.el.speedFx.classList.toggle('boost', !!p.boosting && !h.crashed);
+        this.el.speedFx.classList.toggle('fast', !p.boosting && h.speed > 125 && !h.crashed);
+      }
     }
     // banner de caída
     if (h.crashed) {

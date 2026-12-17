@@ -238,6 +238,10 @@ export class Game {
       nameTag.position.set(0, 2.62, 0);
       group.add(nameTag);
     }
+    if (route.night && !opts.cop && (isPlayer || !this.lowQuality)) {
+      if (group.userData.bike.beam) group.userData.bike.beam.visible = true;
+      if (group.userData.bike.lightPool) group.userData.bike.lightPool.visible = true;
+    }
     this.scene.add(group);
     const up = this.records?.upgrades || { engine: 0, armor: 0, weapon: 0 };
     const engineLv = isPlayer ? clamp(up.engine || 0, 0, MAX_UPGRADE_LEVEL) : 0;
@@ -489,6 +493,11 @@ export class Game {
       const ph = Math.floor(this.time * 7) % 2 === 0;
       if (lights[0]?.material) lights[0].material.emissiveIntensity = ph ? 2.6 : 0.2;
       if (lights[1]?.material) lights[1].material.emissiveIntensity = ph ? 0.2 : 2.6;
+      const glows = cop.bike.copGlows;
+      if (glows) {
+        if (glows[0]?.material) glows[0].material.opacity = ph ? 0.95 : 0.12;
+        if (glows[1]?.material) glows[1].material.opacity = ph ? 0.12 : 0.95;
+      }
     }
     cop.bike.flame.visible = cop.boosting && cop.speed > 10;
     this.updateRacerVisual(cop, dt);
@@ -659,6 +668,8 @@ export class Game {
       if (resetStats) { r.kos = 0; r.hits = 0; }
       r.group.visible = true;
       r.bike.lean.rotation.z = 0;
+      r.bike.lean.rotation.x = 0;
+      r.bike.lean.position.y = 0;
       if (r.heldWeapon) { r.riderMount.userData.heldWeapon?.parent?.remove(r.riderMount.userData.heldWeapon); mountWeaponOnRider(r.riderMount, null); }
       r.group.position.set(roadCenter(this.route, r.distance) + r.x, 0, -r.distance);
       r.group.rotation.y = roadYaw(this.route, r.distance);
@@ -986,9 +997,12 @@ export class Game {
     r.distance += r.speed * dt;
     if (r.isPlayer) {
       this.stats.topSpeed = Math.max(this.stats.topSpeed, r.speed * 3.6);
+      const wx = roadCenter(route, r.distance) + r.x;
       if (r.boosting && chance(0.5)) {
-        const wx = roadCenter(route, r.distance) + r.x;
         this.fx.boost({ x: wx, y: 0.25, z: -r.distance + 0.9 });
+      }
+      if (r.speed > 24 && Math.abs(r.steer) > 0.45 && chance(dt * 16)) {
+        this.fx.skidSmoke({ x: wx - Math.sign(r.steer) * 0.28, y: 0.05, z: -r.distance + 0.55 });
       }
     }
     if (r.distance > this.raceDistance + 10 && !r.finished) r.finished = true;
@@ -1006,6 +1020,12 @@ export class Game {
     const speedRatio = clamp(r.speed / 42, 0, 1);
     const targetLean = r.crashed ? r.crashSide * 1.25 : -r.steer * (0.24 + speedRatio * 0.27);
     b.lean.rotation.z = damp(b.lean.rotation.z, targetLean, r.crashed ? 10 : 7, dt);
+    // caballito sutil al acelerar con nitro
+    const wheelie = (!r.crashed && r.boosting && r.speed > 18) ? 0.1 : 0;
+    b.lean.rotation.x = damp(b.lean.rotation.x, wheelie, 5.5, dt);
+    b.lean.position.y = damp(b.lean.position.y, wheelie > 0 ? 0.05 : 0, 5.5, dt);
+    if (b.headGlow) b.headGlow.material.opacity = 0.78 + Math.sin(this.time * 9 + r.id) * 0.06;
+    if (b.tailGlow) b.tailGlow.material.opacity = 0.65 + (r.boosting ? 0.3 : 0);
     const spin = r.speed * dt / 0.34;
     b.wheelF.rotation.x -= spin;
     b.wheelR.rotation.x -= spin;

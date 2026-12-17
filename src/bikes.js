@@ -5,6 +5,62 @@
 import * as THREE from 'three';
 
 const matCache = new Map();
+
+let _shadowMat = null;
+function getShadowMat() {
+  if (_shadowMat) return _shadowMat;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+  g.addColorStop(0, 'rgba(0,0,0,0.72)');
+  g.addColorStop(0.48, 'rgba(0,0,0,0.42)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  _shadowMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.9 });
+  return _shadowMat;
+}
+
+let _glowWarm = null, _glowRed = null, _glowBlue = null, _lightPoolTex = null;
+function getGlowMat(kind) {
+  const make = (core, mid) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, core);
+    g.addColorStop(0.28, mid);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c);
+    return new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.9 });
+  };
+  if (kind === 'red') return (_glowRed ||= make('rgba(255,235,225,1)', 'rgba(255,50,40,0.65)'));
+  if (kind === 'blue') return (_glowBlue ||= make('rgba(235,245,255,1)', 'rgba(70,140,255,0.65)'));
+  return (_glowWarm ||= make('rgba(255,250,225,1)', 'rgba(255,226,150,0.55)'));
+}
+
+function getLightPoolMat() {
+  if (!_lightPoolTex) {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 256;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(64, 48, 2, 64, 110, 128);
+    g.addColorStop(0, 'rgba(255,244,205,0.62)');
+    g.addColorStop(0.45, 'rgba(255,228,160,0.24)');
+    g.addColorStop(1, 'rgba(255,220,150,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 256);
+    _lightPoolTex = new THREE.CanvasTexture(c);
+  }
+  return new THREE.MeshBasicMaterial({
+    map: _lightPoolTex, transparent: true, opacity: 0.55, depthWrite: false,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  });
+}
 function mat(color, opts = {}) {
   const key = `${color}|${JSON.stringify(opts)}`;
   if (opts.unique) return new THREE.MeshStandardMaterial({ color, ...opts });
@@ -108,14 +164,14 @@ export function makeBike(cfg, opts = {}) {
     const screen = mesh(new THREE.BoxGeometry(0.32, style === 'touring' ? 0.34 : 0.2, 0.03), glassMat, 0, style === 'touring' ? 1.18 : 1.1, -0.66 * long);
     screen.rotation.x = -0.55;
     lean.add(screen);
-    const headlight = mesh(new THREE.BoxGeometry(0.24, 0.12, 0.05), mat(0xfff1bb, { emissive: 0xffe28a, emissiveIntensity: 1.6, roughness: 0.2 }), 0, 0.86, -0.78 * long);
+    const headlight = mesh(new THREE.BoxGeometry(0.24, 0.12, 0.05), mat(0xfff1bb, { emissive: 0xffe28a, emissiveIntensity: 2.4, roughness: 0.2 }), 0, 0.86, -0.78 * long);
     lean.add(headlight);
   } else {
     // cruiser: farol redondo y horquilla larga
     const headlight = mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.16, 16), metalMat, 0, 0.88, -0.78 * long);
     headlight.rotation.x = Math.PI / 2;
     lean.add(headlight);
-    const lens = mesh(new THREE.CircleGeometry(0.125, 16), mat(0xfff3c4, { emissive: 0xffe08a, emissiveIntensity: 1.8, roughness: 0.2 }), 0, 0.88, -0.866 * long);
+    const lens = mesh(new THREE.CircleGeometry(0.125, 16), mat(0xfff3c4, { emissive: 0xffe08a, emissiveIntensity: 2.5, roughness: 0.2 }), 0, 0.88, -0.866 * long);
     lens.rotation.y = Math.PI;
     lean.add(lens);
   }
@@ -162,8 +218,32 @@ export function makeBike(cfg, opts = {}) {
   rearFender.rotation.y = Math.PI / 2;
   rearFender.rotation.z = 0.2;
   lean.add(rearFender);
-  const tailLight = mesh(new THREE.BoxGeometry(0.16, 0.07, 0.04), mat(0xff2b2b, { emissive: 0xff1a1a, emissiveIntensity: 1.7, roughness: 0.3 }), 0, 0.86, 0.87 * long);
+  const tailLight = mesh(new THREE.BoxGeometry(0.16, 0.07, 0.04), mat(0xff2b2b, { emissive: 0xff1a1a, emissiveIntensity: 2.2, roughness: 0.3 }), 0, 0.86, 0.87 * long);
   lean.add(tailLight);
+
+  // halos de farol y luz trasera
+  const headGlow = new THREE.Sprite(getGlowMat('warm'));
+  headGlow.position.set(0, 0.88, -0.9 * long);
+  headGlow.scale.set(1.45, 1.45, 1);
+  lean.add(headGlow);
+  const tailGlow = new THREE.Sprite(getGlowMat('red'));
+  tailGlow.position.set(0, 0.86, 0.98 * long);
+  tailGlow.scale.set(0.72, 0.72, 1);
+  lean.add(tailGlow);
+
+  // haz de luz delantero y charco de luz en el piso (ruta nocturna)
+  const beam = mesh(
+    new THREE.ConeGeometry(2.35, 9.5, 14, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffeec2, transparent: true, opacity: 0.075, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+    0, 0.78, -4.75 * long - 0.3
+  );
+  beam.rotation.x = Math.PI / 2;
+  beam.visible = false;
+  lean.add(beam);
+  const lightPool = mesh(new THREE.PlaneGeometry(5.2, 10.5), getLightPoolMat(), 0, 0.035, -4.6 * long);
+  lightPool.rotation.x = -Math.PI / 2;
+  lightPool.visible = false;
+  root.add(lightPool);
 
   // alforjas / estilo touring
   if (style === 'touring') {
@@ -192,18 +272,14 @@ export function makeBike(cfg, opts = {}) {
     lean.add(plate);
   }
 
-  // sombra de contacto
-  const shadow = mesh(
-    new THREE.CircleGeometry(0.78, 18),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.36, depthWrite: false }),
-    0, 0.015, 0.05
-  );
+  // sombra suave de contacto
+  const shadow = mesh(new THREE.PlaneGeometry(1.85, 2.85), getShadowMat(), 0, 0.016, 0.02);
   shadow.rotation.x = -Math.PI / 2;
   root.add(shadow);
 
   root.userData.bike = {
     lean, wheelF, wheelR: wheelRR, flame, bodyMat, accentMat, style, shadow,
-    long, headlight: null,
+    long, headlight: null, headGlow, tailGlow, beam, lightPool,
   };
   return root;
 }
@@ -368,7 +444,7 @@ export function makeTrafficCar(colors = [0x2f6df6, 0xe8352f, 0xf1c40f, 0xecf0f1,
     g.add(mesh(new THREE.BoxGeometry(0.36, 0.15, 0.05), lightMat, sx * 0.55, 0.62, -1.91));
     g.add(mesh(new THREE.BoxGeometry(0.34, 0.14, 0.05), tailMat, sx * 0.55, 0.64, 1.91));
   }
-  const shadow = mesh(new THREE.CircleGeometry(1.55, 16), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false }), 0, 0.02, 0);
+  const shadow = mesh(new THREE.PlaneGeometry(3.1, 5.4), getShadowMat(), 0, 0.018, 0);
   shadow.rotation.x = -Math.PI / 2;
   g.add(shadow);
   return g;
@@ -382,8 +458,15 @@ export function makeCopBike(cfg) {
   const blue = mesh(new THREE.SphereGeometry(0.09, 8, 6), mat(0x2f6dff, { emissive: 0x0044ff, emissiveIntensity: 2 }), 0.18, 1.24, -0.42);
   const bar = mesh(new THREE.BoxGeometry(0.36, 0.05, 0.07), dark());
   top.add(bar, red, blue);
+  const gr = new THREE.Sprite(getGlowMat('red')); gr.position.copy(red.position); gr.scale.set(1.3, 1.3, 1);
+  const gb = new THREE.Sprite(getGlowMat('blue')); gb.position.copy(blue.position); gb.scale.set(1.3, 1.3, 1);
+  top.add(gr, gb);
+  // no heredar el haz cálido de la moto policial: usa sus luces rojas/azules
+  if (g.userData.bike.beam) g.userData.bike.beam.visible = false;
+  if (g.userData.bike.lightPool) g.userData.bike.lightPool.visible = false;
   g.userData.bike.lean.add(top);
   g.userData.bike.copLights = [red, blue];
+  g.userData.bike.copGlows = [gr, gb];
   return g;
 }
 function dark() { return mat(0x181b22, { roughness: 0.7 }); }

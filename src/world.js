@@ -79,18 +79,34 @@ function canvasTexture(w, h, draw) {
 
 function makeRoadTexture(route) {
   return canvasTexture(512, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#2b2e35';
+    ctx.fillStyle = '#30343d';
     ctx.fillRect(0, 0, w, h);
-    // ruido de asfalto
-    for (let i = 0; i < 5200; i++) {
-      const a = Math.random() * 0.06;
+    // bandas de desgaste de las llantas por carril
+    for (const u of [0.125, 0.375, 0.625, 0.875]) {
+      const g = ctx.createLinearGradient((u - 0.065) * w, 0, (u + 0.065) * w, 0);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(0.5, 'rgba(0,0,0,0.13)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect((u - 0.07) * w, 0, 0.14 * w, h);
+    }
+    // ruido fino de asfalto
+    for (let i = 0; i < 7000; i++) {
+      const a = Math.random() * 0.075;
       ctx.fillStyle = Math.random() < 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a + 0.05})`;
       const r = 1 + Math.random() * 3;
       ctx.fillRect(Math.random() * w, Math.random() * h, r * 2.5, r);
     }
-    // grietas y parches
-    for (let i = 0; i < 14; i++) {
-      ctx.strokeStyle = `rgba(10,11,14,${0.18 + Math.random() * 0.18})`;
+    // parches y manchas de aceite
+    for (let i = 0; i < 7; i++) {
+      ctx.fillStyle = `rgba(10,12,16,${0.08 + Math.random() * 0.12})`;
+      ctx.beginPath();
+      ctx.ellipse(40 + Math.random() * (w - 80), Math.random() * h, 18 + Math.random() * 44, 8 + Math.random() * 22, Math.random() * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // grietas
+    for (let i = 0; i < 16; i++) {
+      ctx.strokeStyle = `rgba(10,11,14,${0.18 + Math.random() * 0.2})`;
       ctx.lineWidth = 1 + Math.random() * 2;
       ctx.beginPath();
       let x = Math.random() * w, y = Math.random() * h;
@@ -102,26 +118,32 @@ function makeRoadTexture(route) {
       ctx.stroke();
     }
     // bordes blancos
-    ctx.fillStyle = 'rgba(238,240,245,0.9)';
-    ctx.fillRect(w * 0.035, 0, 11, h);
-    ctx.fillRect(w * 0.955, 0, 11, h);
+    ctx.fillStyle = 'rgba(245,247,252,0.95)';
+    ctx.fillRect(w * 0.032, 0, 13, h);
+    ctx.fillRect(w * 0.958, 0, 13, h);
     // doble línea amarilla central
-    ctx.fillStyle = 'rgba(255,210,63,0.92)';
-    ctx.fillRect(w * 0.485, 0, 6, h);
-    ctx.fillRect(w * 0.507, 0, 6, h);
+    ctx.fillStyle = 'rgba(255,212,66,0.95)';
+    ctx.fillRect(w * 0.482, 0, 7, h);
+    ctx.fillRect(w * 0.507, 0, 7, h);
     // líneas blancas discontinuas de carril
-    ctx.fillStyle = 'rgba(240,242,248,0.88)';
+    ctx.fillStyle = 'rgba(245,247,252,0.92)';
     for (const u of [0.255, 0.745]) {
-      ctx.fillRect(w * u, h * 0.08, 9, h * 0.48);
+      ctx.fillRect(w * u, h * 0.06, 11, h * 0.5);
     }
-    // lluvia / humedad si aplica
+    // lluvia / humedad: brillos y charcos
     if (route.rain) {
       const grd = ctx.createLinearGradient(0, 0, w, 0);
-      grd.addColorStop(0, 'rgba(80,130,160,0.10)');
-      grd.addColorStop(0.5, 'rgba(120,160,190,0.04)');
-      grd.addColorStop(1, 'rgba(80,130,160,0.10)');
+      grd.addColorStop(0, 'rgba(70,120,155,0.18)');
+      grd.addColorStop(0.5, 'rgba(120,170,205,0.07)');
+      grd.addColorStop(1, 'rgba(70,120,155,0.18)');
       ctx.fillStyle = grd;
       ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 26; i++) {
+        ctx.fillStyle = `rgba(180,220,245,${0.05 + Math.random() * 0.09})`;
+        ctx.beginPath();
+        ctx.ellipse(Math.random() * w, Math.random() * h, 8 + Math.random() * 24, 2 + Math.random() * 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   });
 }
@@ -172,35 +194,89 @@ function makeBillboardTexture(sponsor, idx) {
   return makeBannerTexture(sponsor.name, sponsor.sub, bg, fg, accent);
 }
 
-function makeWindowTexture() {
-  const t = canvasTexture(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#585b6b';
-    ctx.fillRect(0, 0, w, h);
-    for (let y = 0; y < 8; y++) {
-      for (let x = 0; x < 6; x++) {
-        const lit = Math.random() < 0.45;
-        ctx.fillStyle = lit ? '#ffe59a' : '#1a2130';
-        ctx.fillRect(10 + x * 41, 10 + y * 31, 25, 19);
+function makeWindowTextures() {
+  // Genera mapa de fachada y mapa emisivo con las mismas ventanas encendidas.
+  const cMap = document.createElement('canvas');
+  cMap.width = 256; cMap.height = 256;
+  const cEmi = document.createElement('canvas');
+  cEmi.width = 256; cEmi.height = 256;
+  const ctx = cMap.getContext('2d');
+  const em = cEmi.getContext('2d');
+  ctx.fillStyle = '#d9d1c4';
+  ctx.fillRect(0, 0, 256, 256);
+  em.fillStyle = '#000000';
+  em.fillRect(0, 0, 256, 256);
+  // ladrillo/paneles suaves
+  for (let y = 0; y < 8; y++) {
+    ctx.fillStyle = y % 2 ? 'rgba(0,0,0,0.045)' : 'rgba(255,255,255,0.06)';
+    ctx.fillRect(0, y * 32, 256, 3);
+  }
+  let seed = 1337;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 6; x++) {
+      const wx = 10 + x * 41, wy = 9 + y * 32;
+      ctx.fillStyle = '#3a4457';
+      ctx.fillRect(wx - 2, wy - 2, 30, 24);
+      const lit = rnd() < 0.48;
+      ctx.fillStyle = lit ? (rnd() < 0.25 ? '#bfe8ff' : '#ffe7a2') : (rnd() < 0.5 ? '#1e2b42' : '#172338');
+      ctx.fillRect(wx, wy, 26, 20);
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(wx, wy, 26, 3);
+      if (lit) {
+        em.fillStyle = rnd() < 0.2 ? '#a6dcff' : '#ffd583';
+        em.fillRect(wx, wy, 26, 20);
       }
     }
-    ctx.fillStyle = 'rgba(0,0,0,0.12)';
-    for (let y = 0; y < 8; y++) ctx.fillRect(0, y * 32 + 29, w, 3);
+  }
+  const map = new THREE.CanvasTexture(cMap);
+  const emissiveMap = new THREE.CanvasTexture(cEmi);
+  for (const t of [map, emissiveMap]) {
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+  }
+  return { map, emissiveMap };
+}
+
+function makeNeonTexture(text, color) {
+  return canvasTexture(512, 192, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(8,10,18,0.92)';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(8, 8, w - 16, h - 16, 18) : ctx.rect(8, 8, w - 16, h - 16);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 24;
+    ctx.fillStyle = color;
+    ctx.font = '900 72px Arial Black, Impact, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, w / 2, h / 2 + 4);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    ctx.font = '900 34px Arial Black, Impact, sans-serif';
+    ctx.fillText(text, w / 2, h / 2 + 2);
   });
-  t.wrapS = THREE.RepeatWrapping;
-  t.wrapT = THREE.RepeatWrapping;
-  return t;
 }
 
 function makeSkyDome(route) {
-  const geo = new THREE.SphereGeometry(900, 24, 12);
+  const geo = new THREE.SphereGeometry(900, 28, 16);
+  const top = new THREE.Color(route.sky.top);
+  const bottom = new THREE.Color(route.sky.bottom);
+  const mid = bottom.clone().lerp(top, 0.5);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
+    fog: false,
     uniforms: {
-      topColor: { value: new THREE.Color(route.sky.top) },
-      bottomColor: { value: new THREE.Color(route.sky.bottom) },
-      offset: { value: 40 },
-      exponent: { value: 0.7 },
+      topColor: { value: top },
+      midColor: { value: mid },
+      bottomColor: { value: bottom },
+      offset: { value: 25 },
     },
     vertexShader: `
       varying vec3 vWorldPosition;
@@ -212,14 +288,17 @@ function makeSkyDome(route) {
     `,
     fragmentShader: `
       uniform vec3 topColor;
+      uniform vec3 midColor;
       uniform vec3 bottomColor;
       uniform float offset;
-      uniform float exponent;
       varying vec3 vWorldPosition;
       void main() {
         float h = normalize(vWorldPosition + vec3(0.0, offset, 0.0)).y;
-        float t = pow(max(h, 0.0), exponent);
-        gl_FragColor = vec4(mix(bottomColor, topColor, t), 1.0);
+        float m = smoothstep(-0.05, 0.2, h);
+        float t = smoothstep(0.16, 0.72, h);
+        vec3 col = mix(bottomColor, midColor, m);
+        col = mix(col, topColor, t);
+        gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
@@ -241,6 +320,80 @@ function makeStars() {
   g.setAttribute('position', new THREE.BufferAttribute(P, 3));
   const m = new THREE.PointsMaterial({ color: 0xdfe9ff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0.95, depthWrite: false });
   return new THREE.Points(g, m);
+}
+
+function makeGlowTexture(core, halo, soft) {
+  return canvasTexture(128, 128, (ctx, w, h) => {
+    const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    g.addColorStop(0, core);
+    g.addColorStop(0.22, halo);
+    g.addColorStop(0.5, soft || 'rgba(255,255,255,0.12)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  });
+}
+
+function makeCloudTexture() {
+  return canvasTexture(256, 128, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    let seed = 9127;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let i = 0; i < 16; i++) {
+      const x = 34 + rnd() * 188;
+      const y = 52 + rnd() * 34;
+      const r = 22 + rnd() * 32;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(255,255,255,0.5)');
+      g.addColorStop(0.55, 'rgba(255,255,255,0.2)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  });
+}
+
+function makeSkyDecor(route, lowQuality) {
+  const g = new THREE.Group();
+  const night = !!route.night;
+  const sunset = route.weather === 'sunset';
+  const glowTex = makeGlowTexture(
+    'rgba(255,255,255,1)',
+    night ? 'rgba(175,205,255,0.6)' : sunset ? 'rgba(255,165,80,0.72)' : 'rgba(255,236,175,0.65)',
+    night ? 'rgba(120,150,255,0.12)' : sunset ? 'rgba(255,110,40,0.15)' : 'rgba(255,220,140,0.12)'
+  );
+  const sun = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, transparent: true, opacity: 0.98, depthWrite: false,
+    blending: THREE.AdditiveBlending, fog: false,
+  }));
+  sun.scale.setScalar(night ? 150 : sunset ? 285 : 190);
+  if (night) sun.position.set(-260, 265, -560);
+  else if (sunset) sun.position.set(-285, 82, -625);
+  else sun.position.set(235, 325, -560);
+  g.add(sun);
+  if (night) g.add(makeStars());
+
+  const cloudTex = makeCloudTexture();
+  const cloudMat = new THREE.SpriteMaterial({
+    map: cloudTex,
+    color: night ? 0x3d4c78 : sunset ? 0xffc09b : route.rain ? 0xd8e5ee : 0xffffff,
+    transparent: true,
+    opacity: night ? 0.3 : route.rain ? 0.42 : 0.46,
+    depthWrite: false,
+    fog: false,
+  });
+  const count = lowQuality ? 4 : 10;
+  for (let i = 0; i < count; i++) {
+    const sp = new THREE.Sprite(cloudMat);
+    const a = (i / count) * Math.PI * 2 + i * 0.65;
+    const rad = 455 + ((i * 37) % 115);
+    const y = 125 + ((i * 53) % 100);
+    sp.position.set(Math.cos(a) * rad, y, Math.sin(a) * rad);
+    const sc = 160 + ((i * 71) % 130);
+    sp.scale.set(sc, sc * 0.34, 1);
+    g.add(sp);
+  }
+  return g;
 }
 
 function addBillboard(group, route, s, side, sponsor, idx, low) {
@@ -331,13 +484,12 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   const sMin = -75;
   const sMax = len + 150;
 
-  // cielo
+  // cielo y decoración (sigue a la cámara para que nunca se acabe el horizonte)
+  const skyGroup = new THREE.Group();
   const sky = makeSkyDome(route);
-  group.add(sky);
-  if (route.night) {
-    const stars = makeStars();
-    group.add(stars);
-  }
+  skyGroup.add(sky);
+  skyGroup.add(makeSkyDecor(route, lowQuality));
+  group.add(skyGroup);
 
   // terreno base
   const groundMat = new THREE.MeshStandardMaterial({ color: route.ground, roughness: 0.98 });
@@ -361,7 +513,14 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   const roadTex = makeRoadTexture(route);
   roadTex.wrapT = THREE.RepeatWrapping;
   roadTex.anisotropy = lowQuality ? 1 : 4;
-  const roadMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.92, metalness: 0.02 });
+  const roadMat = new THREE.MeshStandardMaterial({
+    map: roadTex,
+    roughness: route.rain ? 0.42 : 0.8,
+    metalness: route.rain ? 0.08 : 0.03,
+    emissive: route.night ? 0xffffff : 0x000000,
+    emissiveMap: route.night ? roadTex : null,
+    emissiveIntensity: route.night ? 0.2 : 0,
+  });
   const road = new THREE.Mesh(ribbonGeometry(route, sMin, sMax, 7, -half, half, 0, 15), roadMat);
   group.add(road);
 
@@ -374,6 +533,87 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     group.add(wall);
     const top = new THREE.Mesh(ribbonGeometry(route, sMin, sMax, 9, off - 0.16, off + 0.16, 0.73, 12), railLow);
     group.add(top);
+  }
+
+  // postes reflectores y luces de la carretera (todas las rutas)
+  {
+    const d = new THREE.Object3D();
+    const reflStep = lowQuality ? 48 : 26;
+    const maxPosts = Math.ceil((sMax - sMin) / reflStep) * 2 + 4;
+    const postGeo = new THREE.BoxGeometry(0.12, 0.82, 0.12);
+    postGeo.translate(0, 0.41, 0);
+    const postMat = new THREE.MeshStandardMaterial({ color: route.night ? 0xd9e1ef : 0xf2f4f8, roughness: 0.55, metalness: 0.15 });
+    const reflMat = new THREE.MeshBasicMaterial({ color: 0xffdf6e });
+    const posts = new THREE.InstancedMesh(postGeo, postMat, maxPosts);
+    const markers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.19, 0.17, 0.09), reflMat, maxPosts);
+    let ri = 0;
+    for (let s = sMin; s < sMax && ri < maxPosts; s += reflStep) {
+      for (const side of [-1, 1]) {
+        if (ri >= maxPosts) break;
+        const c = roadCenter(route, s);
+        d.position.set(c + side * (half + 0.78), 0, -s);
+        d.rotation.set(0, roadYaw(route, s), 0);
+        d.updateMatrix();
+        posts.setMatrixAt(ri, d.matrix);
+        d.position.y = 0.74;
+        d.updateMatrix();
+        markers.setMatrixAt(ri, d.matrix);
+        d.position.y = 0;
+        ri++;
+      }
+    }
+    posts.count = ri; markers.count = ri;
+    group.add(posts, markers);
+
+    const lampCount = lowQuality ? 20 : 44;
+    const spacing = (sMax - sMin) / Math.max(1, lampCount);
+    const poleGeo = new THREE.CylinderGeometry(0.07, 0.12, 6.4, 6);
+    const poleMat = new THREE.MeshStandardMaterial({ color: route.night ? 0x3a4250 : 0x4b525e, roughness: 0.55, metalness: 0.5 });
+    const bulbMat = new THREE.MeshBasicMaterial({ color: route.night ? 0xffe5a0 : 0xe7f1ff });
+    const poles = new THREE.InstancedMesh(poleGeo, poleMat, lampCount);
+    const arms = new THREE.InstancedMesh(new THREE.BoxGeometry(2.1, 0.075, 0.09), poleMat, lampCount);
+    const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.24, 8, 6), bulbMat, lampCount);
+    const glowPositions = [];
+    for (let i = 0; i < lampCount; i++) {
+      const s = sMin + spacing * i + 6;
+      const side = i % 2 ? 1 : -1;
+      const c = roadCenter(route, s);
+      const px = c + side * (half + 1.25);
+      const bx = c + side * (half - 0.8);
+      d.rotation.set(0, 0, 0);
+      d.scale.set(1, 1, 1);
+      d.position.set(px, 3.2, -s);
+      d.updateMatrix();
+      poles.setMatrixAt(i, d.matrix);
+      d.position.set((px + bx) / 2, 6.38, -s);
+      d.updateMatrix();
+      arms.setMatrixAt(i, d.matrix);
+      d.position.set(bx, 6.3, -s);
+      d.updateMatrix();
+      bulbs.setMatrixAt(i, d.matrix);
+      glowPositions.push(bx, 6.25, -s);
+    }
+    group.add(poles, arms, bulbs);
+    const glowTex = makeGlowTexture(
+      'rgba(255,246,214,1)',
+      route.night ? 'rgba(255,218,145,0.58)' : 'rgba(255,244,214,0.34)',
+      'rgba(255,220,150,0.07)'
+    );
+    const gg = new THREE.BufferGeometry();
+    gg.setAttribute('position', new THREE.Float32BufferAttribute(glowPositions, 3));
+    const glowMat = new THREE.PointsMaterial({
+      map: glowTex,
+      color: route.night ? 0xffe4ad : 0xfff2d4,
+      size: route.night ? 9 : 5.5,
+      transparent: true,
+      opacity: route.night ? 0.72 : 0.35,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true,
+    });
+    const glows = new THREE.Points(gg, glowMat);
+    glows.frustumCulled = false;
+    group.add(glows);
   }
 
   // línea de meta a cuadros
@@ -400,6 +640,27 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     addBillboard(group, route, s, side, SPONSORS[i % SPONSORS.length], i, lowQuality);
   }
 
+  // letreros neón en rutas urbanas / nocturnas
+  if (route.scenery === 'city' || route.night) {
+    const neonWords = [
+      ['MERCA YORK', '#ff5b4a'], ['MOTOR TOLO', '#ffd23f'], ['BARRIO', '#38e8ff'],
+      ['SABOR', '#ff77c8'], ['TOLO', '#9bff5a'], ['RUMBA', '#ff9a3c'],
+    ];
+    const neonCount = lowQuality ? 3 : 6;
+    for (let i = 0; i < neonCount; i++) {
+      const [word, color] = neonWords[i % neonWords.length];
+      const tex = makeNeonTexture(word, color);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, toneMapped: false });
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 2.02), mat);
+      const s = 280 + i * ((len - 560) / Math.max(1, neonCount - 1));
+      const side = i % 2 ? 1 : -1;
+      const c = roadCenter(route, s);
+      plane.position.set(c + side * (half + 7.8), 7.2 + (i % 3) * 2.4, -s);
+      plane.rotation.y = side * -0.42;
+      group.add(plane);
+    }
+  }
+
   // ---------------------------------------------------------
   //  Paisaje según ruta
   // ---------------------------------------------------------
@@ -409,14 +670,22 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   })(route.id.split('').reduce((a, c) => a + c.charCodeAt(0), 17));
 
   if (route.scenery === 'city') {
-    // edificios instanciados con ventanas
-    const winTex = makeWindowTexture();
-    const bMat = new THREE.MeshStandardMaterial({ map: winTex, roughness: 0.8, metalness: 0.06, color: 0xffffff });
+    // edificios instanciados con ventanas encendidas
+    const winTex = makeWindowTextures();
+    const bMat = new THREE.MeshStandardMaterial({
+      map: winTex.map,
+      emissiveMap: winTex.emissiveMap,
+      emissive: 0xffffff,
+      emissiveIntensity: route.night ? 0.95 : route.weather === 'sunset' ? 0.62 : 0.26,
+      roughness: 0.72,
+      metalness: 0.04,
+      color: 0xffffff,
+    });
     const bGeo = new THREE.BoxGeometry(1, 1, 1);
     bGeo.translate(0, 0.5, 0);
     const count = lowQuality ? 70 : 150;
     const inst = new THREE.InstancedMesh(bGeo, bMat, count);
-    const palette = [0x9b7f72, 0x79879a, 0x8f7d6a, 0x6d7e88, 0xa38b7d, 0x64748b];
+    const palette = [0xd8b9a6, 0xb8c7d9, 0xcdb49b, 0xa8bcc9, 0xdcb7a3, 0xaebfd8, 0xc8a6a0];
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
     let n = 0;
@@ -452,29 +721,31 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     group.add(inst);
 
-    // farolas
-    const poleGeo = new THREE.CylinderGeometry(0.07, 0.11, 6.5, 6);
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x4b525e, roughness: 0.55, metalness: 0.5 });
-    const bulbMat = new THREE.MeshBasicMaterial({ color: route.night ? 0xffe5a0 : 0xdce9ff });
-    const lampCount = lowQuality ? 26 : 54;
-    const poles = new THREE.InstancedMesh(poleGeo, poleMat, lampCount);
-    const bulbs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.14, 0.8), bulbMat, lampCount);
-    let li = 0;
-    for (let s = -40; s < sMax && li < lampCount; s += lowQuality ? 70 : 42) {
-      const side = (li % 2 ? 1 : -1);
-      const c = roadCenter(route, s);
-      dummy.position.set(c + side * (half + 1.2), 3.25, -s);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      poles.setMatrixAt(li, dummy.matrix);
-      dummy.position.set(c + side * (half - 0.9), 6.5, -s);
-      dummy.updateMatrix();
-      bulbs.setMatrixAt(li, dummy.matrix);
-      li++;
+    // skyline lejano para dar profundidad a la ciudad
+    const skyMat = new THREE.MeshStandardMaterial({
+      color: route.night ? 0x1b2946 : route.weather === 'sunset' ? 0x6d4b66 : 0x7d94b0,
+      roughness: 0.95,
+    });
+    const skyGeo = new THREE.BoxGeometry(1, 1, 1);
+    skyGeo.translate(0, 0.5, 0);
+    const skyCount = lowQuality ? 26 : 56;
+    const skyline = new THREE.InstancedMesh(skyGeo, skyMat, skyCount);
+    let si = 0;
+    for (const side of [-1, 1]) {
+      for (let s = sMin; s < sMax && si < skyCount; s += lowQuality ? 95 : 48) {
+        const c = roadCenter(route, s);
+        const off = half + 58 + rng() * 85;
+        const h = 22 + rng() * 58;
+        dummy.position.set(c + side * off, 0, -(s + (rng() - 0.5) * 22));
+        dummy.rotation.set(0, -roadYaw(route, s), 0);
+        dummy.scale.set(12 + rng() * 16, h, 12 + rng() * 14);
+        dummy.updateMatrix();
+        skyline.setMatrixAt(si, dummy.matrix);
+        si++;
+      }
     }
-    poles.count = li; bulbs.count = li;
-    group.add(poles, bulbs);
+    skyline.count = si;
+    group.add(skyline);
   } else {
     // árboles / palmas instanciados
     const palm = route.scenery === 'river';
@@ -555,10 +826,17 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   }
 
   // luces
-  const hemi = new THREE.HemisphereLight(route.night ? 0x6b86c9 : 0xd7ecff, route.ground, route.night ? 0.55 : 0.95);
+  const hemi = new THREE.HemisphereLight(
+    route.night ? 0x7895dc : route.rain ? 0xcbdbe8 : 0xd9edff,
+    route.ground,
+    route.night ? 0.78 : route.rain ? 0.95 : 1.08
+  );
   group.add(hemi);
-  const sun = new THREE.DirectionalLight(route.night ? 0x8ea7ff : route.weather === 'sunset' ? 0xffb27a : 0xffffff, route.night ? 0.85 : 1.25);
-  sun.position.set(-35, 60, 25);
+  const sun = new THREE.DirectionalLight(
+    route.night ? 0x8ea7ff : route.weather === 'sunset' ? 0xffb27a : route.rain ? 0xdfe9ff : 0xfff7e8,
+    route.night ? 0.8 : route.weather === 'sunset' ? 1.45 : route.rain ? 0.95 : 1.45
+  );
+  sun.position.set(-35, 66, 25);
   group.add(sun);
 
   if (scene) scene.add(group);
@@ -566,10 +844,11 @@ export function buildWorld(route, lowQuality = false, scene = null) {
 
   const raycaster = null;
   const update = (dt, focusS = 0, camPos = null, time = 0) => {
+    const cx = camPos ? camPos.x : roadCenter(route, focusS);
+    const cz = camPos ? camPos.z : -focusS;
+    skyGroup.position.set(cx, 0, cz);
     if (rain) {
       const p = rain.geometry.attributes.position;
-      const cx = camPos ? camPos.x : roadCenter(route, focusS);
-      const cz = camPos ? camPos.z : -focusS;
       for (let i = 0; i < p.count; i++) {
         let y = p.getY(i) - dt * 32;
         let x = p.getX(i) - dt * 4;

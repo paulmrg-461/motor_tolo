@@ -45,6 +45,13 @@ LA TOMBA
   perseguirte la moto policial con sirena y luces; si te alcanza te embiste.
   Podes tumbarla a golpes para bajar el calor o dejarla atras.
 
+GRAFICOS
+  Cielo con sol/luna, nubes y estrellas que sigue a la camara, edificios con
+  ventanas encendidas, skyline, letreros neon, farolas y postes reflectores.
+  Motos con sombras suaves, halos de luz, haz y charco de luz de noche, llama
+  de nitro, caballito y humo de derrape. Chispas redondas, lineas de velocidad
+  en pantalla al hacer nitro y mas detalles en la carretera.
+
 TALLER DEL BARRIO
   Ganas monedas por puesto, KOs, golpes, armas y records. En TALLER mejoras:
     Motor (+2.5% velocidad maxima por nivel)

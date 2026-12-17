@@ -5,6 +5,28 @@ import * as THREE from 'three';
 
 const MAX = 420;
 
+function makeSoftParticle(kind = 'spark') {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  if (kind === 'spark') {
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.3, 'rgba(255,255,255,0.85)');
+    g.addColorStop(0.65, 'rgba(255,255,255,0.28)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+  } else {
+    g.addColorStop(0, 'rgba(255,255,255,0.72)');
+    g.addColorStop(0.55, 'rgba(255,255,255,0.34)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+  }
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 export class FX {
   constructor(scene) {
     this.scene = scene;
@@ -16,13 +38,27 @@ export class FX {
     geo.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
     const mat = new THREE.PointsMaterial({
-      size: 0.24, vertexColors: true, transparent: true, opacity: 0.96,
+      size: 0.3, map: makeSoftParticle('spark'), vertexColors: true, transparent: true, opacity: 0.96,
       depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true,
     });
     this.points = new THREE.Points(geo, mat);
     this.points.frustumCulled = false;
     scene.add(this.points);
     this._tmpColor = new THREE.Color();
+
+    // humo suave / polvo (otro sistema con blending normal)
+    this.smokeItems = [];
+    const sgeo = new THREE.BufferGeometry();
+    this.smokePos = new Float32Array(120 * 3);
+    for (let i = 0; i < 120; i++) this.smokePos[i * 3 + 1] = -999;
+    sgeo.setAttribute('position', new THREE.BufferAttribute(this.smokePos, 3));
+    const smat = new THREE.PointsMaterial({
+      color: 0xcfd9e2, map: makeSoftParticle('smoke'), size: 0.85, transparent: true, opacity: 0.34,
+      depthWrite: false, sizeAttenuation: true,
+    });
+    this.smoke = new THREE.Points(sgeo, smat);
+    this.smoke.frustumCulled = false;
+    scene.add(this.smoke);
 
     // números de daño en pantalla
     this.nums = [];
@@ -75,6 +111,20 @@ export class FX {
     );
   }
 
+  skidSmoke(pos, color = 0xcfd9e2) {
+    if (this.smokeItems.length >= 120) this.smokeItems.shift();
+    this.smokeItems.push({
+      x: pos.x + (Math.random() - 0.5) * 0.45,
+      y: pos.y + 0.08 + Math.random() * 0.16,
+      z: pos.z + (Math.random() - 0.5) * 0.3,
+      vx: (Math.random() - 0.5) * 1.5,
+      vy: 0.8 + Math.random() * 1.2,
+      vz: 1.2 + Math.random() * 1.8,
+      life: 0.45 + Math.random() * 0.35,
+      maxLife: 0.8,
+    });
+  }
+
   pickup(pos) {
     for (let i = 0; i < 12; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -106,6 +156,24 @@ export class FX {
     }
     this.points.geometry.attributes.position.needsUpdate = true;
     this.points.geometry.attributes.color.needsUpdate = true;
+    // humo
+    for (let i = this.smokeItems.length - 1; i >= 0; i--) {
+      const p = this.smokeItems[i];
+      p.life -= dt;
+      if (p.life <= 0) { this.smokeItems.splice(i, 1); continue; }
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      p.vy *= 0.985;
+    }
+    const sp = this.smokePos;
+    for (let i = 0; i < 120; i++) {
+      if (i < this.smokeItems.length) {
+        const p = this.smokeItems[i];
+        sp[i * 3] = p.x; sp[i * 3 + 1] = p.y; sp[i * 3 + 2] = p.z;
+      } else {
+        sp[i * 3 + 1] = -999;
+      }
+    }
+    this.smoke.geometry.attributes.position.needsUpdate = true;
   }
 
   number(worldPos, text, color = '#ffd23f') {

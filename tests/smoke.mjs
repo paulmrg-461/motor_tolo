@@ -76,6 +76,8 @@ const boot = await p.evaluate(() => {
     playerIsVitor: g.player?.cfg.id === 'vitor',
     fallback: g.racers.some((r) => r.riderMount?.userData?.rider?.fallback),
     bikes3d: g.racers.every((r) => !!r.group && r.group.children.length > 0 && r.bike?.wheelF && r.bike?.wheelR),
+    glows: g.racers.every((r) => !!r.bike.headGlow && !!r.bike.tailGlow && !!r.bike.beam && !!r.bike.lightPool),
+    worldDecor: g.world?.group?.children?.length >= 8,
     routeTabs: document.querySelectorAll('#routeTabs .route-tab').length,
     palettes: document.querySelectorAll('#paletteRow .pal-btn').length,
     diffs: document.querySelectorAll('#diffRow .diff-btn').length,
@@ -87,7 +89,7 @@ const boot = await p.evaluate(() => {
   };
 });
 check('arranque, menú y pantalla de carga', boot.loadingHidden && boot.state === 'menu' && boot.menuVisible && boot.hudHidden, JSON.stringify({ state: boot.state, menu: boot.menuVisible }));
-check('6 motos 3D con pilotos GLB y garaje completo', boot.racers === 6 && boot.playerIsVitor && !boot.fallback && boot.bikes3d && boot.routeTabs === 4 && boot.palettes === 9 && boot.diffs === 3 && boot.touchBtns === 8 && boot.riderCard.includes('Vitor Tolo'), JSON.stringify({ racers: boot.racers, tabs: boot.routeTabs, pal: boot.palettes }));
+check('6 motos 3D con pilotos GLB, luces y garaje completo', boot.racers === 6 && boot.playerIsVitor && !boot.fallback && boot.bikes3d && boot.glows && boot.worldDecor && boot.routeTabs === 4 && boot.palettes === 9 && boot.diffs === 3 && boot.touchBtns === 8 && boot.riderCard.includes('Vitor Tolo'), JSON.stringify({ racers: boot.racers, tabs: boot.routeTabs, pal: boot.palettes, world: boot.worldDecor }));
 check('el menú muestra solo la moto del jugador', boot.playerVisible && boot.menuRivalsHidden && boot.trafficHiddenMenu);
 
 // 2) Cambiar piloto, pintura y ruta desde la interfaz
@@ -237,13 +239,13 @@ const nitro = await p.evaluate(() => {
   pl.x = 0; pl.distance = 500; pl.speed = 42; pl.boost = 100; pl.boosting = false;
   g.debugControls = { accel: true, brake: false, steer: 0, boost: true, punchLeft: false, punchRight: false, horn: false };
   T.step(1.2);
-  const boosting = { boosting: pl.boosting, speed: pl.speed, boost: pl.boost, maxBase: pl.baseMaxSpeed, flame: pl.bike.flame.visible };
+  const boosting = { boosting: pl.boosting, speed: pl.speed, boost: pl.boost, maxBase: pl.baseMaxSpeed, flame: pl.bike.flame.visible, speedFx: document.getElementById('speedFx').classList.contains('boost') };
   g.debugControls.boost = false;
   T.step(1.0);
-  const after = { boosting: pl.boosting, boost: pl.boost, flame: pl.bike.flame.visible };
+  const after = { boosting: pl.boosting, boost: pl.boost, flame: pl.bike.flame.visible, speedFx: document.getElementById('speedFx').classList.contains('boost') };
   return { boosting, after };
 });
-check('nitro acelera por encima del máximo y se recarga', nitro.boosting.boosting && nitro.boosting.speed > nitro.boosting.maxBase * 1.03 && nitro.boosting.boost < 75 && nitro.boosting.flame && !nitro.after.boosting && !nitro.after.flame && nitro.after.boost > nitro.boosting.boost, JSON.stringify(nitro));
+check('nitro acelera por encima del máximo, se recarga y activa líneas de velocidad', nitro.boosting.boosting && nitro.boosting.speed > nitro.boosting.maxBase * 1.03 && nitro.boosting.boost < 75 && nitro.boosting.flame && nitro.boosting.speedFx && !nitro.after.boosting && !nitro.after.flame && !nitro.after.speedFx && nitro.after.boost > nitro.boosting.boost, JSON.stringify(nitro));
 
 // 7) Pickup real de arma y combate
 const pickupWeapon = await p.evaluate(() => {
@@ -271,7 +273,7 @@ const combat = await p.evaluate(() => {
     if (r !== pl && r !== rival) { r.distance = 900; r.x = -4; r.crashed = false; }
   }
   pl.distance = 600; pl.x = 0; pl.speed = 28; pl.attackCd = 0;
-  rival.distance = 600; rival.x = 1.25; rival.speed = 28; rival.hp = rival.maxHp; rival.crashed = false;
+  rival.distance = 600; rival.x = 1.25; rival.speed = 28; rival.hp = rival.maxHp; rival.shield = 0; rival.weapon = 'fists'; rival.crashed = false; rival.finished = false; rival.invuln = 0;
   pl.weapon = 'palo'; pl.uses = 3; g.attachWeapon(pl);
   g.updateRacerTag(rival);
   const hp0 = rival.hp;
@@ -527,12 +529,14 @@ const routes = await p.evaluate(() => {
       id: g.routeId, night: !!g.route.night, rain: !!g.route.rain,
       world: !!g.world?.group?.parent, hiddenRivals: g.racers.filter((r) => !r.isPlayer).every((r) => !r.group.visible),
       trafficHidden: g.traffic.every((c) => !c.group.visible),
+      playerBeam: g.player.bike.beam.visible ? 1 : 0,
+      skyChildren: g.world?.group?.children?.length || 0,
     };
   }
   g.selectRoute('mercayork');
   return out;
 });
-check('rutas nocturna y lluviosa cargan completas', routes.elchochal.id === 'elchochal' && routes.elchochal.night && routes.elchochal.world && routes.elchochal.hiddenRivals && routes.pichinguillo.rain && routes.pichinguillo.world && routes.pichinguillo.trafficHidden, JSON.stringify(routes));
+check('rutas nocturna y lluviosa cargan completas con faros y cielo', routes.elchochal.id === 'elchochal' && routes.elchochal.night && routes.elchochal.world && routes.elchochal.hiddenRivals && routes.elchochal.playerBeam === 1 && routes.pichinguillo.rain && routes.pichinguillo.world && routes.pichinguillo.trafficHidden && routes.pichinguillo.playerBeam === 0 && routes.elchochal.skyChildren > 6, JSON.stringify(routes));
 
 // 12b) Modo táctil: controles visibles y funcionando
 const pTouch = await openPage('?low=1&touch=1&t=' + Date.now());
