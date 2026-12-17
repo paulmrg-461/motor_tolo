@@ -4,7 +4,7 @@
 // ============================================================
 import {
   RIDERS, ROUTES, DIFFICULTIES, WEAPONS, RIDER_SIZES, BODY_PROFILES, KEY_HELP, SPONSORS,
-  UPGRADES, UPGRADE_COSTS, MAX_UPGRADE_LEVEL,
+  UPGRADES, UPGRADE_COSTS, MAX_UPGRADE_LEVEL, CUP_ROUTES, CUP_POINTS,
 } from './const.js';
 import { BIKE_PALETTES } from './game.js';
 
@@ -56,7 +56,8 @@ export class UI {
       upgradeModal: $('upgradeModal'), upgradeContent: $('upgradeContent'),
       settingsModal: $('settingsModal'), settingsBtn: $('settingsBtn'),
       pauseInfo: $('pauseInfo'), pauseMuteBtn: $('pauseMuteBtn'), speedometer: $('speedometer'),
-      menuCoins: $('menuCoins'), menuBest: $('menuBest'),
+      menuCoins: $('menuCoins'), menuBest: $('menuBest'), startBtn: $('startBtn'),
+      cupInfo: $('cupInfo'), resultsCup: $('resultsCup'),
       speedFx: $('speedFx'),
       comboTag: $('comboTag'), draftHint: $('draftHint'), draftText: $('draftText'), draftBar: $('draftBar'),
       dmgLayer: $('dmgLayer'),
@@ -92,6 +93,15 @@ export class UI {
         g.selectRider(Number(this.el.riderQuick.value));
       });
     }
+    click('modeFriendly', () => g.setCupMode(false));
+    click('modeCup', () => g.setCupMode(true));
+    this.el.cupInfo?.addEventListener('click', (e) => {
+      if (e.target.closest('#abandonCupBtn')) {
+        g.audio.unlock();
+        g.audio.ui();
+        g.abandonCup();
+      }
+    });
     click('helpBtn', () => this.openHelp());
     click('recordsBtn', () => this.openRecords());
     click('tallerBtn', () => this.openUpgrades());
@@ -140,7 +150,7 @@ export class UI {
     click('resumeBtn', () => g.togglePause());
     click('pauseRestartBtn', () => { this.setPaused(false); g.restartRace(); });
     click('pauseMenuBtn', () => { this.setPaused(false); g.toMenu(); });
-    click('retryBtn', () => { g.audio.ui(); g.restartRace(); });
+    click('retryBtn', () => { g.audio.ui(); this.resultsAction(); });
     click('resultsMenuBtn', () => { g.audio.ui(); g.toMenu(); });
     click('helpCloseBtn', () => this.el.helpModal.classList.add('hidden'));
     click('recordsCloseBtn', () => this.el.recordsModal.classList.add('hidden'));
@@ -168,7 +178,7 @@ export class UI {
           e.preventDefault();
           this.audio.unlock();
           this.audio.ui();
-          this.game.restartRace();
+          this.resultsAction();
         }
         return;
       }
@@ -285,10 +295,58 @@ export class UI {
     if (this.el.diffDesc) this.el.diffDesc.textContent = descs[g.difficulty] || '';
   }
 
+  renderCupMode() {
+    const g = this.game;
+    const cup = g.cup?.active ? g.cup : null;
+    this.el.menu?.classList.toggle('cup-mode', !!g.cupMode);
+    const mf = $('modeFriendly'), mc = $('modeCup');
+    if (mf) mf.classList.toggle('active', !g.cupMode);
+    if (mc) mc.classList.toggle('active', !!g.cupMode);
+    const setDis = (el, dis) => { if (el) el.disabled = !!dis; };
+    setDis($('riderPrev'), !!cup);
+    setDis($('riderNext'), !!cup);
+    setDis(this.el.riderQuick, !!cup);
+    document.querySelectorAll('#routeTabs .route-tab').forEach((b) => setDis(b, !!g.cupMode));
+    document.querySelectorAll('#diffRow .diff-btn').forEach((b) => setDis(b, !!cup));
+    if (this.el.startBtn) {
+      this.el.startBtn.innerHTML = cup
+        ? `🏆 CONTINUAR COPA · FECHA ${cup.stage + 1}/${cup.totalStages || CUP_ROUTES.length} <small>ENTER</small>`
+        : g.cupMode ? '🏆 ¡ARRANCÁ LA COPA! <small>ENTER</small>' : '🔥 ¡ARRIBA AL ASFALTO! <small>ENTER</small>';
+    }
+    if (!this.el.cupInfo) return;
+    if (!g.cupMode) {
+      this.el.cupInfo.classList.add('hidden');
+      this.el.cupInfo.innerHTML = '';
+      return;
+    }
+    this.el.cupInfo.classList.remove('hidden');
+    if (cup) {
+      const standings = cup.standings.slice().sort((a, b) => b.points - a.points || (a.isPlayer ? -1 : 1));
+      const nextId = CUP_ROUTES[cup.stage + 1];
+      const nextName = nextId ? (ROUTES.find((r) => r.id === nextId)?.name || nextId) : '¡FINAL!';
+      this.el.cupInfo.innerHTML = `
+        <div class="cup-head">🏆 COPA DEL BARRIO <span>FECHA ${cup.stage + 1}/${cup.totalStages || CUP_ROUTES.length}</span></div>
+        <div class="cup-track">${g.route.name} · ${g.route.sub} · Próxima: ${nextName}</div>
+        <div class="cup-standings">${standings.map((s, i) => `
+          <div class="cup-st-row${s.isPlayer ? ' me' : ''}"><span class="cs-pos">${i + 1}</span><span class="cs-name">${s.name.split(' ')[0]}</span><b>${s.points}</b></div>`).join('')}</div>
+        <button id="abandonCupBtn" class="ghost-btn cup-abandon">ABANDONAR COPA</button>`;
+    } else {
+      this.el.cupInfo.innerHTML = `
+        <div class="cup-head">🏆 COPA DEL BARRIO <span>4 FECHAS</span></div>
+        <div class="cup-track">${CUP_ROUTES.map((id) => ROUTES.find((r) => r.id === id)?.name || id).join(' → ')}</div>
+        <div class="cup-note">Puntos por fecha: ${CUP_POINTS.join('-')} · El que más suma se lleva la copa. Elegí piloto y arrancá; durante la copa quedan fijos piloto, ruta y dificultad.</div>`;
+    }
+  }
+
+  resultsAction() {
+    this.game.autoActionAfterResults();
+  }
+
   refreshMenu() {
     this.renderRiderCard();
     this.renderRouteTabs();
     this.renderDifficulties();
+    this.renderCupMode();
     this.syncMute();
     const rec = this.game.records;
     if (this.el.menuCoins) this.el.menuCoins.textContent = `🪙 ${rec.coins || 0} MONEDAS`;
@@ -461,7 +519,7 @@ export class UI {
       if (this.el.pauseInfo) {
         const best = g.records.best?.[g.routeId];
         this.el.pauseInfo.innerHTML = `
-          <div class="pi-cell"><span>RUTA</span><b>${h.route.name}</b></div>
+          <div class="pi-cell"><span>RUTA</span><b>${h.route.name}${g.cup?.active ? ' · C' + (g.cup.stage + 1) + '/4' : ''}</b></div>
           <div class="pi-cell"><span>POSICIÓN</span><b>${h.rank}° / ${h.total}</b></div>
           <div class="pi-cell"><span>TIEMPO</span><b>${formatTime(g.raceTime)}</b></div>
           <div class="pi-cell"><span>FALTAN</span><b>${Math.max(0, Math.ceil(h.raceDistance - h.distance))} m</b></div>
@@ -476,20 +534,30 @@ export class UI {
   }
 
   showResults(res) {
+    this.lastResults = res;
     this.el.resultsModal.classList.remove('hidden');
     const modal = this.el.resultsModal.querySelector('.modal');
+    const cup = res.cup || null;
     if (modal) {
       modal.classList.remove('place-1', 'place-2', 'place-3');
-      if (res.place <= 3) modal.classList.add(`place-${res.place}`);
+      const podiumPlace = cup?.complete ? (cup.champion ? 1 : 2) : res.place;
+      if (podiumPlace <= 3) modal.classList.add(`place-${podiumPlace}`);
     }
     this.el.countdown.classList.add('hidden');
     this.el.speedFx?.classList.remove('fast', 'boost');
     this.el.comboTag?.classList.add('hidden');
     this.el.draftHint?.classList.add('hidden');
     document.body.classList.remove('racing');
-    const title = res.place === 1 ? '¡PRIMER PUESTO!' : res.place === 2 ? '¡SEGUNDO PUESTO!' : res.place === 3 ? '¡TERCER PUESTO!' : `PUESTO ${res.place}°`;
+    let title = res.place === 1 ? '¡PRIMER PUESTO!' : res.place === 2 ? '¡SEGUNDO PUESTO!' : res.place === 3 ? '¡TERCER PUESTO!' : `PUESTO ${res.place}°`;
+    let kicker = res.place === 1 ? '¡CAMPEÓN DE LA CARRERA!' : 'META';
+    if (cup?.complete) {
+      title = cup.champion ? '¡CAMPEÓN DE LA COPA!' : 'COPA TERMINADA';
+      kicker = `COPA DEL BARRIO · ${cup.totalStages} FECHAS`;
+    } else if (cup) {
+      kicker = `COPA DEL BARRIO · FECHA ${cup.stage + 1}/${cup.totalStages}`;
+    }
     $('resultsTitle').textContent = title;
-    $('resultsKicker').textContent = res.place === 1 ? '¡CAMPEÓN DE LA CARRERA!' : 'META';
+    $('resultsKicker').textContent = kicker;
     $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙` : ''}${res.comboMax || res.nearMisses ? `<br><span style="color:#9fe7ff">RACHA MÁX x${res.comboMax || 0} · ROCES ${res.nearMisses || 0}</span>` : ''}`;
     $('resultsStats').innerHTML = `
       <div class="res-stat"><b>${formatTime(res.time)}</b><span>TIEMPO</span></div>
@@ -502,6 +570,31 @@ export class UI {
         <span class="rn">${row.name}</span>
         <span class="rt">${row.time ? formatTime(row.time) : '—'}</span>
       </div>`).join('');
+    const rc = $('resultsCup');
+    if (rc) {
+      if (cup) {
+        rc.classList.remove('hidden');
+        const rows = cup.standings.map((s, i) => `
+          <div class="cup-res-row${s.isPlayer ? ' me' : ''}">
+            <span>${i + 1}°</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${s.name}</span><b>${s.points} pts</b>
+          </div>`).join('');
+        rc.innerHTML = `
+          <div class="cup-res-head">🏆 COPA DEL BARRIO · FECHA ${cup.stage + 1}/${cup.totalStages} · +${cup.points} PTS${cup.complete ? ' · FINAL' : ''}</div>
+          <div class="cup-res-grid">${rows}</div>
+          ${cup.complete
+            ? `<div class="cup-res-final">${cup.champion ? '🥇 ¡SOS EL CAMPEÓN DE LA COPA!' : '🥈 Campeón: ' + cup.championName}</div>`
+            : `<div class="cup-res-final" style="color:#9fe7ff">Próxima fecha: ${cup.nextRoute}</div>`}`;
+      } else {
+        rc.classList.add('hidden');
+        rc.innerHTML = '';
+      }
+    }
+    const retry = $('retryBtn');
+    if (retry) {
+      retry.innerHTML = cup
+        ? (cup.complete ? '🔄 NUEVA COPA <small>ENTER</small>' : '➡ SIGUIENTE FECHA <small>ENTER</small>')
+        : '🔁 CORRER OTRA VEZ <small>ENTER</small>';
+    }
   }
 
   refreshRecords() {
@@ -540,7 +633,7 @@ export class UI {
         <div class="res-stat"><b>${rec.wins || 0}</b><span>VICTORIAS</span></div>
         <div class="res-stat"><b>${rec.kos || 0}</b><span>KOs TOTALES</span></div>
       </div>
-      <div class="coins-row">🪙 <b>${rec.coins || 0}</b> MONEDAS EN EL BOLSILLO · mejoras: ⚙️ ${rec.upgrades?.engine || 0}/5 · 🛡️ ${rec.upgrades?.armor || 0}/5 · 💪 ${rec.upgrades?.weapon || 0}/5</div>
+      <div class="coins-row">🪙 <b>${rec.coins || 0}</b> MONEDAS EN EL BOLSILLO · 🏆 ${rec.cups || 0} COPA${(rec.cups || 0) === 1 ? '' : 'S'} GANADA${(rec.cups || 0) === 1 ? '' : 'S'} · mejoras: ⚙️ ${rec.upgrades?.engine || 0}/5 · 🛡️ ${rec.upgrades?.armor || 0}/5 · 💪 ${rec.upgrades?.weapon || 0}/5</div>
       <h3 style="margin:4px 0 4px;color:#ffd23f;font-size:12px;letter-spacing:1px">MEJORES TIEMPOS</h3>${bestRows}
       <h3 style="margin:10px 0 4px;color:#ffd23f;font-size:12px;letter-spacing:1px">VICTORIAS POR PILOTO</h3>${riderRows}`;
     this.el.recordsModal.classList.remove('hidden');

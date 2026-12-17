@@ -352,6 +352,9 @@ export const ROUTES = [
   },
 ];
 
+export const CUP_ROUTES = ['mercayork', 'palogrande', 'pichinguillo', 'elchochal'];
+export const CUP_POINTS = [10, 7, 5, 3, 2, 1];
+
 export const DIFFICULTIES = {
   facil: { label: 'FÁCIL', aiSpeed: 0.9, aiAggro: 0.45, aiHp: 0.88, traffic: 0.75 },
   normal: { label: 'NORMAL', aiSpeed: 0.975, aiAggro: 0.75, aiHp: 1.0, traffic: 1.0 },

@@ -130,6 +130,11 @@
         </section>
         <section class="panel route-panel">
           <div class="panel-title">RUTA Y DIFICULTAD</div>
+          <div class="mode-row" id="modeRow">
+            <button class="mode-btn active" id="modeFriendly" data-mode="friendly">🎯 AMISTOSO</button>
+            <button class="mode-btn" id="modeCup" data-mode="cup">🏆 COPA DEL BARRIO</button>
+          </div>
+          <div id="cupInfo" class="cup-info hidden"></div>
           <div id="routeTabs"></div>
           <div id="routeInfo"></div>
           <div class="diff-row" id="diffRow"></div>
@@ -177,6 +182,7 @@
       <div id="resultsSub"></div>
       <div id="resultsStats"></div>
       <div id="resultsBoard"></div>
+      <div id="resultsCup" class="results-cup hidden"></div>
       <div class="modal-actions">
         <button id="retryBtn" class="big-btn">🔁 CORRER OTRA VEZ <small>ENTER</small></button>
         <button id="resultsMenuBtn" class="ghost-btn">VOLVER AL GARAJE</button>

@@ -53,6 +53,7 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **Combate:** puñetazos a izquierda y derecha; los golpes bajan vida, empujan y muestran números de daño. Si la vida llega a cero, el rival cae y vuelve en unos segundos.
 - **8 objetos / armas:** 🪵 Palo Grueso, ⛓️ Cadena, 🔨 Martillo, 🪖 Casco (escudo azul + cabezazo), 🩴 Chancla, 🥒 Pepino Cohombro, 📣 Bocina (bocinazo en área) y 🍗 Presa de Pavo (recupera vida). Se recogen pasando por encima; tienen usos limitados.
 - **Tráfico y peligros:** autos lentos por los carriles que se reciclan, choques con daño y derrape en la barrera. En la ruta nocturna caen rayos que lastiman a los rivales.
+- **Copa del Barrio (campeonato de 4 fechas):** modo copa con MercaYork → Palo Grande → Pichinguillo → El Chochal. Puntos por fecha **10-7-5-3-2-1**, tabla general persistente, siguiente fecha desde resultados, campeón con trofeo y contador de copas. Mientras la copa está activa quedan fijos piloto, ruta y dificultad; podés abandonarla desde el menú para volver al modo amistoso.
 - **Peso y resistencia reales:** los pilotos **grandes/gorditos** tienen más vida, reciben menos daño, aguantan más los empujones y necesitan más carga para ser desmontados; los **chiquitos/flacos** son más frágiles y salen volando antes, pero su moto **acelera y corre más** porque pesan menos. La diferencia se ve en el modelo 3D, las barras del garaje y las estadísticas internas.
 - **Golpe cargado (mantener):** mantener `Q`/`E` o el botón táctil 👊 carga el golpe hasta 100% (barra `GOLPE` en el HUD). Al soltar, el daño sube hasta ×1,9 y el empuje mucho más; con carga suficiente (más fácil contra flacos/chiquitos, más difícil contra grandotes) el rival **vuela de la moto** aunque le quede vida. Los golpes rápidos siguen siendo normales y el comentarista avisa `💥 ¡GOLPE DEMOLEDOR!`.
 - **Movimientos más reales:** la moto se inclina progresivamente al doblar, el piloto acompaña la inclinación y se echa atrás al cargar el golpe, la horquilla se hunde al frenar y se levanta al acelerar, hay vibración de motor y rebote suave de suspensión.
@@ -97,7 +98,7 @@ moto, estilo, nombre, número y colores de equipo/barrio.
 
 ## Pruebas
 
-`npm test` levanta Chromium headless y valida 40 pruebas de humo:
+`npm test` levanta Chromium headless y valida 44 pruebas de humo:
 
 - arranque, carga y menú;
 - 6 motos 3D con pilotos GLB y garaje;
@@ -114,6 +115,7 @@ moto, estilo, nombre, número y colores de equipo/barrio.
 - rebufo, honda, racha x2, roce con tráfico, La Tomba y frases nuevas;
 - peso/resistencia, golpe sostenido con carga (media carga vs grandote, carga completa demoledora), caída real con piloto despedido y reaparición;
 - movimiento realista: inclinación de moto/piloto y cabeceo al frenar;
+- Copa del Barrio completa: 4 fechas, puntos, tabla persistente, campeón, nueva copa y abandono;
 - modo táctil en 844×390 con botones etiquetados y sin solapes; sin errores de consola.
 
 ## Créditos

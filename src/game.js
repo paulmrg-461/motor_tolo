@@ -7,6 +7,7 @@ import {
   RIDERS, ROUTES, DIFFICULTIES, WEAPONS, PICKUP_POOL, SPONSORS,
   FART_PHRASES, RIDER_SIZES, BODY_PROFILES, STORAGE_KEY, COP_CFG,
   UPGRADES, UPGRADE_COSTS, MAX_UPGRADE_LEVEL, CHARGE_TIME, CHARGE_HEAVY,
+  CUP_ROUTES, CUP_POINTS,
 } from './const.js';
 import { clamp, damp, rand, randInt, chance, pick, dist2 } from './utils.js';
 import {
@@ -68,6 +69,17 @@ function loadRecords() {
           subtitles: raw.settings?.subtitles !== false,
           muted: raw.settings?.muted === true,
         },
+        cups: Number.isFinite(raw.cups) ? Math.max(0, Math.floor(raw.cups)) : 0,
+        cupMode: raw.cupMode === true || (raw.cup && raw.cup.active === true),
+        cup: (raw.cup && raw.cup.active === true && Array.isArray(raw.cup.standings) && raw.cup.standings.length === 6 &&
+          Number.isInteger(raw.cup.stage) && raw.cup.stage >= 0 && raw.cup.stage < CUP_ROUTES.length)
+          ? {
+            ...raw.cup,
+            totalStages: CUP_ROUTES.length,
+            standings: raw.cup.standings.map((x) => ({ id: String(x.id), name: String(x.name || x.id), isPlayer: !!x.isPlayer, points: Number.isFinite(x.points) ? x.points : 0 })),
+            history: Array.isArray(raw.cup.history) ? raw.cup.history : [],
+          }
+          : null,
       };
     }
   } catch (e) { /* noop */ }
@@ -76,6 +88,7 @@ function loadRecords() {
     lastRider: 0, lastRoute: ROUTES[0].id, difficulty: 'normal', palette: 0,
     coins: 0, upgrades: { engine: 0, armor: 0, weapon: 0 },
     settings: { music: 0.7, sfx: 0.85, voice: 0.95, subtitles: true, muted: false },
+    cups: 0, cupMode: false, cup: null,
   };
 }
 
@@ -106,7 +119,10 @@ export class Game {
     this.bikePalette = this.records.palette || 0;
     this.difficulty = this.records.difficulty || 'normal';
     const savedRoute = ROUTES.find((r) => r.id === this.records.lastRoute);
-    this.route = savedRoute || ROUTES[0];
+    this.cupMode = !!this.records.cupMode;
+    this.cup = this.records.cup || null;
+    const cupRoute = this.cup?.active ? ROUTES.find((r) => r.id === CUP_ROUTES[this.cup.stage]) : null;
+    this.route = cupRoute || savedRoute || ROUTES[0];
     this.routeId = this.route.id;
     this.raceDistance = this.route.length;
     this.countdown = 0;
@@ -652,6 +668,12 @@ export class Game {
   startRace() {
     this.audio.unlock();
     if (this.state === 'paused') this.state = 'race';
+    if (this.cupMode && (!this.cup || !this.cup.active)) this.beginCup();
+    else if (this.cup?.active) {
+      const want = CUP_ROUTES[this.cup.stage];
+      if (this.routeId !== want) this.applyCupStageRoute(this.cup.stage);
+    }
+    if (this.cupMode) this.ui?.refreshMenu?.();
     this.results = null;
     this.resetRaceState();
     if (!this.player) this.setupRacers();
@@ -777,8 +799,92 @@ export class Game {
     this.startRace();
   }
 
+  applyCupStageRoute(stage) {
+    const id = CUP_ROUTES[stage];
+    const route = ROUTES.find((r) => r.id === id) || ROUTES[0];
+    this.route = route;
+    this.routeId = route.id;
+    this.raceDistance = route.length;
+    this.records.lastRoute = route.id;
+    this.buildWorld();
+    this.setupRacers();
+    this.resetRaceEntities();
+    if (this.state === 'menu') this.setMenuVisibility();
+  }
+
+  beginCup() {
+    this.applyCupStageRoute(0);
+    const standings = this.racers.map((r) => ({
+      id: r.cfg.id, name: r.cfg.full, isPlayer: r.isPlayer, points: 0,
+    }));
+    this.cup = {
+      active: true, stage: 0, totalStages: CUP_ROUTES.length,
+      riderIndex: this.riderIndex, standings, history: [], completed: false,
+    };
+    this.cupMode = true;
+    this.records.cupMode = true;
+    this.records.cup = this.cup;
+    this.records.lastRoute = this.routeId;
+    this.saveRecords();
+  }
+
+  setCupMode(on) {
+    if (this.state !== 'menu') return false;
+    on = !!on;
+    if (!on && this.cup?.active) { this.cup = null; this.records.cup = null; }
+    this.cupMode = on;
+    this.records.cupMode = on;
+    this.records.cup = on ? (this.cup || null) : null;
+    this.saveRecords();
+    this.ui?.refreshMenu?.();
+    this.ui?.toast?.(on ? '🏆 COPA DEL BARRIO: 4 fechas, puntos 10-7-5-3-2-1' : '🎯 MODO AMISTOSO', 'info');
+    return true;
+  }
+
+  abandonCup() {
+    if (this.state !== 'menu') return false;
+    this.cup = null;
+    this.cupMode = false;
+    this.records.cup = null;
+    this.records.cupMode = false;
+    this.saveRecords();
+    this.ui?.refreshMenu?.();
+    this.ui?.toast?.('Copa abandonada · modo amistoso', 'info');
+    return true;
+  }
+
+  nextCupStage() {
+    if (!this.cup || !this.cup.active) return false;
+    if (this.cup.stage >= CUP_ROUTES.length - 1) return false;
+    this.cup.stage++;
+    this.records.cup = this.cup;
+    this.saveRecords();
+    this.applyCupStageRoute(this.cup.stage);
+    this.startRace();
+    return true;
+  }
+
+  newCup() {
+    this.cup = null;
+    this.records.cup = null;
+    this.cupMode = true;
+    this.records.cupMode = true;
+    this.saveRecords();
+    this.startRace();
+    return true;
+  }
+
+  autoActionAfterResults() {
+    const cupInfo = this.results?.cup;
+    if (this.cupMode && cupInfo) {
+      if (cupInfo.complete) return this.newCup();
+      return this.nextCupStage();
+    }
+    return this.restartRace();
+  }
+
   selectRider(index) {
-    if (this.state !== 'menu') return;
+    if (this.state !== 'menu' || this.cup?.active) return;
     this.riderIndex = ((index % RIDERS.length) + RIDERS.length) % RIDERS.length;
     this.records.lastRider = this.riderIndex;
     this.saveRecords();
@@ -793,7 +899,7 @@ export class Game {
   }
 
   selectRoute(id) {
-    if (this.state !== 'menu') return;
+    if (this.state !== 'menu' || this.cupMode) return;
     const route = ROUTES.find((r) => r.id === id);
     if (!route) return;
     this.route = route;
@@ -815,7 +921,7 @@ export class Game {
   }
 
   setDifficulty(id) {
-    if (!DIFFICULTIES[id]) return;
+    if (!DIFFICULTIES[id] || this.cup?.active) return;
     this.difficulty = id;
     this.records.difficulty = id;
     this.saveRecords();
@@ -2044,11 +2150,50 @@ export class Game {
         name: r.cfg.name, time: r.finished ? r.finishTime : null, isPlayer: r.isPlayer,
       })),
     };
+    // Copa del Barrio: puntos por fecha y tabla general
+    if (this.cupMode && this.cup?.active) {
+      const sorted = (this.sortedRacers || this.racers).slice();
+      let playerPoints = 0;
+      sorted.forEach((r, i) => {
+        const pts = CUP_POINTS[i] ?? 0;
+        const st = this.cup.standings.find((x) => x.id === r.cfg.id);
+        if (st) st.points += pts;
+        if (r.isPlayer) playerPoints = pts;
+      });
+      const stage = this.cup.stage;
+      const last = stage >= CUP_ROUTES.length - 1;
+      this.cup.history.push({ stage, routeId: this.routeId, route: this.route.name, place, points: playerPoints });
+      const sortedStandings = this.cup.standings.slice().sort((a, b) => b.points - a.points || (a.isPlayer ? -1 : 1));
+      let cupComplete = false, cupChampion = false;
+      if (last) {
+        cupComplete = true;
+        this.cup.active = false;
+        this.cup.completed = true;
+        cupChampion = !!sortedStandings[0]?.isPlayer;
+        this.cup.championId = sortedStandings[0]?.id || null;
+        if (cupChampion) this.records.cups = (this.records.cups || 0) + 1;
+        this.records.cup = null;
+        this.records.cupMode = true;
+        this.cupMode = true;
+      } else {
+        this.records.cup = this.cup;
+      }
+      this.results.cup = {
+        stage, totalStages: CUP_ROUTES.length, points: playerPoints,
+        complete: cupComplete, champion: cupChampion,
+        standings: sortedStandings,
+        championName: sortedStandings[0]?.name || '',
+        nextRouteId: last ? null : CUP_ROUTES[stage + 1],
+        nextRoute: last ? null : (ROUTES.find((r) => r.id === CUP_ROUTES[stage + 1])?.name || ''),
+      };
+      this.saveRecords();
+    }
     this.audio.goal?.();
     this.audio.whistle?.(true);
     this.audio.voice?.raceFinish?.(player.cfg.full, place, this.time);
     this.ui?.setCountdown?.(0);
-    if (place === 1) this.ui?.toast?.('¡PRIMER PUESTO EN EL BARRIO!', 'go');
+    if (this.results.cup?.complete && this.results.cup.champion) this.ui?.toast?.('🏆 ¡CAMPEÓN DE LA COPA DEL BARRIO!', 'go');
+    else if (place === 1) this.ui?.toast?.('¡PRIMER PUESTO EN EL BARRIO!', 'go');
   }
 
   updateFinished(dt, ctrl) {

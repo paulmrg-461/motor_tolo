@@ -47,6 +47,13 @@ FRASES DEL COMENTARISTA
   - Meta: "Por el medio, por el medio que Portilla ya no tiene remedio".
   - Palo, pavo, pepino, bocina, chancla, enfermera, golpes, KOs y mas.
 
+COPA DEL BARRIO
+  Modo campeonato de 4 fechas: MercaYork, Palo Grande, Pichinguillo y
+  El Chochal. Puntos por fecha: 10-7-5-3-2-1. La tabla se guarda y se
+  muestra en el menu y en resultados. Durante la copa quedan fijos piloto,
+  ruta y dificultad; podes abandonar la copa desde el menu. Al ganar la
+  copa suma un trofeo (copas ganadas en Records).
+
 GOLPES CARGADOS, PESO Y CAIDAS
   Mantene Q/E (o el boton de golpe) para cargar el golpe: la barra GOLPE
   del HUD sube hasta 100% y al soltar pega hasta 1.9 veces mas fuerte.

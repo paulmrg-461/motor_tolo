@@ -784,6 +784,90 @@ const finish = await p.evaluate(() => {
 });
 check('llegada a la meta, resultados, récords y vuelta al menú', finish.state === 'finished' && finish.finished && finish.place >= 1 && finish.hasResults && finish.racesDelta === 1 && finish.saved && finish.modalOpen && finish.podium && finish.title.length > 3 && finish.statsText.includes('TIEMPO') && finish.boardRows === 6 && finish.coinsEarned > 0 && finish.coinsTotal === 320 + finish.coinsEarned && finish.subText.includes('🪙') && finish.subText.includes('RACHA MÁX') && finish.comboMax >= 2 && finish.nearMisses >= 1 && finish.upgradesSaved && finish.retryState === 'countdown' && finish.resultsClosed && finish.menuState === 'menu' && finish.menuVisible && finish.rivalsHidden, JSON.stringify({ state: finish.state, place: finish.place, title: finish.title, retry: finish.retryState }));
 
+// 11b) Copa del Barrio: 4 fechas, puntos, tabla persistente, campeón y nueva copa
+const cupTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, ui = T.ui;
+  // partir de menú amistoso limpio
+  g.cup = null; g.records.cup = null; g.cupMode = false; g.records.cupMode = false;
+  g.saveRecords(); ui.refreshMenu();
+  document.getElementById('modeCup').click();
+  const modeOn = g.cupMode;
+  const cupInfoBefore = document.getElementById('cupInfo').textContent;
+  const startLabelBefore = document.getElementById('startBtn').textContent;
+  const routeDisabled = [...document.querySelectorAll('#routeTabs .route-tab')].every((b) => b.disabled);
+  const cups0 = g.records.cups || 0;
+  g.debugControls = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  g.startRace();
+  const started = {
+    route: g.routeId, stage: g.cup?.stage, active: g.cup?.active,
+    standings: g.cup?.standings?.length, points: g.cup?.standings?.map((x) => x.points),
+    riderLocked: document.getElementById('riderNext').disabled,
+    diffLocked: [...document.querySelectorAll('#diffRow .diff-btn')].every((b) => b.disabled),
+    startLabel: document.getElementById('startBtn').textContent,
+  };
+  const stages = [];
+  for (let stage = 0; stage < 4; stage++) {
+    T.step(3.8);
+    const pl = g.player;
+    pl.crashed = false; pl.finished = false; pl.hp = pl.maxHp; pl.shield = 0; pl.invuln = 3; pl.speed = 45;
+    pl.distance = g.raceDistance - 25;
+    for (const r of g.racers) {
+      if (!r.isPlayer) { r.crashed = false; r.finished = false; r.distance = Math.min(r.distance, g.raceDistance - 240); }
+    }
+    T.step(1.0);
+    T.step(0.9);
+    const res = g.results;
+    const recSaved = JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}');
+    const row = {
+      stage, route: g.routeId, state: g.state, place: pl.finishPlace,
+      stageNum: res?.cup?.stage, pts: res?.cup?.points,
+      complete: !!res?.cup?.complete, champion: !!res?.cup?.champion,
+      next: res?.cup?.nextRouteId,
+      standings: res?.cup?.standings?.map((x) => ({ name: x.name.split(' ')[0], points: x.points, isPlayer: x.isPlayer })),
+      modalOpen: !document.getElementById('resultsModal').classList.contains('hidden'),
+      title: document.getElementById('resultsTitle').textContent,
+      kicker: document.getElementById('resultsKicker').textContent,
+      retry: document.getElementById('retryBtn').textContent,
+      cupBlockHidden: document.getElementById('resultsCup').classList.contains('hidden'),
+      cupBlock: document.getElementById('resultsCup').textContent,
+      persisted: !!recSaved.cup?.active,
+      activeCup: !!g.cup?.active,
+    };
+    stages.push(row);
+    if (stage < 3) {
+      document.getElementById('retryBtn').click();
+      row.afterState = g.state;
+      row.afterRoute = g.routeId;
+      row.afterStage = g.cup?.stage;
+    } else {
+      const cups1 = g.records.cups || 0;
+      row.cupsDelta = cups1 - cups0;
+      document.getElementById('retryBtn').click();
+      row.newCupState = g.state;
+      row.newCupStage = g.cup?.stage;
+      row.newCupActive = !!g.cup?.active;
+      row.newCupRoute = g.routeId;
+    }
+  }
+  // abandonar y volver a amistoso para el resto de las pruebas
+  g.toMenu();
+  const abandonBtn = document.getElementById('abandonCupBtn');
+  if (abandonBtn) abandonBtn.click();
+  const afterAbandon = {
+    cup: g.cup, mode: g.cupMode, savedCup: JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}').cup,
+    startLabel: document.getElementById('startBtn').textContent,
+    riderUnlocked: !document.getElementById('riderNext').disabled,
+    cupInfoHidden: document.getElementById('cupInfo').classList.contains('hidden'),
+  };
+  return { modeOn, cupInfoBefore, startLabelBefore, routeDisabled, started, stages, afterAbandon };
+});
+const cupStages = cupTest.stages;
+const cupFirst = cupStages[0], cupSecond = cupStages[1], cupLast = cupStages[3];
+check('Copa del Barrio: modo copa, 4 fechas en orden y controles bloqueados', cupTest.modeOn && cupTest.cupInfoBefore.includes('COPA DEL BARRIO') && cupTest.cupInfoBefore.includes('4 FECHAS') && cupTest.startLabelBefore.includes('ARRANCÁ LA COPA') && cupTest.routeDisabled && cupTest.started.route === 'mercayork' && cupTest.started.stage === 0 && cupTest.started.active && cupTest.started.standings === 6 && cupTest.started.points.every((x) => x === 0) && cupTest.started.riderLocked && cupTest.started.diffLocked && cupTest.started.startLabel.includes('CONTINUAR COPA'), JSON.stringify(cupTest.started));
+check('Copa: puntos por fecha, tabla persistente y siguiente fecha', cupFirst.stageNum === 0 && cupFirst.pts === 10 && cupFirst.complete === false && cupFirst.next === 'palogrande' && cupFirst.modalOpen && !cupFirst.cupBlockHidden && cupFirst.cupBlock.includes('COPA DEL BARRIO') && cupFirst.retry.includes('SIGUIENTE FECHA') && cupFirst.persisted && cupFirst.afterState === 'countdown' && cupFirst.afterRoute === 'palogrande' && cupFirst.afterStage === 1 && cupSecond.stageNum === 1 && cupSecond.route === 'palogrande' && cupSecond.pts === 10 && cupSecond.next === 'pichinguillo' && cupSecond.standings.find((x) => x.isPlayer).points === 20, JSON.stringify({ first: { pts: cupFirst.pts, next: cupFirst.next }, second: { route: cupSecond.route, pts: cupSecond.pts, std: cupSecond.standings } }));
+check('Copa: cuarta fecha corona campeón, suma copa y permite nueva copa', cupLast.stageNum === 3 && cupLast.route === 'elchochal' && cupLast.complete && cupLast.champion && cupLast.cupsDelta === 1 && cupLast.title.includes('CAMPEÓN DE LA COPA') && cupLast.kicker.includes('4 FECHAS') && cupLast.cupBlock.includes('CAMPEÓN') && cupLast.retry.includes('NUEVA COPA') && cupLast.newCupState === 'countdown' && cupLast.newCupStage === 0 && cupLast.newCupActive && cupLast.newCupRoute === 'mercayork', JSON.stringify({ last: { route: cupLast.route, title: cupLast.title, cupsDelta: cupLast.cupsDelta, newStage: cupLast.newCupStage } }));
+check('Copa: abandonar desbloquea garaje y vuelve a amistoso', cupTest.afterAbandon.cup === null && cupTest.afterAbandon.mode === false && cupTest.afterAbandon.savedCup === null && cupTest.afterAbandon.startLabel.includes('ARRIBA AL ASFALTO') && cupTest.afterAbandon.riderUnlocked && cupTest.afterAbandon.cupInfoHidden, JSON.stringify(cupTest.afterAbandon));
+
 // 12) Ruta nocturna y lluviosa se construyen sin errores
 const routes = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game;
