@@ -372,14 +372,15 @@ const voiceCheck = await p.evaluate(() => {
   out.dog = line(() => { v.dog('¡Cojan al Trosky!'); });
   out.sponsor = line(() => { v.sponsor('Con el patrocinio de Mechas el Otro.'); });
   out.cop = line(() => { v.lastCop = -99; v.cop(100); });
+  out.draft = line(() => { v.lastDraft = -99; v.draft(100); });
   const methods = ['possession', 'hit', 'pickup', 'kill', 'save', 'bird', 'streaker', 'venue', 'nurse', 'lightning', 'dribble', 'lowHealth', 'fatPossession', 'carryWing', 'carryGoal', 'counter', 'pared', 'momentum', 'mood', 'goal', 'fart', 'dog', 'sponsor'];
   out.allMethods = methods.every((m) => typeof v[m] === 'function');
-  out.wrappers = ['commentRaceStart', 'commentRaceFinish', 'commentFatPossession', 'commentCarryWing', 'commentCarryGoal', 'commentCounter', 'commentPared', 'commentMomentum', 'commentMood', 'commentHit', 'commentKill', 'commentPickup', 'commentNurse', 'commentSave', 'commentCop'].every((m) => typeof g.audio[m] === 'function');
+  out.wrappers = ['commentRaceStart', 'commentRaceFinish', 'commentFatPossession', 'commentCarryWing', 'commentCarryGoal', 'commentCounter', 'commentPared', 'commentMomentum', 'commentMood', 'commentHit', 'commentKill', 'commentPickup', 'commentNurse', 'commentSave', 'commentCop', 'commentDraft'].every((m) => typeof g.audio[m] === 'function');
   v._pick = origPick; v.say = origSay;
   return out;
 });
 check('frases originales: casco, palo, pepino, bocina, pavo y gordito', voiceCheck.casco === 'Saca las panochas, saca las panochas' && voiceCheck.palo.includes('palo') && voiceCheck.pepino.includes('pepino') && voiceCheck.bocina.includes('agua por el patio') && /Mamá, (esta|la) presa/.test(voiceCheck.pavo) && voiceCheck.gordo.includes('rotico del culo al gordo'), JSON.stringify({ casco: voiceCheck.casco, gordo: voiceCheck.gordo }));
-check('frases originales de carrera, golpes y comentarista', voiceCheck.orilla.includes('Por la orilla') && voiceCheck.medio.includes('Por el medio') && voiceCheck.contra.includes('Contragolpe') && voiceCheck.pared.includes('Pared callejera') && voiceCheck.chancla.includes('chancla') && voiceCheck.kill.includes('hospital') && /picha|curvas|delicia|burro|baldosa|quincena/.test(voiceCheck.enfermera) && voiceCheck.raceStart.includes('carrera') && voiceCheck.raceFinish.includes('se llevó la carrera') && voiceCheck.equipo.includes('racha') && voiceCheck.mood.includes('paliza') && voiceCheck.fart.includes('Cochino') && voiceCheck.dog.includes('Trosky') && voiceCheck.sponsor.includes('patrocinio') && /agárrenlo|tomba|motorizado|calabozo|moto/i.test(voiceCheck.cop) && voiceCheck.allMethods && voiceCheck.wrappers, JSON.stringify({ start: voiceCheck.raceStart, finish: voiceCheck.raceFinish, kill: voiceCheck.kill }));
+check('frases originales de carrera, golpes y comentarista', voiceCheck.orilla.includes('Por la orilla') && voiceCheck.medio.includes('Por el medio') && voiceCheck.contra.includes('Contragolpe') && voiceCheck.pared.includes('Pared callejera') && voiceCheck.chancla.includes('chancla') && voiceCheck.kill.includes('hospital') && /picha|curvas|delicia|burro|baldosa|quincena/.test(voiceCheck.enfermera) && voiceCheck.raceStart.includes('carrera') && voiceCheck.raceFinish.includes('se llevó la carrera') && voiceCheck.equipo.includes('racha') && voiceCheck.mood.includes('paliza') && voiceCheck.fart.includes('Cochino') && voiceCheck.dog.includes('Trosky') && voiceCheck.sponsor.includes('patrocinio') && /agárrenlo|tomba|motorizado|calabozo|moto/i.test(voiceCheck.cop) && /rebufo|cohete|cola/.test(voiceCheck.draft) && voiceCheck.allMethods && voiceCheck.wrappers, JSON.stringify({ start: voiceCheck.raceStart, finish: voiceCheck.raceFinish, kill: voiceCheck.kill }));
 
 // Subtítulos en pantalla al hablar el comentarista
 const subtitle = await p.evaluate(() => {
@@ -477,6 +478,69 @@ const copTest = await p.evaluate(() => {
 check('la tomba aparece al subir el calor, persigue con sirena y HUD', copTest.spawned.active && copTest.spawned.visible && copTest.spawned.hasLights && copTest.spawned.heat === 2 && copTest.hudActive, JSON.stringify(copTest.spawned));
 check('la tomba embiste y se puede tumbar a palo', copTest.rammed.hpDrop && copTest.downed.hit && copTest.downed.crashed && copTest.downed.heat === 1 && copTest.downed.cops >= 1 && copTest.downed.toast.includes('TOMBA') && !copTest.gone.active && !copTest.gone.visible && copTest.gone.cooldown > 0 && copTest.hudHidden, JSON.stringify({ ram: copTest.rammed, down: copTest.downed, gone: copTest.gone }));
 
+// 10c) Rebufo, honda, combo de golpes y roce con tráfico
+const flowTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  g.state = 'race'; g.heat = 0; g.copCooldown = 8; g.deactivateCop();
+  pl.distance = 1200; pl.x = 0; pl.speed = 38; pl.boost = 40; pl.crashed = false; pl.finished = false;
+  pl.hp = pl.maxHp; pl.shield = 0; pl.invuln = 0; pl.boosting = false; pl.carCd = 2;
+  for (const r of g.racers) if (!r.isPlayer) { r.distance = 1000; r.x = -4; r.crashed = false; r.finished = false; }
+  const rival = g.racers.find((r) => !r.isPlayer);
+  rival.distance = pl.distance + 6.4; rival.x = pl.x + 0.25; rival.speed = pl.speed; rival.crashed = false; rival.finished = false;
+  g.debugControls = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  for (let i = 0; i < 20; i++) g.updateDraft(0.05);
+  const draftInfo = { drafting: g.drafting, boost: pl.boost, time: g.draftTime };
+  T.ui.updateHUD(g);
+  const draftHud = {
+    hidden: document.getElementById('draftHint').classList.contains('hidden'),
+    text: document.getElementById('draftText').textContent,
+    bar: document.getElementById('draftBar').style.width,
+  };
+  // salir lateralmente del rebufo -> honda
+  rival.x = pl.x + 4.2;
+  g.updateDraft(0.02);
+  const sling = { slingshot: g.slingshot, drafting: g.drafting };
+  T.ui.updateHUD(g);
+  const slingHud = {
+    hidden: document.getElementById('draftHint').classList.contains('hidden'),
+    text: document.getElementById('draftText').textContent,
+    cls: document.getElementById('draftHint').classList.contains('sling'),
+  };
+  // combo con palo
+  g.combo = 0; g.comboTimer = 0; g.comboMax = 0; g.stats.comboMax = 0;
+  pl.weapon = 'palo'; pl.uses = 6; g.attachWeapon(pl);
+  rival.distance = pl.distance; rival.x = pl.x + 1.1; rival.hp = rival.maxHp; rival.shield = 0;
+  rival.crashed = false; rival.invuln = 0; rival.finished = false;
+  for (let i = 0; i < 2; i++) {
+    pl.attackCd = 0; rival.x = pl.x + 1.1; rival.distance = pl.distance; rival.hp = rival.maxHp;
+    g.attemptAttack(pl, 1);
+  }
+  const combo = { combo: g.combo, max: g.stats.comboMax, timer: g.comboTimer };
+  T.ui.updateHUD(g);
+  const comboHud = {
+    hidden: document.getElementById('comboTag').classList.contains('hidden'),
+    text: document.getElementById('comboTag').textContent,
+  };
+  g.comboTimer = 0.01; g.updateCombo(0.05);
+  T.ui.updateHUD(g);
+  const comboExpired = { combo: g.combo, hudHidden: document.getElementById('comboTag').classList.contains('hidden') };
+  // roce con auto
+  const car = g.traffic.find((c) => c.active) || g.traffic[0];
+  car.active = true; car.group.visible = true;
+  car.distance = pl.distance - 2.8; car.x = pl.x + 2.0; car.speed = pl.speed - 10; car._nearMissedP = false;
+  pl.boost = 30; pl.boosting = false; pl.carCd = 1; pl.x = 0;
+  const nm0 = g.stats.nearMisses || 0;
+  g.updateTraffic(0.016);
+  const near = { count: (g.stats.nearMisses || 0) - nm0, boost: pl.boost, flag: !!car._nearMissedP, toast: T.ui.lastToast?.text || '' };
+  // limpiar para las pruebas siguientes
+  g.deactivateCop(); g.heat = 0; g.copCooldown = 8; pl.boost = 100; g.slingshot = 0; g.combo = 0; g.comboTimer = 0;
+  g.drafting = false; g.draftTime = 0;
+  T.ui.updateHUD(g);
+  return { draftInfo, draftHud, sling, slingHud, combo, comboHud, comboExpired, near };
+});
+check('rebufo recarga nitro y la honda sale disparada con HUD', flowTest.draftInfo.drafting && flowTest.draftInfo.boost > 58 && !flowTest.draftHud.hidden && flowTest.draftHud.text.includes('REBUFO') && flowTest.sling.slingshot > 1.5 && !flowTest.sling.drafting && flowTest.slingHud.cls && flowTest.slingHud.text.includes('HONDA'), JSON.stringify({ draft: flowTest.draftInfo, sling: flowTest.sling }));
+check('racha de combate x2 y roce con auto dan nitro', flowTest.combo.combo === 2 && flowTest.combo.max >= 2 && !flowTest.comboHud.hidden && flowTest.comboHud.text.includes('x2') && flowTest.comboExpired.combo === 0 && flowTest.comboExpired.hudHidden && flowTest.near.count === 1 && flowTest.near.boost > 30 && flowTest.near.flag && flowTest.near.toast.includes('ROCE'), JSON.stringify({ combo: flowTest.combo, near: flowTest.near }));
+
 // 11) Meta, resultados, récords y reinicio/menú
 const finish = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game, pl = g.player;
@@ -503,6 +567,8 @@ const finish = await p.evaluate(() => {
   res.coinsTotal = savedRec.coins || 0;
   res.subText = document.getElementById('resultsSub').textContent;
   res.upgradesSaved = savedRec.upgrades?.engine === 1;
+  res.comboMax = g.results?.comboMax || 0;
+  res.nearMisses = g.results?.nearMisses || 0;
   // reintentar desde resultados
   document.getElementById('retryBtn').click();
   res.retryState = g.state;
@@ -516,7 +582,7 @@ const finish = await p.evaluate(() => {
   res.menuPalette = g.bikePalette;
   return res;
 });
-check('llegada a la meta, resultados, récords y vuelta al menú', finish.state === 'finished' && finish.finished && finish.place >= 1 && finish.hasResults && finish.racesDelta === 1 && finish.saved && finish.modalOpen && finish.title.length > 3 && finish.statsText.includes('TIEMPO') && finish.boardRows === 6 && finish.coinsEarned > 0 && finish.coinsTotal === 320 + finish.coinsEarned && finish.subText.includes('🪙') && finish.upgradesSaved && finish.retryState === 'countdown' && finish.resultsClosed && finish.menuState === 'menu' && finish.menuVisible && finish.rivalsHidden, JSON.stringify({ state: finish.state, place: finish.place, title: finish.title, retry: finish.retryState }));
+check('llegada a la meta, resultados, récords y vuelta al menú', finish.state === 'finished' && finish.finished && finish.place >= 1 && finish.hasResults && finish.racesDelta === 1 && finish.saved && finish.modalOpen && finish.title.length > 3 && finish.statsText.includes('TIEMPO') && finish.boardRows === 6 && finish.coinsEarned > 0 && finish.coinsTotal === 320 + finish.coinsEarned && finish.subText.includes('🪙') && finish.subText.includes('RACHA MÁX') && finish.comboMax >= 2 && finish.nearMisses >= 1 && finish.upgradesSaved && finish.retryState === 'countdown' && finish.resultsClosed && finish.menuState === 'menu' && finish.menuVisible && finish.rivalsHidden, JSON.stringify({ state: finish.state, place: finish.place, title: finish.title, retry: finish.retryState }));
 
 // 12) Ruta nocturna y lluviosa se construyen sin errores
 const routes = await p.evaluate(() => {

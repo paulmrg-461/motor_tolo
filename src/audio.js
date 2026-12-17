@@ -503,6 +503,10 @@ export class GameAudio {
     return this.voice ? this.voice.cop(now) : false;
   }
 
+  commentDraft(now) {
+    return this.voice ? this.voice.draft(now) : false;
+  }
+
   commentFart(line) {
     return this.voice ? this.voice.fart(line) : false;
   }

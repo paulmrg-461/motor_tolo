@@ -115,7 +115,14 @@ export class Game {
     this._lightningTimer = rand(6, 10);
     this._hornCd = 0;
     this._ambientCd = rand(5, 9);
-    this.stats = { hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0 };
+    this.stats = { hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0, nearMisses: 0, comboMax: 0 };
+    this.drafting = false;
+    this.draftTime = 0;
+    this.draftTarget = null;
+    this.slingshot = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.comboMax = 0;
     this.cop = null;
     this.heat = 0;
     this.copCooldown = 0;
@@ -597,7 +604,14 @@ export class Game {
     this._eventFlags = {};
     this._lightningTimer = rand(6, 10);
     this._ambientCd = rand(5, 9);
-    this.stats = { hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0 };
+    this.stats = { hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0, nearMisses: 0, comboMax: 0 };
+    this.drafting = false;
+    this.draftTime = 0;
+    this.draftTarget = null;
+    this.slingshot = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.comboMax = 0;
     this.cameraShake = 0;
     this._hornCd = 0;
     this.heat = 0;
@@ -699,6 +713,11 @@ export class Game {
     this.countdown = 0;
     this.heat = 0;
     this.copCooldown = 0;
+    this.drafting = false;
+    this.draftTime = 0;
+    this.slingshot = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
     this.deactivateCop();
     this.placeRacersOnGrid(true);
     this.resetRaceEntities();
@@ -922,6 +941,9 @@ export class Game {
 
     // la tomba persigue si el calor sube
     this.updateCop(dt);
+    // rebufo, honda y racha de combate
+    this.updateDraft(dt);
+    this.updateCombo(dt);
     // colisiones entre motos
     this.resolveRacerCollisions(dt);
     // tráfico
@@ -948,7 +970,9 @@ export class Game {
       else if (gap < -220) rubber = 0.97;
     }
     const targetMax = aiMax * rubber;
-    let maxSpeed = targetMax * (r.boosting ? BOOST_MULT : 1);
+    const sling = r.isPlayer && this.slingshot > 0 && !r.crashed;
+    const capSpeed = targetMax * (sling ? 1.085 : 1);
+    let maxSpeed = capSpeed * (r.boosting ? BOOST_MULT : 1);
 
     if (c.boost && r.boost > 3 && r.speed > 7) {
       if (!r.boosting) {
@@ -967,14 +991,14 @@ export class Game {
     }
 
     if (c.accel && !c.brake) {
-      const acc = r.boosting ? 26 : r.accel;
+      const acc = (r.boosting ? 26 : r.accel) * (sling ? 1.24 : 1);
       r.speed += acc * Math.max(0.06, 1 - (r.speed / maxSpeed) * 0.88) * dt;
     } else if (c.brake) {
       r.speed -= 34 * dt;
     } else {
       r.speed -= 5.2 * dt;
     }
-    if (!r.boosting && r.speed > targetMax) r.speed -= 16 * dt;
+    if (!r.boosting && r.speed > capSpeed) r.speed -= 16 * dt;
     r.speed = clamp(r.speed, 0, maxSpeed);
 
     // manejo lateral
@@ -1269,6 +1293,7 @@ export class Game {
           const lanes = this.laneCenters();
           car.x = lanes[randInt(0, lanes.length - 1)];
           car.speed = rand(15, 26);
+          car._nearMissedP = false;
         } else {
           car.distance = playerDist - 200;
         }
@@ -1297,6 +1322,20 @@ export class Game {
             if (r.invuln <= 0) this.damageRacer(r, 16, null, 'auto');
           }
           if (r.invuln <= 0 && r.hp <= 0) this.crashRacer(r, null);
+        }
+      }
+      // roce con el auto del jugador: premio de nitro sin chocar
+      const pl = this.player;
+      if (pl && !pl.crashed && !car._nearMissedP) {
+        const dS = pl.distance - car.distance;
+        const dX = Math.abs(pl.x - car.x);
+        if (dS > 0.8 && dS < 6.5 && dX >= 1.35 && dX < 2.55 && pl.speed > car.speed + 8) {
+          car._nearMissedP = true;
+          this.stats.nearMisses = (this.stats.nearMisses || 0) + 1;
+          pl.boost = Math.min(100, pl.boost + 12);
+          this.audio.whoosh?.(0.8);
+          this.fx.sparks(pl._worldPos, 0xffd23f, 5, 4);
+          this.ui?.toast?.('💨 ¡ROCE! +NITRO', 'pickup');
         }
       }
     }
@@ -1358,6 +1397,71 @@ export class Game {
       const model = makeWeaponModel(racer.weapon);
       mountWeaponOnRider(racer.riderMount, model, 1);
       racer.heldWeapon = model;
+    }
+  }
+
+  // ---------------------------------------------------------
+  //  Rebufo (drafting), honda (slingshot) y racha de combate
+  // ---------------------------------------------------------
+  updateDraft(dt) {
+    const p = this.player;
+    if (!p) return;
+    if (this.slingshot > 0) this.slingshot = Math.max(0, this.slingshot - dt);
+    let leader = null, best = 999;
+    if (!p.crashed && !p.finished && p.speed > 22 && this.state === 'race') {
+      for (const o of this.racers) {
+        if (o === p || o.crashed || o.finished) continue;
+        const dS = o.distance - p.distance;
+        if (dS < 3.2 || dS > 11.5) continue;
+        if (Math.abs(o.x - p.x) > 1.85) continue;
+        if (o.speed < 15) continue;
+        if (dS < best) { best = dS; leader = o; }
+      }
+    }
+    const was = this.drafting;
+    this.drafting = !!leader;
+    this.draftTarget = leader;
+    if (this.drafting) {
+      this.draftTime += dt;
+      // el rebufo recarga el nitro más rápido
+      p.boost = Math.min(100, p.boost + 22 * dt);
+      if (!was) {
+        this.audio.whoosh?.(0.5);
+        this.audio.commentDraft?.(this.time);
+      }
+    } else {
+      if (was && this.draftTime > 0.55 && p.speed > 28 && !p.crashed && !p.finished && this.state === 'race') {
+        this.slingshot = 1.8;
+        this.audio.whoosh?.(0.95);
+        this.audio.pass?.();
+        this.audio.commentCounter?.(this.time);
+        this.fx.sparks(p._worldPos, 0x66d9ff, 10, 6);
+        this.ui?.toast?.('🚀 ¡HONDA! SALÍS DISPARADO', 'go');
+      }
+      this.draftTime = 0;
+    }
+  }
+
+  addCombo(amount = 1) {
+    if (!this.player || this.state !== 'race') return;
+    this.combo = Math.min(9, (this.combo || 0) + amount);
+    this.comboTimer = 3.5;
+    if (this.combo > this.comboMax) {
+      this.comboMax = this.combo;
+      this.stats.comboMax = Math.max(this.stats.comboMax || 0, this.combo);
+    }
+    if (this.combo === 3 || this.combo === 6) {
+      this.audio.commentMomentum?.(this.player.cfg.name, this.time);
+    }
+  }
+
+  updateCombo(dt) {
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) {
+        this.combo = 0;
+        this.comboTimer = 0;
+      }
     }
   }
 
@@ -1435,7 +1539,10 @@ export class Game {
       }
       racer.hits++;
       racer.stats.hits++;
-      if (racer.isPlayer) this.stats.hits++;
+      if (racer.isPlayer) {
+        this.stats.hits++;
+        if (dmg > 0) this.addCombo(1);
+      }
       this.audio.commentHit?.(this.time, w.id === 'chancla' ? 'chancla' : null, target.cfg.full, racer.cfg.full);
       if (target.isPlayer) {
         this.cameraShake = Math.max(this.cameraShake, 0.45 + (w.knock || 0) * 0.15);
@@ -1502,6 +1609,7 @@ export class Game {
       if (attacker.isPlayer) {
         this.stats.kos++;
         this.heat = Math.min(4, (this.heat || 0) + 1);
+        this.addCombo(2);
         this.audio.commentKill?.(target.cfg.full, attacker.cfg.full, this.time);
         this.audio.commentMomentum?.(attacker.cfg.name, this.time);
         this.ui?.toast?.(`¡${target.cfg.name} AL PISO!`, 'ko');
@@ -1658,6 +1766,8 @@ export class Game {
 
   finishRace(player) {
     this.deactivateCop();
+    this.drafting = false;
+    this.slingshot = 0;
     this.updateRanks();
     const place = player.finishPlace || player.rank;
     this.state = 'finished';
@@ -1675,12 +1785,15 @@ export class Game {
       this.records.best[this.routeId] = { time: this.raceTime, place };
     }
     const placeBonus = [0, 120, 80, 60, 40, 25, 15][place] || 10;
-    const coinsEarned = placeBonus + this.stats.kos * 25 + this.stats.hits * 3 + this.stats.pickups * 5 + (newRecord ? 25 : 0);
+    const nearBonus = (this.stats.nearMisses || 0) * 10;
+    const comboBonus = (this.comboMax || 0) * 8;
+    const coinsEarned = placeBonus + this.stats.kos * 25 + this.stats.hits * 3 + this.stats.pickups * 5 + nearBonus + comboBonus + (newRecord ? 25 : 0);
     this.records.coins = (this.records.coins || 0) + coinsEarned;
     this.saveRecords();
     this.results = {
       place, total: this.racers.length, time: this.raceTime,
       coinsEarned, coinsTotal: this.records.coins,
+      nearMisses: this.stats.nearMisses || 0, comboMax: this.comboMax || 0,
       bestTime: this.records.best[this.routeId]?.time || this.raceTime,
       newRecord, route: this.route.name, routeSub: this.route.sub,
       rider: player.cfg.full, kos: this.stats.kos, hits: this.stats.hits,

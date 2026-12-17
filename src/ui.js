@@ -54,6 +54,7 @@ export class UI {
       upgradeModal: $('upgradeModal'), upgradeContent: $('upgradeContent'),
       menuCoins: $('menuCoins'), menuBest: $('menuBest'),
       speedFx: $('speedFx'),
+      comboTag: $('comboTag'), draftHint: $('draftHint'), draftText: $('draftText'), draftBar: $('draftBar'),
       dmgLayer: $('dmgLayer'),
     };
 
@@ -285,6 +286,8 @@ export class UI {
     this.el.toastLayer.innerHTML = '';
     if (this.el.hudHeat) { this.el.hudHeat.classList.add('hidden'); this.el.hudHeat.classList.remove('active'); }
     this.el.speedFx?.classList.remove('fast', 'boost');
+    this.el.comboTag?.classList.add('hidden');
+    this.el.draftHint?.classList.add('hidden');
     document.body.classList.add('racing');
     this._forceHud = true;
     this.hudAccum = 1;
@@ -308,6 +311,8 @@ export class UI {
     this.el.subtitle.classList.add('hidden');
     this.el.toastLayer.innerHTML = '';
     this.el.speedFx?.classList.remove('fast', 'boost');
+    this.el.comboTag?.classList.add('hidden');
+    this.el.draftHint?.classList.add('hidden');
     document.body.classList.remove('racing');
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     this.refreshMenu();
@@ -339,11 +344,13 @@ export class UI {
     this.el.resultsModal.classList.remove('hidden');
     this.el.countdown.classList.add('hidden');
     this.el.speedFx?.classList.remove('fast', 'boost');
+    this.el.comboTag?.classList.add('hidden');
+    this.el.draftHint?.classList.add('hidden');
     document.body.classList.remove('racing');
     const title = res.place === 1 ? '¡PRIMER PUESTO!' : res.place === 2 ? '¡SEGUNDO PUESTO!' : res.place === 3 ? '¡TERCER PUESTO!' : `PUESTO ${res.place}°`;
     $('resultsTitle').textContent = title;
     $('resultsKicker').textContent = res.place === 1 ? '¡CAMPEÓN DE LA CARRERA!' : 'META';
-    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙` : ''}`;
+    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙` : ''}${res.comboMax || res.nearMisses ? `<br><span style="color:#9fe7ff">RACHA MÁX x${res.comboMax || 0} · ROCES ${res.nearMisses || 0}</span>` : ''}`;
     $('resultsStats').innerHTML = `
       <div class="res-stat"><b>${formatTime(res.time)}</b><span>TIEMPO</span></div>
       <div class="res-stat"><b>${res.kos}</b><span>KOs</span></div>
@@ -531,6 +538,33 @@ export class UI {
       if (this.el.speedFx) {
         this.el.speedFx.classList.toggle('boost', !!p.boosting && !h.crashed);
         this.el.speedFx.classList.toggle('fast', !p.boosting && h.speed > 125 && !h.crashed);
+      }
+    }
+    // racha de combate
+    if (this.el.comboTag) {
+      const combo = game.combo || 0;
+      if (h.state === 'race' && combo >= 2 && (game.comboTimer || 0) > 0) {
+        this.el.comboTag.classList.remove('hidden');
+        this.el.comboTag.textContent = `x${combo} RACHA CALLEJERA`;
+      } else {
+        this.el.comboTag.classList.add('hidden');
+      }
+    }
+    // rebufo / honda
+    if (this.el.draftHint) {
+      const sling = (game.slingshot || 0) > 0;
+      const draft = !!game.drafting;
+      if (h.state === 'race' && !h.crashed && (sling || draft)) {
+        this.el.draftHint.classList.remove('hidden');
+        this.el.draftHint.classList.toggle('sling', sling);
+        this.el.draftText.textContent = sling ? '🚀 ¡HONDA!' : '💨 REBUFO';
+        const pct = sling
+          ? Math.min(100, ((game.slingshot || 0) / 1.8) * 100)
+          : Math.min(100, ((game.draftTime || 0) / 0.55) * 100);
+        this.el.draftBar.style.width = pct.toFixed(0) + '%';
+      } else {
+        this.el.draftHint.classList.add('hidden');
+        this.el.draftHint.classList.remove('sling');
       }
     }
     // banner de caída

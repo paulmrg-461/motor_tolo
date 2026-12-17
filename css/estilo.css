@@ -135,6 +135,28 @@ button { font-family: inherit; cursor: pointer; border: 0; }
 .leader-row.down { opacity: 0.65; }
 .leader-row.down .lr-hp i { background: #ff5545; }
 
+.combo-tag {
+  position: absolute; left: 14px; bottom: 112px; padding: 5px 12px; border-radius: 8px;
+  font-family: 'Arial Black', Impact, sans-serif; font-style: italic; font-size: 16px; letter-spacing: 0.4px;
+  color: #ffe27a; background: rgba(64, 14, 10, 0.84); border: 2px solid #ff6b5e;
+  text-shadow: 0 2px 0 #3a0705; box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+  transform: rotate(-3deg); animation: comboPop 0.25s ease-out;
+}
+@keyframes comboPop { from { transform: rotate(-3deg) scale(0.72); opacity: 0; } to { transform: rotate(-3deg) scale(1); opacity: 1; } }
+.draft-hint {
+  position: absolute; left: 50%; top: max(86px, calc(env(safe-area-inset-top) + 82px)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 99px;
+  background: rgba(6, 16, 32, 0.84); border: 1px solid rgba(102, 217, 255, 0.55);
+  color: #bfefff; font-size: 11px; font-weight: 900; letter-spacing: 0.5px;
+  box-shadow: 0 0 18px rgba(56, 200, 255, 0.25); text-shadow: 0 1px 2px #000;
+}
+.draft-hint .draft-bar { width: 72px; height: 6px; border-radius: 99px; background: rgba(255,255,255,0.15); overflow: hidden; }
+.draft-hint .draft-bar i { display: block; height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg, #38e8ff, #ffd23f); }
+.draft-hint.sling { border-color: #ffd23f; color: #ffe48c; box-shadow: 0 0 22px rgba(255, 210, 63, 0.5); }
+.draft-hint.sling .draft-bar i { background: linear-gradient(90deg, #ffd23f, #ff8a2a); }
+body.touch-mode .draft-hint { top: max(96px, calc(env(safe-area-inset-top) + 92px)); }
+body.touch-mode .combo-tag { bottom: auto; top: max(156px, calc(env(safe-area-inset-top) + 150px)); left: 10px; font-size: 13px; }
+
 #countdown {
   position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
   font-family: 'Arial Black', Impact, sans-serif; font-style: italic; font-size: clamp(100px, 21vw, 240px);

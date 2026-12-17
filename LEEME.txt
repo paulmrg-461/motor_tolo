@@ -40,6 +40,13 @@ FRASES DEL COMENTARISTA
   - Meta: "Por el medio, por el medio que Portilla ya no tiene remedio".
   - Palo, pavo, pepino, bocina, chancla, enfermera, golpes, KOs y mas.
 
+REBUFO, HONDA, RACHA Y ROCES
+  Pegate detras de un rival en su carril para agarrar REBUFO: recarga nitro
+  mas rapido y aparece una barra azul. Si aguantas y salis por un costado se
+  dispara la HONDA (+8.5% velocidad maxima y +24% aceleracion por ~2s).
+  Los golpes y KOs seguidos arman una RACHA x2..x9 (3.5s) que da mas monedas.
+  Pasar rozando un auto sin chocarlo da +12 de nitro y monedas extra.
+
 LA TOMBA
   Cada KO que hagas sube el calor (estrellas). Con 2 o mas estrellas sale a
   perseguirte la moto policial con sirena y luces; si te alcanza te embiste.

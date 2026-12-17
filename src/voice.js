@@ -119,6 +119,13 @@ const NURSE_LINES = [
   '¡Está más buena que una quincena de un magistrado!',
 ];
 
+const DRAFT_LINES = [
+  '¡Agarró el rebufo, cuidado que sale disparado!',
+  '¡Se pegó atrás, está tomando rebufo!',
+  '¡Rebufo callejero, allá va el cohete!',
+  '¡Va en la cola del rival, puro rebufo!',
+];
+
 const COP_LINES = [
   '¡Agárrenlo que se nos escapa!',
   '¡Pará ahí, motorizado!',
@@ -326,6 +333,7 @@ export class Commentator {
     this.lastCarryAny = -99;
     this.lastFatPossession = -99;
     this.lastCop = -99;
+    this.lastDraft = -99;
     this.lastHit = -99;
     this.lastGoal = -99;
     this.lastLowHealth = -99;
@@ -560,6 +568,7 @@ export class Commentator {
     this.lastCarryAny = -99;
     this.lastFatPossession = -99;
     this.lastCop = -99;
+    this.lastDraft = -99;
     this.lastHit = -99;
     this.lastGoal = -99;
     this.lastLowHealth = -99;
@@ -821,6 +830,13 @@ export class Commentator {
     const line = this._pick(LOW_HEALTH_LINES).replace('{p}', name);
     const ok = this.say(line, { priority: 2, rate: 1.12, pitch: 0.76 });
     if (ok) this.lastLowHealth = now;
+    return ok;
+  }
+
+  draft(now) {
+    if (now - this.lastDraft < 5) return false;
+    const ok = this.say(this._pick(DRAFT_LINES), { priority: 2, rate: 1.14, pitch: 0.86 });
+    if (ok) this.lastDraft = now;
     return ok;
   }
 
