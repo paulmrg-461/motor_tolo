@@ -1703,6 +1703,177 @@ const deathTest = await p.evaluate(() => {
 });
 check('si matan al jugador queda eliminado, no se levanta y termina la carrera', deathTest.down.dead && deathTest.down.crashed && deathTest.down.hp === 0 && deathTest.out.eliminated && deathTest.out.resultDead && deathTest.out.dead && deathTest.out.crashed && deathTest.out.hp === 0 && deathTest.out.state === 'finished', JSON.stringify(deathTest));
 
+// 12a2) Pantalla dividida local (hasta 4 jugadores en PC/Linux/Windows)
+const splitMenu = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, ui = T.ui;
+  g.toMenu();
+  g.debugControls = null; g.debugControlsLocal = null;
+  if (g.cupMode) g.setCupMode(false);
+  const btns = [...document.querySelectorAll('#splitBtns [data-split]')];
+  document.querySelector('#splitBtns [data-split="4"]').click();
+  const four = {
+    count: g.localPlayersCount, rec: g.records.localPlayers,
+    saved: JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}').localPlayers,
+    active: [...document.querySelectorAll('#splitBtns .split-btn.active')].map((b) => b.dataset.split),
+    locals: g.localPlayers.map((r) => [r.localIdx, r.cfg.name, r.isPlayer, r.isLocal]),
+    rivals: g.racers.filter((r) => !r.isLocal).length,
+    nemesisLocal: !!g.nemesis?.isLocal,
+    distinctNames: new Set(g.localPlayers.map((r) => r.cfg.id)).size,
+    palettes: g.localPlayers.map((r) => r.group.userData.bike?.bodyMat?.color.getHex()),
+    gridSlots: g.racers.map((r) => r.gridSlot).sort(),
+    info: document.getElementById('splitInfo').textContent,
+    start: document.getElementById('startBtn').textContent,
+    wrapSplit: document.querySelector('.menu-wrap').classList.contains('split-on'),
+    layouts: [1, 2, 3, 4].map((n) => T.getSplitLayout(n)),
+  };
+  document.querySelector('#splitBtns [data-split="3"]').click();
+  const three = { count: g.localPlayers.length, rivals: g.racers.filter((r) => !r.isLocal).length };
+  document.querySelector('#splitBtns [data-split="2"]').click();
+  const two = { count: g.localPlayers.length, rivals: g.racers.filter((r) => !r.isLocal).length };
+  return { btns: btns.length, four, three, two };
+});
+const splitLayoutOk = (() => {
+  const L = splitMenu.four.layouts;
+  const area = (n) => L[n - 1].reduce((a, r) => a + r.w * r.h, 0);
+  const two = L[1], four = L[3];
+  return L[0].length === 1 && two.length === 2 && two.every((r) => r.w === 1 && r.h === 0.5) && L[2].length === 3 && four.length === 4 && four.every((r) => r.w === 0.5 && r.h === 0.5) && [1, 2, 3, 4].every((n) => Math.abs(area(n) - 1) < 1e-6);
+})();
+check('pantalla dividida: selector 1-4 jugadores en el menú, riders y paletas propias, grillas válidas', splitMenu.btns === 4 && splitMenu.four.count === 4 && splitMenu.four.rec === 4 && splitMenu.four.saved === 4 && splitMenu.four.active.join() === '4' && splitMenu.four.locals.length === 4 && splitMenu.four.locals.every((l, i) => l[0] === i && l[2] === (i === 0) && l[3] === true) && splitMenu.four.rivals === 2 && !splitMenu.four.nemesisLocal && splitMenu.four.distinctNames === 4 && new Set(splitMenu.four.palettes).size >= 3 && splitMenu.four.gridSlots.join() === '0,1,2,3,4,5' && splitMenu.four.info.includes('P1') && splitMenu.four.info.includes('P4') && splitMenu.four.info.includes('Mandos') && splitMenu.four.start.includes('4 JUGADORES') && splitMenu.four.wrapSplit && splitLayoutOk && splitMenu.three.count === 3 && splitMenu.three.rivals === 3 && splitMenu.two.count === 2 && splitMenu.two.rivals === 4, JSON.stringify({ four: { ...splitMenu.four, palettes: splitMenu.four.palettes.length, layouts: undefined }, three: splitMenu.three, two: splitMenu.two }));
+
+const splitInput = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, inp = T.input;
+  document.querySelector('#splitBtns [data-split="4"]').click();
+  g.setSetting('autoAccel', false);
+  g.debugControls = null; g.debugControlsLocal = null;
+  g.startRace(); g.state = 'race';
+  document.getElementById('countdown')?.classList.add('hidden');
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+  const key = (code, down) => window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }));
+  const press = (codes) => codes.forEach((c) => key(c, true));
+  const release = (codes) => codes.forEach((c) => key(c, false));
+  press(['KeyW', 'ArrowUp', 'KeyI', 'Numpad8']);
+  const accel = inp.pollLocal(4).map((c) => c.accel);
+  release(['KeyW', 'ArrowUp', 'KeyI', 'Numpad8']);
+  press(['KeyA', 'ArrowLeft', 'KeyL', 'Numpad6']);
+  const steer = inp.pollLocal(4).map((c) => c.steer);
+  release(['KeyA', 'ArrowLeft', 'KeyL', 'Numpad6']);
+  press(['KeyQ']); const p1Punch = inp.pollLocal(4)[0].punchLeft; release(['KeyQ']);
+  press(['Comma']); const p2Punch = inp.pollLocal(4)[1].punchLeft; release(['Comma']);
+  press(['KeyO']); const p3Punch = inp.pollLocal(4)[2].punchRight; release(['KeyO']);
+  press(['Numpad7']); const p4Punch = inp.pollLocal(4)[3].punchLeft; release(['Numpad7']);
+  press(['ShiftRight']); const p2Boost = inp.pollLocal(4)[1].boost; release(['ShiftRight']);
+  press(['KeyY']); const p3Boost = inp.pollLocal(4)[2].boost; release(['KeyY']);
+  press(['Numpad0']); const p4Boost = inp.pollLocal(4)[3].boost; release(['Numpad0']);
+  press(['KeyF']); const p1Horn = inp.pollLocal(4)[0].horn; release(['KeyF']);
+  press(['Slash']); const p2Horn = inp.pollLocal(4)[1].horn; release(['Slash']);
+  press(['KeyH']); const p3Horn = inp.pollLocal(4)[2].horn; release(['KeyH']);
+  press(['NumpadAdd']); const p4Horn = inp.pollLocal(4)[3].horn; release(['NumpadAdd']);
+  // Mandos simulados: 1° mando -> P1, 2° mando -> P2 (con borde de golpe)
+  const orig = navigator.getGamepads;
+  const b = (v) => ({ pressed: !!v, value: v ? 1 : 0 });
+  const mkPad = (steer, accel, punchR) => ({ connected: true, axes: [steer, 0], buttons: [b(0), b(punchR), b(0), b(0), b(0), b(0), b(0), b(accel), b(0), b(0)] });
+  let padsOut = [mkPad(0.6, true, false), mkPad(-0.5, true, true)];
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => padsOut });
+  const pads1 = inp.pollLocal(4);
+  const pads2 = inp.pollLocal(4);
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: orig });
+  // Conducción real con teclado en partida de 4
+  g.localPlayers.forEach((r, i) => { r.distance = 320; r.x = i === 0 ? -1.5 : i === 1 ? 1.5 : i === 2 ? -3 : 3; r.speed = 10; r.crashed = false; r.dead = false; });
+  for (const r of g.racers) if (!r.isLocal) r.distance = 250;
+  press(['KeyW', 'ArrowUp', 'KeyI', 'Numpad8']);
+  for (let i = 0; i < 20; i++) g.update(0.05);
+  release(['KeyW', 'ArrowUp', 'KeyI', 'Numpad8']);
+  const speeds = g.localPlayers.map((r) => +r.speed.toFixed(1));
+  return {
+    accel, steer, p1Punch, p2Punch, p3Punch, p4Punch, p2Boost, p3Boost, p4Boost,
+    p1Horn, p2Horn, p3Horn, p4Horn,
+    pads: { p1: [pads1[0].accel, pads1[0].steer], p2: [pads1[1].accel, pads1[1].steer, pads1[1].punchRight, pads2[1].punchRight], p3: pads1[2].accel, p4: pads1[3].accel },
+    speeds,
+  };
+});
+check('pantalla dividida: teclado por jugador (WASD, flechas, IJKL, numpad) y mandos independientes', splitInput.accel.every((v, i) => v && splitInput.accel.filter(Boolean).length === 4) && splitInput.steer.join() === '-1,-1,1,1' && splitInput.p1Punch && splitInput.p2Punch && splitInput.p3Punch && splitInput.p4Punch && splitInput.p2Boost && splitInput.p3Boost && splitInput.p4Boost && splitInput.p1Horn && splitInput.p2Horn && splitInput.p3Horn && splitInput.p4Horn && splitInput.pads.p1[0] && Math.abs(splitInput.pads.p1[1] - 0.6) < 0.01 && splitInput.pads.p2[0] && splitInput.pads.p2[2] === true && splitInput.pads.p2[3] === false && !splitInput.pads.p3 && !splitInput.pads.p4 && splitInput.speeds.length === 4 && splitInput.speeds.every((s) => s > 11), JSON.stringify(splitInput));
+
+const splitRace = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, ui = T.ui;
+  // Seguir en la carrera de 4 iniciada en la prueba anterior; recargar estado limpio
+  g.toMenu(); g.selectRider(0); g.setLocalPlayers(4); ui.refreshMenu();
+  g.debugControls = null;
+  g.debugControlsLocal = [
+    { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false },
+    { accel: true, brake: false, steer: 0.35, boost: false, punchLeft: false, punchRight: false, horn: false },
+    { accel: true, brake: false, steer: -0.35, boost: false, punchLeft: false, punchRight: false, horn: false },
+    { accel: true, brake: false, steer: 0.15, boost: false, punchLeft: false, punchRight: false, horn: false },
+  ];
+  g.startRace(); g.state = 'race';
+  document.getElementById('countdown')?.classList.add('hidden');
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+  g.localPlayers.forEach((r, i) => { r.distance = 320; r.x = i === 0 ? -1.5 : i === 1 ? 1.5 : i === 2 ? -3 : 3; r.speed = 12; r.crashed = false; r.dead = false; });
+  for (const r of g.racers) if (!r.isLocal) { r.distance = 280; r.x = 0; }
+  T.step(0.6, 0.02);
+  T.ui.update(0.1, g); T.updateCamera(0.016);
+  const rendered = T.renderSplitFrame();
+  const cells = [...document.querySelectorAll('#splitHud .split-cell')];
+  const viewState = {
+    splitClass: document.body.classList.contains('split-race'),
+    hudHidden: getComputedStyle(document.getElementById('hud')).display,
+    splitHudVisible: !document.getElementById('splitHud').classList.contains('hidden'),
+    cells: cells.length,
+    badges: cells.map((c) => c.querySelector('.split-badge').textContent),
+    names: cells.map((c) => c.querySelector('.split-name').textContent),
+    pos: cells.map((c) => c.querySelector('.split-pos').textContent),
+    speeds: cells.map((c) => Number(c.querySelector('.split-speed').textContent)),
+    rects: cells.map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }),
+    cams: T.splitCameras.slice(0, 4).map((c) => [Number(c.position.x.toFixed(1)), Number(c.position.z.toFixed(1)), Number(c.aspect.toFixed(2))]),
+    rendered,
+    moved: g.localPlayers.map((r) => +r.distance.toFixed(1)),
+    distinct: new Set(g.localPlayers.map((r) => r.x.toFixed(1))).size,
+  };
+  // Pantalla de 3: abajo a lo ancho (aspecto doble que arriba)
+  g.toMenu(); g.setLocalPlayers(3); ui.refreshMenu();
+  g.debugControlsLocal = [
+    { accel: true, steer: 0 }, { accel: true, steer: 0.2 }, { accel: true, steer: -0.2 },
+  ];
+  g.startRace(); g.state = 'race';
+  document.getElementById('countdown')?.classList.add('hidden');
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+  T.step(0.35, 0.02); T.ui.update(0.1, g); T.updateCamera(0.016);
+  const threeAspects = T.splitCameras.slice(0, 3).map((c) => +c.aspect.toFixed(2));
+  // Pantalla de 2: dos vistas apiladas
+  g.toMenu(); g.setLocalPlayers(2); ui.refreshMenu();
+  g.debugControlsLocal = [{ accel: true, steer: 0 }, { accel: true, steer: 0.2 }];
+  g.startRace(); g.state = 'race';
+  document.getElementById('countdown')?.classList.add('hidden');
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+  T.step(0.35, 0.02); T.ui.update(0.1, g); T.updateCamera(0.016);
+  const twoCells = [...document.querySelectorAll('#splitHud .split-cell')].map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+  // Llegada en 2 jugadores: espera al último y recién ahí muestra resultados
+  const [p1, p2] = g.localPlayers;
+  const ctrls = [{ accel: true, steer: 0 }, { accel: true, steer: 0 }];
+  p1.distance = g.raceDistance - 3; p1.speed = 34; p1.finished = false; p1.crashed = false; p1.dead = false;
+  p2.distance = g.raceDistance - 80; p2.speed = 20; p2.finished = false; p2.crashed = false; p2.dead = false;
+  for (let i = 0; i < 30 && !p1.finished; i++) g.updateRace(0.02, ctrls);
+  const afterFirst = { p1Finished: p1.finished, state: g.state, results: !!g.results, place: p1.finishPlace };
+  T.ui.update(0.1, g);
+  const p1Alert = document.querySelector('#splitHud [data-split-cell="0"] .split-alert')?.textContent || '';
+  p2.distance = g.raceDistance - 2; p2.speed = 34;
+  for (let i = 0; i < 60 && g.state === 'race'; i++) g.updateRace(0.02, ctrls);
+  const finish = {
+    state: g.state, results: !!g.results, p2Finished: p2.finished,
+    places: [p1.finishPlace, p2.finishPlace],
+    board: (g.results?.board || []).slice(0, 3).map((r) => [r.place, r.name, r.localIdx]),
+    localCount: g.results?.localCount,
+  };
+  // Volver a 1 jugador y limpiar
+  g.toMenu(); g.debugControlsLocal = null; g.setLocalPlayers(1); ui.refreshMenu();
+  return { viewState, threeAspects, twoCells, afterFirst, p1Alert, finish, restored: { count: g.localPlayers.length, splitClass: document.body.classList.contains('split-race'), splitOn: document.querySelector('.menu-wrap').classList.contains('split-on'), infoHidden: document.getElementById('splitInfo').classList.contains('hidden') } };
+});
+check('pantalla dividida: render 4/3/2 vistas, cámaras y HUD por jugador', splitRace.viewState.splitClass && splitRace.viewState.hudHidden === 'none' && splitRace.viewState.splitHudVisible && splitRace.viewState.cells === 4 && splitRace.viewState.badges.join() === 'P1,P2,P3,P4' && splitRace.viewState.names.length === 4 && splitRace.viewState.names[0].toUpperCase().includes('VITOR') && splitRace.viewState.pos.every((t) => /\d°\/6/.test(t)) && splitRace.viewState.speeds.every((s) => s > 20) && splitRace.viewState.rects.every((r) => r[2] >= 630 && r[3] >= 375) && splitRace.viewState.cams.length === 4 && new Set(splitRace.viewState.cams.map((c) => c[0] + ',' + c[1])).size >= 3 && splitRace.viewState.rendered && splitRace.viewState.moved.every((d) => d > 320) && splitRace.viewState.distinct >= 3 && Math.abs(splitRace.threeAspects[2] / splitRace.threeAspects[0] - 2) < 0.05 && splitRace.twoCells.length === 2 && splitRace.twoCells.every((r) => r[0] >= 1260 && r[1] >= 370), JSON.stringify({ v: splitRace.viewState, three: splitRace.threeAspects, two: splitRace.twoCells }));
+check('pantalla dividida: la carrera espera al último jugador y los resultados marcan P1..P4', splitRace.afterFirst.p1Finished && splitRace.afterFirst.state === 'race' && !splitRace.afterFirst.results && splitRace.p1Alert.includes('META') && splitRace.finish.state === 'finished' && splitRace.finish.results && splitRace.finish.p2Finished && splitRace.finish.places.every((x) => x >= 1) && splitRace.finish.places[0] !== splitRace.finish.places[1] && splitRace.finish.board.length >= 2 && splitRace.finish.board[0][0] === 1 && splitRace.finish.board.some((r) => r[2] === 0) && splitRace.finish.board.some((r) => r[2] === 1) && splitRace.finish.localCount === 2 && splitRace.restored.count === 1 && !splitRace.restored.splitClass && !splitRace.restored.splitOn && splitRace.restored.infoHidden, JSON.stringify({ first: splitRace.afterFirst, alert: splitRace.p1Alert, finish: splitRace.finish, restored: splitRace.restored }));
+
 // 12b) Modo táctil: auto-acelerar, golpes a la izquierda sobre flechas y nitro/freno a la derecha
 const pTouch = await openPage('?low=1&touch=1&t=' + Date.now());
 await pTouch.setViewport({ width: 844, height: 390 });

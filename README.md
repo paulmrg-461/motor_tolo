@@ -40,6 +40,17 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 | Pausa | P / ESC | Start | II |
 | Silenciar | M | — | botón en menú |
 
+### Controles de pantalla dividida (teclado compartido)
+
+| Jugador | Acelerar / Frenar | Girar | Golpear izq. / der. | Nitro | Bocina |
+|---|---|---|---|---|---|
+| **P1** | W / S | A / D | Q / E | ESPACIO o SHIFT IZQ | F |
+| **P2** | ↑ / ↓ | ← / → | , / . | SHIFT DER | / |
+| **P3** | I / K | J / L | U / O | Y | H |
+| **P4** | NUMPAD 8 / 5 (o 2) | NUMPAD 4 / 6 | NUMPAD 7 / 9 | NUMPAD 0 | NUMPAD + |
+
+Cada mando conectado maneja un jugador en orden de conexión (1° = P1, 2° = P2, 3° = P3, 4° = P4). En modo dividido las teclas de P1 son solo WASD+Q/E (las flechas pasan a P2).
+
 ## Gráficos
 
 - **Cielo vivo que sigue a la cámara:** domo con degradado de tres tonos, sol/ luna con halo, nubes suaves, estrellas en la noche y horizonte que nunca se corta aunque avances por toda la ruta.
@@ -87,6 +98,7 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **Garaje:** selector de piloto con flechas y lista rápida de los 41 pilotos, tarjeta de estadísticas (aguante, velocidad, fuerza), equipo/barrio, pintura de moto, ruta y dificultad (Fácil, Normal, Duro).
 - **Taller del Barrio (mejoras):** ganás monedas por puesto, KOs, golpes, armas, monedas de ruta, roces, racha máxima, retos y récords. En el taller mejorás **⚙️ Motor** (+2,5% velocidad máxima por nivel), **🛡️ Carrocería** (+8 vida máxima), **💪 Mano Dura** (+7% daño) y **🔥 Nitro** (+12% recarga y -5% gasto por nivel), hasta nivel 5 cada uno. Las monedas y mejoras quedan guardadas en `localStorage` y se aplican a tu piloto en la siguiente carrera.
 - **Récords persistentes (localStorage):** mejor tiempo y puesto por ruta, carreras, victorias, KOs totales, victorias por piloto, monedas, mejoras del taller, XP/rango callejero, retos completados, némesis vencidos, modelo de moto y ajustes (incluido auto-acelerar).
+- **👥 Pantalla dividida local (Windows / Linux / PC, hasta 4 jugadores):** desde el menú elegí **PANTALLA DIVIDIDA: 1 / 2 / 3 / 4**. Cada jugador local corre en la misma carrera con su propia moto, piloto, color, cámara y HUD: **2 jugadores** en dos vistas apiladas, **3 jugadores** con dos arriba y una abajo a lo ancho, **4 jugadores** en grilla 2×2. Se comparte el mundo, el tráfico (con autos en vía contraria), las rampas, las monedas, las armas, los baches y los rivales IA: con 4 humanos quedan 2 rivales IA y con 2 quedan 4. La carrera termina cuando **todos los jugadores locales** cruzan la meta o quedan eliminados (P1 conserva XP, monedas, retos, némesis y récords; los upgrades del taller se aplican parejo a todos los locales). Los mandos se asignan en orden: **1° mando = P1, 2° = P2, 3° = P3, 4° = P4**, y también se juega con teclado compartido. En Android se mantiene 1 jugador.
 - **Android / Móvil:** **auto-acelerar activado por defecto** en táctil (se puede apagar en Ajustes; ahí reaparece el botón 🏍️ ACELERAR), botones de **GOLPE izquierda/derecha y BOCINA arriba a la izquierda sobre las flechas** de control y **a la derecha solo NITRO y FRENO**. Controles sin solaparse, calidad adaptada con `?low=1`, modo táctil automático (`?touch=1` lo fuerza) y D-pad a pie en Barrio 3D.
 
 ## Interfaz y experiencia (UI/UX)
@@ -123,7 +135,7 @@ Los pilotos usan los GLB embebidos de Quaternius (CC0) con pose de conducción e
 
 ## Pruebas
 
-`npm test` levanta Chromium headless y valida 70 pruebas de humo (incluye rutas largas de 10+ min, caídas por golpes/objetos, muerte permanente, baches reducidos y visibles, rampas de salto con física aérea y aterrizaje con nitro, tráfico pesado realista con autos detallados y en vía contraria, manos en el manubrio, brazos flexionados y animados, brazos al golpear, retos del barrio, FURIA, tramos, derrape, rango/XP, selector de moto, auto-acelerar, némesis, monedas de ruta, sprint final, mejora de nitro, Barrio 3D determinista con vista aérea/clic/caminata y modo táctil Android con auto-acelerar y botones reubicados):
+`npm test` levanta Chromium headless y valida 74 pruebas de humo (incluye rutas largas de 10+ min, caídas por golpes/objetos, muerte permanente, baches reducidos y visibles, rampas de salto con física aérea y aterrizaje con nitro, tráfico pesado realista con autos detallados y en vía contraria, manos en el manubrio, brazos flexionados y animados, brazos al golpear, retos del barrio, FURIA, tramos, derrape, rango/XP, selector de moto, auto-acelerar, némesis, monedas de ruta, sprint final, mejora de nitro, Barrio 3D determinista con vista aérea/clic/caminata, pantalla dividida local de 2/3/4 jugadores con teclado/mandos/cámaras/HUD/llegada y modo táctil Android con auto-acelerar y botones reubicados):
 
 - arranque, carga y menú;
 - 6 motos 3D con pilotos GLB, motos GLB variadas, manos en el manubrio, codos flexionados con cuerpo animado, brazos al pegar y garaje;
@@ -144,6 +156,7 @@ Los pilotos usan los GLB embebidos de Quaternius (CC0) con pose de conducción e
 - peso/resistencia, golpe sostenido con carga (media carga vs grandote, carga completa demoledora), caída real con piloto despedido y reaparición;
 - movimiento realista: inclinación de moto/piloto y cabeceo al frenar;
 - Copa del Barrio completa: 4 fechas, puntos, tabla persistente, campeón, nueva copa y abandono;
+- pantalla dividida: selector 1-4 en el menú, riders/paletas propias, grillas 2/3/4 válidas, teclado por jugador, mandos, render de 4/3/2 vistas con cámaras y HUD propios, y llegada esperando al último;
 - modo táctil en 844×390: auto-acelerar por defecto, golpes/bocina a la izquierda sobre las flechas, nitro/freno a la derecha y sin solapes;
 - 21 objetos con modelos 3D, taser que aturde, extintor y bomba en área;
 - calidad alta: compositor bloom, entorno PMREM, sombras reales, MSAA, mapas de asfalto y pintura física; sin errores de consola.

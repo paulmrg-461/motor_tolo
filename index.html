@@ -115,6 +115,9 @@
     </div>
   </div>
 
+  <!-- HUD de pantalla dividida (hasta 4 jugadores locales) -->
+  <div id="splitHud" class="hidden"></div>
+
   <!-- Menú principal / garaje -->
   <div id="menu" class="overlay">
     <div class="menu-wrap">
@@ -146,6 +149,17 @@
             <button class="mode-btn" id="modeCup" data-mode="cup">🏆 COPA DEL BARRIO</button>
           </div>
           <div id="cupInfo" class="cup-info hidden"></div>
+          <div class="split-row" id="splitRow">
+            <span class="split-label">👥 PANTALLA DIVIDIDA</span>
+            <div class="split-btns" id="splitBtns">
+              <button class="split-btn active" data-split="1" title="1 jugador">1</button>
+              <button class="split-btn" data-split="2" title="2 jugadores">2</button>
+              <button class="split-btn" data-split="3" title="3 jugadores">3</button>
+              <button class="split-btn" data-split="4" title="4 jugadores">4</button>
+            </div>
+            <span class="split-note-inline">PC / Linux / Windows</span>
+          </div>
+          <div id="splitInfo" class="split-info hidden"></div>
           <div id="routeTabs"></div>
           <div id="routeInfo"></div>
           <div id="menuChallenges" class="menu-challenges"></div>

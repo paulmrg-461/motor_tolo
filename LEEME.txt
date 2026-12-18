@@ -30,6 +30,25 @@ CONTROLES
   las flechas, y a la derecha solo NITRO y FRENO. El boton ACELERAR solo
   aparece si apagas Auto-acelerar en Ajustes.
 
+PANTALLA DIVIDIDA (PC / LINUX / WINDOWS, HASTA 4 JUGADORES)
+  En el menu elegi PANTALLA DIVIDIDA: 1, 2, 3 o 4 jugadores. Es solo
+  para PC / Linux / Windows (en Android se juega de a 1).
+  - 2 jugadores: dos vistas apiladas (arriba P1, abajo P2).
+  - 3 jugadores: P1 y P2 arriba, P3 abajo a lo ancho.
+  - 4 jugadores: grilla 2x2.
+  Todos corren la misma carrera con su moto, color, camara y HUD propios;
+  comparten trafico, rampas, monedas, armas, baches y rivales IA (con 4
+  humanos quedan 2 rivales IA). La carrera termina cuando todos cruzan la
+  meta o quedan eliminados. P1 conserva XP, monedas, retos y records.
+  TECLADO COMPARTIDO:
+    P1: W/S acelerar-frenar, A/D girar, Q/E golpe, ESPACIO nitro, F bocina.
+    P2: Flechas, coma (,) y punto (.) golpe, SHIFT DER nitro, / bocina.
+    P3: I/K acelerar-frenar, J/L girar, U/O golpe, Y nitro, H bocina.
+    P4: NUMPAD 8/5 (o 2) acelerar-frenar, 4/6 girar, 7/9 golpe,
+        0 nitro, + bocina.
+  MANDOS: cada mando conectado maneja un jugador en orden (1o = P1,
+  2o = P2, 3o = P3, 4o = P4). Se puede mezclar teclado y mandos.
+
 ARMAS Y OBJETOS (21)
   Palo Grueso, Cadena, Martillo, Casco (escudo), Chancla, Pepino Cohombro,
   Bocina (bocinazo en area), Presa de Pavo (recupera vida), Extintor (area

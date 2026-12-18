@@ -12,6 +12,7 @@ import { loadRiggedAssets } from './rigged.js';
 import { loadBikeModels } from './bikeModels.js';
 import { roadCenter, roadSlope } from './world.js';
 import { RIDERS, WEAPONS, ROUTES } from './const.js';
+import { getSplitLayout } from './splitscreen.js';
 import { buildCityLayout } from './citymap.js';
 import { clamp, damp } from './utils.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -49,6 +50,7 @@ const LOADING_TIPS = [
   'Pasá rozando los autos sin chocarlos: ganás nitro extra.',
   'Los golpes seguidos arman racha x2…x9 y suman más monedas.',
   'Las rampas amarillas te hacen volar: saltá baches y autos y aterrizá para ganar nitro.',
+  'En PC, Linux y Windows podés jugar de a 2, 3 o 4 en PANTALLA DIVIDIDA desde el menú.',
   'En el taller mejorás motor, carrocería, mano dura y nitro con monedas.',
   'Si subís el calor con KOs, La Tomba sale a perseguirte.',
   'La Presa de Pavo te devuelve vida; el Pepino pega fuerte.',
@@ -230,10 +232,88 @@ async function boot() {
   let fovCur = 64;
   let orbitAngle = 0.7;
   let firstCam = true;
+  let wasSplit = false;
+  const splitCameras = [camera];
+  const splitStates = [];
+
+  function ensureSplitCamera(i) {
+    if (!splitCameras[i]) splitCameras[i] = new THREE.PerspectiveCamera(62, 1, 0.1, 950);
+    if (!splitStates[i]) splitStates[i] = { pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 64, first: true };
+    return splitCameras[i];
+  }
+
+  function updateSunShadow(p) {
+    if (lowQuality || !game.world?.sun?.castShadow || !p) return;
+    const route = game.route;
+    const sun = game.world.sun;
+    const px = roadCenter(route, p.distance) + p.x;
+    const pz = -p.distance;
+    sun.position.set(px - 30, 62, pz + 26);
+    if (sun.target) {
+      sun.target.position.set(px, 0, pz - 8);
+      sun.target.updateMatrixWorld();
+    }
+  }
+
+  function updateSplitCamera(cam, st, p, dt, rect, idx) {
+    const route = game.route;
+    const cx = roadCenter(route, p.distance) + p.x;
+    const cz = -p.distance;
+    const slope = roadSlope(route, p.distance);
+    const len = Math.sqrt(1 + slope * slope) || 1;
+    const tx = slope / len, tz = -1 / len;
+    const speedN = clamp(p.speed / 52, 0, 1.3);
+    const air = Math.max(0, p.airY || 0);
+    const dist = 6.0 + speedN * 1.8 + (p.boosting ? 0.9 : 0);
+    const height = 2.65 + speedN * 0.28 - (p.crashed ? 0.35 : 0) + air * 0.72;
+    _wantPos.set(cx - tx * dist, height, cz - tz * dist);
+    _wantLook.set(cx + tx * 10, 1.12 + air * 0.48, cz + tz * 10);
+    if (st.first) { st.pos.copy(_wantPos); st.target.copy(_wantLook); st.first = false; }
+    st.pos.x = damp(st.pos.x, _wantPos.x, 7.5, dt);
+    st.pos.y = damp(st.pos.y, _wantPos.y, 5.5, dt);
+    st.pos.z = damp(st.pos.z, _wantPos.z, 7.5, dt);
+    st.target.x = damp(st.target.x, _wantLook.x, 8.5, dt);
+    st.target.y = damp(st.target.y, _wantLook.y, 6, dt);
+    st.target.z = damp(st.target.z, _wantLook.z, 8.5, dt);
+    const targetFov = 61 + clamp(p.speed / 55, 0, 1.35) * 13 + (p.boosting ? 6 : 0);
+    st.fov = damp(st.fov, targetFov, 4.5, dt);
+    cam.position.copy(st.pos);
+    const shake = game.cameraShake || 0;
+    if (shake > 0.001) {
+      cam.position.x += (Math.random() - 0.5) * shake * 0.55;
+      cam.position.y += (Math.random() - 0.5) * shake * 0.42;
+      cam.position.z += (Math.random() - 0.5) * shake * 0.4;
+    }
+    cam.lookAt(st.target.x + (shake ? (Math.random() - 0.5) * shake * 0.3 : 0), st.target.y, st.target.z);
+    if (!p.crashed) cam.rotateZ(-(p.steer || 0) * 0.04 * clamp(p.speed / 45, 0, 1));
+    if (rect) {
+      const aspect = (rect.w * window.innerWidth) / Math.max(1, rect.h * window.innerHeight);
+      if (Math.abs(cam.aspect - aspect) > 0.001) cam.aspect = aspect;
+    }
+    if (Math.abs(cam.fov - st.fov) > 0.02) cam.fov = st.fov;
+    cam.updateProjectionMatrix();
+  }
 
   function updateCamera(dt) {
+    const locals = game.localPlayers || [];
     const p = game.player;
     if (!p) return;
+    if (locals.length > 1 && game.state !== 'menu') {
+      const layout = getSplitLayout(locals.length);
+      const W = window.innerWidth, H = Math.max(1, window.innerHeight);
+      locals.forEach((lp, i) => {
+        const cam = ensureSplitCamera(i);
+        const st = splitStates[i];
+        updateSplitCamera(cam, st, lp, dt, layout[i], i);
+        const r = layout[i];
+        const aspect = (r.w * W) / Math.max(1, r.h * H);
+        if (Math.abs(cam.aspect - aspect) > 0.001) { cam.aspect = aspect; cam.updateProjectionMatrix(); }
+      });
+      updateSunShadow(p);
+      wasSplit = true;
+      return;
+    }
+    if (wasSplit) { wasSplit = false; firstCam = true; }
     const route = game.route;
     const cx = roadCenter(route, p.distance) + p.x;
     const cz = -p.distance;
@@ -285,15 +365,11 @@ async function boot() {
       camera.fov = fovCur;
       camera.updateProjectionMatrix();
     }
-    if (!lowQuality && game.world?.sun?.castShadow) {
-      const sun = game.world.sun;
-      const px = roadCenter(route, p.distance) + p.x;
-      const pz = -p.distance;
-      sun.position.set(px - 30, 62, pz + 26);
-      if (sun.target) {
-        sun.target.position.set(px, 0, pz - 8);
-        sun.target.updateMatrixWorld();
-      }
+    updateSunShadow(p);
+    const aspectNow = window.innerWidth / Math.max(1, window.innerHeight);
+    if (Math.abs(camera.aspect - aspectNow) > 0.001) {
+      camera.aspect = aspectNow;
+      camera.updateProjectionMatrix();
     }
     firstCam = false;
   }
@@ -317,7 +393,32 @@ async function boot() {
   // ---------------------------------------------------------
   //  Bucle principal
   // ---------------------------------------------------------
+  function renderSplitFrame() {
+    const locals = game.localPlayers || [];
+    if (locals.length <= 1 || game.state === 'menu') return false;
+    const W = window.innerWidth, H = Math.max(1, window.innerHeight);
+    const rects = getSplitLayout(locals.length);
+    renderer.setScissorTest(true);
+    renderer.autoClear = false;
+    rects.forEach((r, i) => {
+      const vx = Math.floor(r.x * W);
+      const vy = Math.floor(H - (r.y + r.h) * H);
+      const vw = Math.ceil(r.w * W);
+      const vh = Math.ceil(r.h * H);
+      renderer.setViewport(vx, vy, vw, vh);
+      renderer.setScissor(vx, vy, vw, vh);
+      renderer.clear(true, true, true);
+      renderer.render(scene, splitCameras[i] || camera);
+    });
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, W, H);
+    renderer.setScissor(0, 0, W, H);
+    renderer.autoClear = true;
+    return true;
+  }
+
   function renderFrame() {
+    if (renderSplitFrame()) return;
     if (composer) composer.render();
     else renderer.render(scene, camera);
   }
@@ -329,13 +430,15 @@ async function boot() {
     ui.update(dt, game);
     audio.update(dt, game.state !== 'paused');
     updateCamera(dt);
-    fx.updateNumbers(dt, camera);
+    const splitNow = (game.localPlayers?.length || 1) > 1 && game.state !== 'menu';
+    if (!splitNow) fx.updateNumbers(dt, camera);
     renderFrame();
   }
 
   // API de depuración y pruebas
   window.__TOLO__ = {
     game, ui, audio, input, fx, scene, renderer, camera, THREE, lowQuality, RIDERS, WEAPONS, ROUTES, buildCityLayout, composer, bloomPass, updateEnvironment,
+    splitCameras, getSplitLayout, renderSplitFrame,
     step(seconds = 0.1, dt = 1 / 60) {
       const n = Math.max(1, Math.ceil(seconds / dt));
       for (let i = 0; i < n; i++) {
@@ -343,7 +446,8 @@ async function boot() {
         ui.update(dt, game);
         audio.update(dt, game.state !== 'paused');
         updateCamera(dt);
-        fx.updateNumbers(dt, camera);
+        const splitNow = (game.localPlayers?.length || 1) > 1 && game.state !== 'menu';
+        if (!splitNow) fx.updateNumbers(dt, camera);
       }
     },
     render() {

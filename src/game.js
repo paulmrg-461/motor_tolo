@@ -15,6 +15,7 @@ import {
 } from './world.js';
 import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makeTrafficCar, makeCopBike, makePotholeMesh, makeCoinMesh, makeRampMesh } from './bikes.js';
 import { BIKE_MODEL_INFO } from './bikeModels.js';
+import { LOCAL_PLAYER_COLORS, localPlayerPaletteIndex } from './splitscreen.js';
 import { createRider, updateRiderPose, mountWeaponOnRider } from './rider.js';
 
 const NO_INPUT = { accel: false, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
@@ -96,6 +97,7 @@ function loadRecords(touchDefault = false) {
         difficulty: DIFFICULTIES[raw.difficulty] ? raw.difficulty : 'normal',
         palette: Number.isInteger(raw.palette) ? clamp(raw.palette, 0, BIKE_PALETTES.length - 1) : 0,
         bikeChoice: BIKE_MODEL_INFO.some((b) => b.id === raw.bikeChoice) ? raw.bikeChoice : 'auto',
+        localPlayers: Number.isInteger(raw.localPlayers) ? clamp(raw.localPlayers, 1, 4) : 1,
         coins: Number.isFinite(raw.coins) ? Math.max(0, Math.floor(raw.coins)) : 0,
         upgrades: {
           engine: Number.isInteger(raw.upgrades?.engine) ? clamp(raw.upgrades.engine, 0, MAX_UPGRADE_LEVEL) : 0,
@@ -132,7 +134,7 @@ function loadRecords(touchDefault = false) {
   } catch (e) { /* noop */ }
   return {
     races: 0, wins: 0, kos: 0, best: {}, riderWins: {},
-    lastRider: 0, lastRoute: ROUTES[0].id, difficulty: 'normal', palette: 0, bikeChoice: 'auto',
+    lastRider: 0, lastRoute: ROUTES[0].id, difficulty: 'normal', palette: 0, bikeChoice: 'auto', localPlayers: 1,
     coins: 0, upgrades: { engine: 0, armor: 0, weapon: 0, nitro: 0 },
     settings: { music: 0.7, sfx: 0.85, voice: 0.95, subtitles: true, muted: false, autoAccel: !!touchDefault, autoAccelTouched: false },
     cups: 0, cupMode: false, cup: null, challengesDone: 0, challengeCoins: 0, xp: 0, nemesisWins: 0,
@@ -169,6 +171,9 @@ export class Game {
     this.bikePalette = this.records.palette || 0;
     this.bikeChoice = this.records.bikeChoice || 'auto';
     this.difficulty = this.records.difficulty || 'normal';
+    this.localPlayersCount = this.input?.touchDevice ? 1 : clamp(this.records.localPlayers || 1, 1, 4);
+    this.localPlayers = [];
+    this.debugControlsLocal = null;
     const savedRoute = ROUTES.find((r) => r.id === this.records.lastRoute);
     this.cupMode = !!this.records.cupMode;
     this.cup = this.records.cup || null;
@@ -291,6 +296,7 @@ export class Game {
     if (this.cop) { this.disposeRacer(this.cop); this.cop = null; }
     this.racers = [];
     this.player = null;
+    this.localPlayers = [];
   }
 
   setupRacers() {
@@ -301,32 +307,58 @@ export class Game {
       { x: lanes[0], d: 0 }, { x: lanes[1], d: 0 }, { x: lanes[2], d: 0 }, { x: lanes[3], d: 0 },
       { x: (lanes[0] + lanes[1]) / 2, d: -4.4 }, { x: (lanes[2] + lanes[3]) / 2, d: -4.4 },
     ];
+    const touch = !!this.input?.touchDevice;
+    const localN = touch ? 1 : clamp(this.localPlayersCount || 1, 1, 4);
+    this.localPlayersCount = localN;
     const playerCfg = RIDERS[this.riderIndex];
+    const localCfgs = [playerCfg];
+    for (let k = 1; k < RIDERS.length && localCfgs.length < localN; k++) {
+      const r = RIDERS[(this.riderIndex + k) % RIDERS.length];
+      if (r && !localCfgs.some((x) => x.id === r.id)) localCfgs.push(r);
+    }
+    const needRivals = 6 - localN;
     const rivals = [];
-    for (let k = 1; k < RIDERS.length && rivals.length < 5; k++) {
+    for (let k = 1; k < RIDERS.length && rivals.length < needRivals; k++) {
       const r = RIDERS[(this.riderIndex + k * 2) % RIDERS.length];
-      if (r && r.id !== playerCfg.id && !rivals.some((x) => x.id === r.id)) rivals.push(r);
+      if (r && !localCfgs.some((x) => x.id === r.id) && !rivals.some((x) => x.id === r.id)) rivals.push(r);
     }
     for (const r of RIDERS) {
-      if (rivals.length >= 5) break;
-      if (r.id !== playerCfg.id && !rivals.some((x) => x.id === r.id)) rivals.push(r);
+      if (rivals.length >= needRivals) break;
+      if (!localCfgs.some((x) => x.id === r.id) && !rivals.some((x) => x.id === r.id)) rivals.push(r);
     }
-    const list = [
-      { cfg: rivals[0], isPlayer: false, grid: grid[0] },
-      { cfg: rivals[1], isPlayer: false, grid: grid[1] },
-      { cfg: rivals[2], isPlayer: false, grid: grid[2] },
-      { cfg: rivals[3], isPlayer: false, grid: grid[3] },
-      { cfg: playerCfg, isPlayer: true, grid: grid[4] },
-      { cfg: rivals[4], isPlayer: false, grid: grid[5] },
-    ];
+    const localSlots = [4, 5, 2, 3];
+    const rivalSlots = { 1: [0, 1, 2, 3, 5], 2: [0, 1, 2, 3], 3: [0, 1, 3], 4: [0, 1] }[localN];
+    const p1Pal = this.bikePalette > 0 ? this.bikePalette : 0;
+    const extraPalettes = [2, 3, 5, 6, 7].filter((p) => p !== p1Pal);
+    const list = [];
+    if (localN === 1) {
+      // Orden y grilla históricos para un jugador
+      list.push(
+        { cfg: rivals[0], isPlayer: false, slot: 0, localIdx: -1 },
+        { cfg: rivals[1], isPlayer: false, slot: 1, localIdx: -1 },
+        { cfg: rivals[2], isPlayer: false, slot: 2, localIdx: -1 },
+        { cfg: rivals[3], isPlayer: false, slot: 3, localIdx: -1 },
+        { cfg: playerCfg, isPlayer: true, slot: 4, localIdx: 0 },
+        { cfg: rivals[4], isPlayer: false, slot: 5, localIdx: -1 },
+      );
+    } else {
+      rivals.forEach((cfg, i) => list.push({ cfg, isPlayer: false, slot: rivalSlots[i], localIdx: -1 }));
+      localCfgs.forEach((cfg, i) => list.push({
+        cfg, isPlayer: i === 0, slot: localSlots[i], localIdx: i,
+        paletteIdx: i === 0 ? null : extraPalettes[(i - 1) % extraPalettes.length],
+      }));
+    }
     for (let i = 0; i < list.length; i++) {
       const item = list[i];
-      const racer = this.createRacer(item.cfg, item.isPlayer, i, item.grid, route, this.raceDistance);
+      const racer = this.createRacer(item.cfg, item.isPlayer, i, grid[item.slot], route, this.raceDistance, {
+        localIdx: item.localIdx, paletteIdx: item.paletteIdx ?? null, gridSlot: item.slot,
+      });
       this.racers.push(racer);
-      if (racer.isPlayer) this.player = racer;
     }
     this.racers.forEach((r, i) => { r.id = i; });
-    const candidates = this.racers.filter((r) => !r.isPlayer).sort((a, b) => (b.baseMaxSpeed * b.power) - (a.baseMaxSpeed * a.power) || a.id - b.id);
+    this.localPlayers = this.racers.filter((r) => r.localIdx >= 0).sort((a, b) => a.localIdx - b.localIdx);
+    this.player = this.localPlayers[0] || null;
+    const candidates = this.racers.filter((r) => !r.isLocal).sort((a, b) => (b.baseMaxSpeed * b.power) - (a.baseMaxSpeed * a.power) || a.id - b.id);
     this.racers.forEach((r) => { r.isNemesis = false; });
     this.nemesis = candidates[0] || null;
     if (this.nemesis) this.nemesis.isNemesis = true;
@@ -348,12 +380,15 @@ export class Game {
   createRacer(cfg, isPlayer, idx, grid, route, raceDistance, opts = {}) {
     const size = RIDER_SIZES[cfg.size] || RIDER_SIZES.normal;
     const body = BODY_PROFILES[cfg.bodyType] || BODY_PROFILES.normal;
-    const palette = isPlayer && this.bikePalette > 0 ? BIKE_PALETTES[this.bikePalette] : null;
+    const localIdx = opts.localIdx != null ? opts.localIdx : (isPlayer ? 0 : -1);
+    const isLocal = localIdx >= 0;
+    const palIdx = opts.paletteIdx != null ? opts.paletteIdx : (isPlayer && this.bikePalette > 0 ? this.bikePalette : 0);
+    const palette = palIdx > 0 ? BIKE_PALETTES[palIdx] : null;
     const bikeCfg = {
       ...cfg,
       bikeColor: palette && !palette.auto ? palette.color : cfg.bikeColor,
       bikeAccent: palette && !palette.auto ? palette.accent : cfg.bikeAccent,
-      bikeModel: isPlayer ? (this.bikeChoice && this.bikeChoice !== 'auto' ? this.bikeChoice : cfg.bikeModel) : cfg.bikeModel,
+      bikeModel: isLocal ? (this.bikeChoice && this.bikeChoice !== 'auto' ? this.bikeChoice : cfg.bikeModel) : cfg.bikeModel,
     };
     const group = opts.cop ? makeCopBike(bikeCfg) : makeBike(bikeCfg);
     const bikeInfo = group.userData.bike;
@@ -365,7 +400,7 @@ export class Game {
       nameTag.position.set(0, 2.62, 0);
       group.add(nameTag);
     }
-    if (route.night && !opts.cop && (isPlayer || !this.lowQuality)) {
+    if (route.night && !opts.cop && (isLocal || !this.lowQuality)) {
       if (group.userData.bike.beam) group.userData.bike.beam.visible = true;
       if (group.userData.bike.lightPool) group.userData.bike.lightPool.visible = true;
     }
@@ -379,10 +414,10 @@ export class Game {
     }
     this.scene.add(group);
     const up = this.records?.upgrades || { engine: 0, armor: 0, weapon: 0, nitro: 0 };
-    const engineLv = isPlayer ? clamp(up.engine || 0, 0, MAX_UPGRADE_LEVEL) : 0;
-    const armorLv = isPlayer ? clamp(up.armor || 0, 0, MAX_UPGRADE_LEVEL) : 0;
-    const weaponLv = isPlayer ? clamp(up.weapon || 0, 0, MAX_UPGRADE_LEVEL) : 0;
-    const nitroLv = isPlayer ? clamp(up.nitro || 0, 0, MAX_UPGRADE_LEVEL) : 0;
+    const engineLv = isLocal ? clamp(up.engine || 0, 0, MAX_UPGRADE_LEVEL) : 0;
+    const armorLv = isLocal ? clamp(up.armor || 0, 0, MAX_UPGRADE_LEVEL) : 0;
+    const weaponLv = isLocal ? clamp(up.weapon || 0, 0, MAX_UPGRADE_LEVEL) : 0;
+    const nitroLv = isLocal ? clamp(up.nitro || 0, 0, MAX_UPGRADE_LEVEL) : 0;
     const maxHp = Math.round((size.hp + body.hp) * (isPlayer ? 1 : 1)) + armorLv * 8;
     const baseMax = 52 * size.speed * body.speed * (1 + engineLv * 0.025);
     const stability = (size.stability ?? 1) * (body.stability ?? 1);
@@ -391,7 +426,8 @@ export class Game {
       (cfg.size === 'small' ? 1.05 : cfg.size === 'big' ? -0.85 : 0) +
       (cfg.bodyType === 'fat' ? -0.3 : cfg.bodyType === 'thin' ? 0.25 : 0);
     const racer = {
-      id: idx, cfg, full: cfg.full, name: cfg.name, isPlayer,
+      id: idx, cfg, full: cfg.full, name: cfg.name, isPlayer, isLocal, localIdx,
+      gridSlot: opts.gridSlot ?? idx,
       size: cfg.size, bodyType: cfg.bodyType,
       group, bike: group.userData.bike,
       riderMount, nameTag,
@@ -410,7 +446,7 @@ export class Game {
       crashRiderDetached: false,
       crashRiderVel: new THREE.Vector3(),
       crashRiderSpin: new THREE.Vector3(),
-      invuln: isPlayer ? 0.8 : 0.4,
+      invuln: isLocal ? 0.8 : 0.4,
       attackCd: 0, attackAnim: 0, attackSide: 0,
       attackCharging: false, attackCharge: 0, chargeSide: 0, _chargeSndCd: 0,
       slowTimer: 0, stunTimer: 0, drifting: false, driftTime: 0, _driftSndCd: 0,
@@ -459,7 +495,7 @@ export class Game {
     ctx.fillStyle = 'rgba(8,10,16,0.74)';
     roundRect(ctx, 4, 6, 248, 58, 12);
     ctx.fill();
-    ctx.strokeStyle = racer.isPlayer ? '#ffd23f' : racer.cfg.bikeColor ? '#' + racer.cfg.bikeColor.toString(16).padStart(6, '0') : '#ffd23f';
+    ctx.strokeStyle = racer.localIdx >= 0 ? LOCAL_PLAYER_COLORS[racer.localIdx] || '#ffd23f' : racer.cfg.bikeColor ? '#' + racer.cfg.bikeColor.toString(16).padStart(6, '0') : '#ffd23f';
     ctx.lineWidth = 3;
     ctx.stroke();
     ctx.fillStyle = '#f4f7ff';
@@ -706,6 +742,18 @@ export class Game {
     }
   }
 
+  localDistances() {
+    const lp = this.localPlayers && this.localPlayers.length ? this.localPlayers : (this.player ? [this.player] : []);
+    if (!lp.length) return { front: 0, back: 0, p1: 0 };
+    let front = -Infinity, back = Infinity;
+    for (const r of lp) {
+      const d = r.distance || 0;
+      if (d > front) front = d;
+      if (d < back) back = d;
+    }
+    return { front, back, p1: this.player?.distance || 0 };
+  }
+
   clearTraffic() {
     for (const car of this.traffic) {
       if (car.group?.parent) car.group.parent.remove(car.group);
@@ -787,11 +835,11 @@ export class Game {
     r.airMax = 0;
     if (ramp) ramp._pulse = 1;
     const px = roadCenter(this.route, r.distance) + r.x;
-    if (r.isPlayer) {
+    if (r.isLocal) {
       this.audio.whoosh?.(0.9);
       this.cameraShake = Math.max(this.cameraShake, 0.22);
       this.fx.sparks({ x: px, y: 0.25, z: -r.distance + 0.4 }, 0xffd23f, 10, 6);
-      this.ui?.toast?.('🛫 ¡RAMPA! A VOLAR', 'pickup');
+      if (r.isPlayer) this.ui?.toast?.('🛫 ¡RAMPA! A VOLAR', 'pickup');
     } else if (chance(0.5)) {
       this.fx.sparks({ x: px, y: 0.25, z: -r.distance + 0.4 }, 0xffd23f, 4, 3);
     }
@@ -802,19 +850,21 @@ export class Game {
     const height = r.airMax || 0;
     r.airY = 0; r.airVy = 0; r.airTime = 0; r.airborne = false; r.airMax = 0;
     const px = roadCenter(this.route, r.distance) + r.x;
-    if (r.isPlayer) {
-      this.stats.jumps = (this.stats.jumps || 0) + 1;
-      this.stats.airTime = (this.stats.airTime || 0) + air;
-      this.stats.bestAir = Math.max(this.stats.bestAir || 0, height);
+    if (r.isLocal) {
       const bonus = Math.min(22, 10 + Math.round(height * 4));
       r.boost = Math.min(100, (r.boost || 0) + bonus);
-      this.advanceChallenge('jumps', 1);
+      if (r.isPlayer) {
+        this.stats.jumps = (this.stats.jumps || 0) + 1;
+        this.stats.airTime = (this.stats.airTime || 0) + air;
+        this.stats.bestAir = Math.max(this.stats.bestAir || 0, height);
+        this.advanceChallenge('jumps', 1);
+        this.ui?.toast?.(`🛬 ¡SALTO LIMPIO! +${bonus} NITRO`, 'pickup');
+      }
       this.cameraShake = Math.max(this.cameraShake, 0.32);
       this.audio.bounce?.(0.85);
       this.audio.whoosh?.(0.45);
       this.fx.sparks({ x: px, y: 0.12, z: -r.distance + 0.3 }, 0xffd23f, 10, 6);
       this.fx.skidSmoke?.({ x: px, y: 0.05, z: -r.distance + 0.45 });
-      this.ui?.toast?.(`🛬 ¡SALTO LIMPIO! +${bonus} NITRO`, 'pickup');
     } else if (chance(0.4)) {
       this.fx.skidSmoke?.({ x: px, y: 0.04, z: -r.distance + 0.4 });
     }
@@ -822,7 +872,7 @@ export class Game {
 
   updateRamps(dt) {
     const route = this.route;
-    const playerDist = this.player?.distance || 0;
+    const refs = this.localDistances();
     const racing = this.state === 'race';
     for (const ramp of this.ramps) {
       if (!ramp.active) continue;
@@ -833,18 +883,18 @@ export class Game {
         const pulse = 0.78 + 0.3 * Math.sin(this.time * 6 + i * 2.2 + ramp.distance * 0.01);
         b.scale.setScalar(pulse + (ramp._pulse || 0) * 0.9);
       }
-      if (racing && ramp.distance < playerDist - 80) {
-        if (playerDist < this.raceDistance - 240) {
-          const ns = Math.min(this.raceDistance - 110, playerDist + rand(330, 640));
+      if (racing && ramp.distance < refs.back - 80) {
+        if (refs.front < this.raceDistance - 240) {
+          const ns = Math.min(this.raceDistance - 110, refs.front + rand(330, 640));
           const clash = this.ramps.some((o) => o !== ramp && o.active && Math.abs(o.distance - ns) < 45) ||
             this.potholes.some((p) => p.active && Math.abs(p.distance - ns) < 8);
-          if (ns > playerDist + 150 && !clash) {
+          if (ns > refs.front + 150 && !clash) {
             ramp.distance = ns;
             ramp.x = this.randomRampX();
             ramp.mesh.position.set(roadCenter(route, ns) + ramp.x, 0, -ns);
             ramp.mesh.rotation.y = roadYaw(route, ns);
           }
-        } else if (ramp.distance < playerDist - 170) {
+        } else if (ramp.distance < refs.back - 170) {
           ramp.active = false;
           ramp.mesh.visible = false;
         }
@@ -889,26 +939,28 @@ export class Game {
     }
   }
 
-  collectCoin(player, c) {
-    this.stats.coinPickups = (this.stats.coinPickups || 0) + 1;
-    this.stats.rutaCoins = (this.stats.rutaCoins || 0) + 2;
-    player.boost = Math.min(100, (player.boost || 0) + 2);
-    this.fx.sparks(player._worldPos, 0xffd23f, 5, 4);
+  collectCoin(racer, c) {
+    racer.boost = Math.min(100, (racer.boost || 0) + 2);
+    this.fx.sparks(racer._worldPos, 0xffd23f, 5, 4);
     this.audio.pickup?.();
-    if (this.stats.coinPickups % 5 === 0) {
-      this.ui?.toast?.(`🪙 ${this.stats.coinPickups} MONEDAS · +${this.stats.rutaCoins} 🪙`, 'pickup');
+    if (racer.isPlayer) {
+      this.stats.coinPickups = (this.stats.coinPickups || 0) + 1;
+      this.stats.rutaCoins = (this.stats.rutaCoins || 0) + 2;
+      if (this.stats.coinPickups % 5 === 0) {
+        this.ui?.toast?.(`🪙 ${this.stats.coinPickups} MONEDAS · +${this.stats.rutaCoins} 🪙`, 'pickup');
+      }
     }
   }
 
   updateCoins(dt) {
     const route = this.route;
     const player = this.player;
-    const pdist = player?.distance || 0;
+    const refs = this.localDistances();
     const lanes = this.laneCenters();
     for (const line of this.coinLines) {
       const allCollected = line.coins.every((c) => !c.active);
-      if (this.state === 'race' && player && (allCollected || line.distance + line.count * 1.9 < pdist - 25) && pdist < this.raceDistance - 200) {
-        line.distance = Math.min(this.raceDistance - 70, pdist + rand(140, 420));
+      if (this.state === 'race' && player && (allCollected || line.distance + line.count * 1.9 < refs.back - 25) && refs.front < this.raceDistance - 200) {
+        line.distance = Math.min(this.raceDistance - 70, refs.front + rand(140, 420));
         line.x = lanes[randInt(0, lanes.length - 1)];
         line.pattern = randInt(0, 2);
         for (const c of line.coins) { c.active = true; c.mesh.visible = true; }
@@ -922,11 +974,17 @@ export class Game {
         c.mesh.position.set(roadCenter(route, dist) + x, y, -dist);
         c.mesh.rotation.y += dt * 3.2;
         c.x = x; c.distance = dist;
-        if (this.state === 'race' && player && !player.crashed && !player.finished && !player.dead &&
-            Math.abs(player.distance - dist) < 1.35 && Math.abs(player.x - x) < 1.4) {
-          c.active = false;
-          c.mesh.visible = false;
-          this.collectCoin(player, c);
+        if (this.state === 'race') {
+          const locals = this.localPlayers && this.localPlayers.length ? this.localPlayers : (player ? [player] : []);
+          for (const lr of locals) {
+            if (lr.crashed || lr.finished || lr.dead) continue;
+            if (Math.abs(lr.distance - dist) < 1.35 && Math.abs(lr.x - x) < 1.4) {
+              c.active = false;
+              c.mesh.visible = false;
+              this.collectCoin(lr, c);
+              break;
+            }
+          }
         }
       }
     }
@@ -1013,7 +1071,8 @@ export class Game {
 
   updatePotholes(dt) {
     const route = this.route;
-    const playerDist = this.player?.distance || 0;
+    const refs = this.localDistances();
+    const playerDist = refs.front;
     for (const p of this.potholes) {
       if (!p.active) continue;
       const pl = this.player;
@@ -1021,10 +1080,10 @@ export class Game {
         p._passedByPlayer = true;
         if (!p._hitPlayer && !pl.crashed && !pl.dead) this.advanceChallenge('potholesDodged', 1);
       }
-      if (p.distance < playerDist - 70 && this.state === 'race') {
-        if (playerDist < this.raceDistance - 260) {
-          const ns = Math.min(this.raceDistance - 60, playerDist + rand(130, 480));
-          if (ns > playerDist + 55) {
+      if (p.distance < refs.back - 70 && this.state === 'race') {
+        if (refs.front < this.raceDistance - 260) {
+          const ns = Math.min(this.raceDistance - 60, refs.front + rand(130, 480));
+          if (ns > refs.front + 55) {
             p.distance = ns;
             p.x = this.randomPotholeX();
             p.mesh.position.set(roadCenter(route, ns) + p.x, 0, -ns);
@@ -1217,8 +1276,7 @@ export class Game {
       { x: (lanes[0] + lanes[1]) / 2, d: -4.4 }, { x: (lanes[2] + lanes[3]) / 2, d: -4.4 },
     ];
     this.racers.forEach((r, i) => {
-      // player is index 4 by setup; grid order keeps 4th for player
-      const g = r.isPlayer ? grid[4] : grid[i > 4 ? 5 : i];
+      const g = grid[r.gridSlot != null ? r.gridSlot : (r.isPlayer ? 4 : i > 4 ? 5 : i)] || grid[i];
       r.x = g.x; r.distance = g.d;
       r.airborne = false; r.airY = 0; r.airVy = 0; r.airTime = 0; r.airMax = 0;
       r.speed = 0; r.steer = 0; r.lean = 0;
@@ -1325,6 +1383,13 @@ export class Game {
     this.cupMode = on;
     this.records.cupMode = on;
     this.records.cup = on ? (this.cup || null) : null;
+    // La Copa del Barrio es de un jugador: si había pantalla dividida, vuelve a 1
+    if (on && (this.localPlayersCount || 1) > 1) {
+      this.localPlayersCount = 1;
+      this.records.localPlayers = 1;
+      this.setupRacers();
+      this.setMenuVisibility();
+    }
     this.saveRecords();
     this.ui?.refreshMenu?.();
     this.ui?.toast?.(on ? '🏆 COPA DEL BARRIO: 4 fechas, puntos 10-7-5-3-2-1' : '🎯 MODO AMISTOSO', 'info');
@@ -1404,6 +1469,21 @@ export class Game {
     this.setMenuVisibility();
     this.ui?.refreshMenu?.();
     this.ui?.toast?.(route.name + ' · ' + route.sub, 'info');
+  }
+
+  setLocalPlayers(count) {
+    if (this.state !== 'menu' || this.cupMode) return false;
+    const touch = !!this.input?.touchDevice;
+    const n = touch ? 1 : clamp(Math.floor(Number(count) || 1), 1, 4);
+    this.localPlayersCount = n;
+    this.records.localPlayers = n;
+    this.saveRecords();
+    this.setupRacers();
+    this.setMenuVisibility();
+    this.prepareChallenges();
+    this.ui?.refreshMenu?.();
+    this.audio.ui();
+    return true;
   }
 
   cycleRoute(dir = 1) {
@@ -1493,19 +1573,31 @@ export class Game {
   update(dt) {
     dt = Math.min(dt, 0.05);
     this.time += dt;
-    const ctrl = this.debugControls ? { ...this.debugControls } : this.input.poll();
-    if (this.autoAccel && !this.debugControls && this.state === 'race' && !ctrl.brake) ctrl.accel = true;
+    const localN = Math.max(1, this.localPlayers?.length || 1);
+    let ctrls;
+    if (this.debugControlsLocal) {
+      ctrls = Array.from({ length: localN }, (_, i) => ({ ...NO_INPUT, ...(this.debugControlsLocal[i] || {}) }));
+    } else if (localN > 1 && !this.debugControls) {
+      ctrls = this.input.pollLocal(localN);
+    } else {
+      const c0 = this.debugControls ? { ...this.debugControls } : this.input.poll();
+      ctrls = [c0, ...Array.from({ length: Math.max(0, localN - 1) }, () => ({ ...NO_INPUT }))];
+    }
+    while (ctrls.length < localN) ctrls.push({ ...NO_INPUT });
+    const ctrl = ctrls[0];
+    const pausePressed = ctrls.some((c) => c && c.pause);
+    if (this.autoAccel && !this.debugControls && !this.debugControlsLocal && this.state === 'race' && !ctrl.brake) ctrl.accel = true;
     if (ctrl.mute) {
       this.audio.toggleMute();
       this.ui?.syncMute?.();
     }
     if (this.state === 'paused') {
-      if (ctrl.pause) this.togglePause();
+      if (pausePressed) this.togglePause();
       this.audio.setEngine(0, false, false);
       this.fx.update(dt);
       return;
     }
-    if (ctrl.pause && (this.state === 'race' || this.state === 'countdown')) {
+    if (pausePressed && (this.state === 'race' || this.state === 'countdown')) {
       this.togglePause();
       return;
     }
@@ -1543,10 +1635,10 @@ export class Game {
     }
     if (this.state === 'race') {
       this.raceTime += dt;
-      this.updateRace(dt, ctrl);
+      this.updateRace(dt, ctrls);
     } else if (this.state === 'finished') {
       this.raceTime += dt;
-      this.updateFinished(dt, ctrl);
+      this.updateFinished(dt, ctrls);
     }
     this.fx.update(dt);
     if (this.world) {
@@ -1574,15 +1666,18 @@ export class Game {
     }
   }
 
-  updateRace(dt, ctrl) {
+  updateRace(dt, ctrls) {
     const route = this.route;
+    const ctrlList = Array.isArray(ctrls) ? ctrls : [ctrls];
+    const ctrlFor = (r) => ctrlList[r.localIdx] || NO_INPUT;
     this.furyTimer = Math.max(0, this.furyTimer - dt);
     this.splitFlash = Math.max(0, this.splitFlash - dt);
-    // controles del jugador
-    const player = this.player;
-    if (player) {
-      this.updatePlayerAttack(dt, ctrl, player);
-      if (ctrl.horn) this.hornBlast(player);
+    // controles de todos los jugadores locales
+    const locals = this.localPlayers && this.localPlayers.length ? this.localPlayers : (this.player ? [this.player] : []);
+    for (const r of locals) {
+      const c = Array.isArray(ctrls) ? (ctrlList[r.localIdx] || NO_INPUT) : ctrls;
+      this.updatePlayerAttack(dt, c, r);
+      if (c.horn) this.hornBlast(r);
     }
     this._hornCd = Math.max(0, this._hornCd - dt);
     // rampas de salto
@@ -1605,8 +1700,8 @@ export class Game {
       }
 
       let c;
-      if (r.isPlayer) {
-        c = r.finished ? { ...NO_INPUT, brake: true } : ctrl;
+      if (r.isLocal) {
+        c = r.finished ? { ...NO_INPUT, brake: true } : ctrlFor(r);
       } else {
         c = this.updateAI(r, dt);
       }
@@ -1639,7 +1734,7 @@ export class Game {
   integrateRacer(r, c, dt) {
     const route = this.route;
     const diff = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
-    const isAI = !r.isPlayer;
+    const isAI = !r.isLocal;
     const aiMax = isAI ? r.baseMaxSpeed * diff.aiSpeed : r.baseMaxSpeed;
     // pequeño rubber-band para que la carrera no se rompa
     let rubber = 1;
@@ -1657,18 +1752,22 @@ export class Game {
     if (drifting) {
       r.driftTime = (r.driftTime || 0) + dt;
       r._driftSndCd = Math.max(0, (r._driftSndCd || 0) - dt);
-      if (r.isPlayer) {
-        this.stats.driftTime = (this.stats.driftTime || 0) + dt;
-        this.advanceChallenge('drift', dt);
+      if (r.isLocal) {
         r.boost = Math.min(100, (r.boost || 0) + 5 * dt);
         if (r._driftSndCd <= 0) { r._driftSndCd = 0.28; this.audio.skid?.(); }
+        if (r.isPlayer) {
+          this.stats.driftTime = (this.stats.driftTime || 0) + dt;
+          this.advanceChallenge('drift', dt);
+        }
       }
     } else {
-      if (r.isPlayer && (r.driftTime || 0) > 1.0) {
+      if (r.isLocal && (r.driftTime || 0) > 1.0) {
         const bonus = Math.min(14, Math.round((r.driftTime || 0) * 2.2));
         r.boost = Math.min(100, (r.boost || 0) + bonus);
-        this.stats.drifts = (this.stats.drifts || 0) + 1;
-        this.ui?.toast?.(`🏎️ ¡DERRAPE! +${bonus} NITRO`, 'pickup');
+        if (r.isPlayer) {
+          this.stats.drifts = (this.stats.drifts || 0) + 1;
+          this.ui?.toast?.(`🏎️ ¡DERRAPE! +${bonus} NITRO`, 'pickup');
+        }
       }
       r.driftTime = 0;
     }
@@ -1679,18 +1778,18 @@ export class Game {
     if (c.boost && r.boost > 3 && r.speed > 7 && !stunned) {
       if (!r.boosting) {
         r.boosting = true;
-        if (r.isPlayer) {
+        if (r.isLocal) {
           this.audio.boost();
           this.cameraShake = Math.max(this.cameraShake, 0.25);
-          if (chance(0.35)) this.audio.commentFart?.(pick(FART_PHRASES));
+          if (r.isPlayer && chance(0.35)) this.audio.commentFart?.(pick(FART_PHRASES));
         }
       }
-      const drain = BOOST_DRAIN * (r.isPlayer ? (r.boostDrainMul || 1) : 1);
+      const drain = BOOST_DRAIN * (r.isLocal ? (r.boostDrainMul || 1) : 1);
       r.boost = Math.max(0, r.boost - drain * dt);
       if (r.boost <= 0) r.boosting = false;
     } else {
       r.boosting = false;
-      const regen = BOOST_REGEN * (r.isPlayer ? (r.boostRegenMul || 1) : 1) + (fury ? 9 : 0);
+      const regen = BOOST_REGEN * (r.isLocal ? (r.boostRegenMul || 1) : 1) + (fury ? 9 : 0);
       r.boost = Math.min(100, r.boost + regen * dt);
     }
 
@@ -1726,7 +1825,7 @@ export class Game {
         if (chance(0.55)) this.fx.guardrail({ x: px, y: 0.5, z: -r.distance }, side);
         if (chance(0.2)) this.audio.skid();
         r.speed *= 0.986;
-        if (r.isPlayer) this.cameraShake = Math.max(this.cameraShake, 0.16);
+        if (r.isLocal) this.cameraShake = Math.max(this.cameraShake, 0.16);
       }
     }
 
@@ -1738,9 +1837,11 @@ export class Game {
       if (r.airY > (r.airMax || 0)) r.airMax = r.airY;
       if (r.airY <= 0) this.landRamp(r);
     }
-    if (r.isPlayer) {
-      this.stats.topSpeed = Math.max(this.stats.topSpeed, r.speed * 3.6);
-      this.advanceChallenge('topSpeed', Math.round(r.speed * 3.6), true);
+    if (r.isLocal) {
+      if (r.isPlayer) {
+        this.stats.topSpeed = Math.max(this.stats.topSpeed, r.speed * 3.6);
+        this.advanceChallenge('topSpeed', Math.round(r.speed * 3.6), true);
+      }
       const wx = roadCenter(route, r.distance) + r.x;
       if (r.boosting && chance(0.5)) {
         this.fx.boost({ x: wx, y: 0.25, z: -r.distance + 0.9 });
@@ -2071,22 +2172,23 @@ export class Game {
 
   updateTraffic(dt) {
     const route = this.route;
-    const playerDist = this.player?.distance || 0;
+    const refs = this.localDistances();
+    const playerDist = refs.front;
     for (const car of this.traffic) {
       if (!car.active) continue;
       const dir = car.dir === -1 ? -1 : 1;
       car.dir = dir;
       car.distance += dir * car.speed * dt;
       // reciclar los autos que quedaron atrás para que siempre haya tráfico
-      if (car.distance < playerDist - 100 && car.distance < this.raceDistance - 180) {
-        const base = playerDist + (dir < 0 ? rand(190, 500) : rand(140, 430));
+      if (car.distance < refs.back - 100 && car.distance < this.raceDistance - 180) {
+        const base = refs.front + (dir < 0 ? rand(190, 500) : rand(140, 430));
         const spot = this.trafficSpot(base, car, null, dir);
-        if (spot.distance < this.raceDistance - 45 && spot.distance > playerDist + 65) {
+        if (spot.distance < this.raceDistance - 45 && spot.distance > refs.front + 65) {
           car.distance = spot.distance;
           car.x = spot.x;
           car.speed = dir < 0 ? rand(11, 20) : rand(15, 26);
           car._nearMissedP = false;
-        } else if (car.distance < playerDist - 170) {
+        } else if (car.distance < refs.back - 170) {
           car.active = false;
           car.group.visible = false;
           continue;
@@ -2108,10 +2210,10 @@ export class Game {
           r.x = clamp(r.x + (dX >= 0 ? 1 : -1) * 0.7, -(route.roadHalf - 0.9), route.roadHalf - 0.9);
           this.fx.crash(r._worldPos);
           this.audio.crash();
-          if (r.isPlayer) {
+          if (r.isLocal) {
             this.cameraShake = Math.max(this.cameraShake, 0.6);
             this.ui?.hurtFlash?.();
-            this.stats.crashes++;
+            if (r.isPlayer) this.stats.crashes++;
             if (r.invuln <= 0) this.damageRacer(r, 26, null, 'auto');
           } else if (chance(0.55)) {
             if (r.invuln <= 0) this.damageRacer(r, 16, null, 'auto');
@@ -2143,8 +2245,9 @@ export class Game {
   updatePickups(dt) {
     const route = this.route;
     const lanes = this.laneCenters();
-    const playerDist = this.player?.distance || 0;
-    const playerRacing = this.state === 'race' && this.player && !this.player.finished && !this.player.dead;
+    const refs = this.localDistances();
+    const playerDist = refs.front;
+    const playerRacing = this.state === 'race' && (this.localPlayers || [this.player]).some((r) => r && !r.finished && !r.dead);
     for (const p of this.pickups) {
       if (!p.active) {
         if (p.respawnIn > 0) {
@@ -2164,7 +2267,7 @@ export class Game {
         }
         continue;
       }
-      if (playerRacing && p.distance < playerDist - 110 && playerDist < this.raceDistance - 250) {
+      if (this.state === 'race' && p.distance < refs.back - 110 && playerDist < this.raceDistance - 250) {
         const ns = Math.min(this.raceDistance - 90, playerDist + rand(140, 370));
         if (ns > playerDist + 40) {
           p.distance = ns;
@@ -2195,9 +2298,9 @@ export class Game {
     if (racer.isPlayer) this.advanceChallenge('pickups', 1);
     if (def.heal) {
       racer.hp = Math.min(racer.maxHp, racer.hp + def.heal);
-      if (racer.isPlayer) this.audio.pickup();
+      if (racer.isLocal) this.audio.pickup();
       this.fx.pickup(racer._worldPos);
-      if (racer.isPlayer) this.audio.commentPickup?.(racer.cfg.full, def.name, this.time, type);
+      if (racer.isLocal) this.audio.commentPickup?.(racer.cfg.full, def.name, this.time, type);
       if (racer.nameTag) this.updateRacerTag(racer);
       return;
     }
@@ -2206,10 +2309,12 @@ export class Game {
     if (def.shield) racer.shield = Math.max(racer.shield, def.shield);
     this.attachWeapon(racer);
     racer.stats.pickups++;
-    if (racer.isPlayer) {
-      this.stats.pickups++;
+    if (racer.isLocal) {
       this.audio.pickup();
       this.audio.commentPickup?.(racer.cfg.full, def.name, this.time, type);
+    }
+    if (racer.isPlayer) {
+      this.stats.pickups++;
       this.ui?.toast?.(`${def.icon} ${def.name.toUpperCase()} · ${def.uses} USOS`, 'pickup');
     }
     if (racer.nameTag) this.updateRacerTag(racer);
@@ -2298,9 +2403,15 @@ export class Game {
     if (r.dead) {
       // Muerto: se queda tirado en el asfalto, no vuelve a levantarse.
       r.deadT = (r.deadT || 0) + dt;
-      if (r.isPlayer && !r._deadFinished && r.deadT > 1.5 && this.state === 'race') {
+      if (r.isLocal && !r._deadFinished && r.deadT > 1.5 && this.state === 'race') {
         r._deadFinished = true;
-        this.finishRace(r, { eliminated: true });
+        const multi = (this.localPlayers?.length || 1) > 1;
+        if (r.isPlayer) {
+          if (!multi) this.finishRace(r, { eliminated: true });
+          else this.ui?.toast?.(`☠️ ${r.cfg.name} quedó fuera · la carrera sigue para los demás`, 'danger');
+        } else {
+          this.ui?.toast?.(`☠️ ${r.cfg.name} (P${r.localIdx + 1}) quedó fuera de carrera`, 'danger');
+        }
       }
       return false;
     }
@@ -2731,7 +2842,7 @@ export class Game {
     target.uses = Infinity;
     target.crashed = true;
     target.dead = lethal;
-    target.eliminated = lethal && target.isPlayer;
+    target.eliminated = lethal && target.isLocal;
     target.deadT = 0;
     target._deadFinished = false;
     target.stagger = 0;
@@ -2797,13 +2908,15 @@ export class Game {
     } else {
       this.audio.commentKill?.(target.cfg.full, 'La carretera', this.time);
     }
-    if (target.isPlayer) {
-      this.stats.crashes++;
+    if (target.isLocal) {
+      if (target.isPlayer) this.stats.crashes++;
       this.cameraShake = Math.max(this.cameraShake, opts.heavy ? 1.2 : 0.95);
       this.ui?.hurtFlash?.();
-      const deadMsg = '☠️ ¡TE MATARON! QUEDÁS FUERA DE LA CARRERA';
-      const fallMsg = target.dead ? deadMsg : '¡CAÍSTE! VOLVÉS EN UN PAR DE SEGUNDOS';
-      this.ui?.toast?.(opts.toast && !target.dead ? opts.toast : fallMsg, 'danger');
+      if (target.isPlayer) {
+        const deadMsg = '☠️ ¡TE MATARON! QUEDÁS FUERA DE LA CARRERA';
+        const fallMsg = target.dead ? deadMsg : '¡CAÍSTE! VOLVÉS EN UN PAR DE SEGUNDOS';
+        this.ui?.toast?.(opts.toast && !target.dead ? opts.toast : fallMsg, 'danger');
+      }
       if (chance(0.55)) this.audio.commentNurse?.(this.time);
     } else if (chance(0.35)) {
       this.audio.commentNurse?.(this.time);
@@ -2919,7 +3032,7 @@ export class Game {
   triggerLightning() {
     this.audio.thunder?.(0, 1);
     this.ui?.lightningFlash?.();
-    const rivals = this.racers.filter((r) => !r.isPlayer && !r.crashed && !r.finished);
+    const rivals = this.racers.filter((r) => !r.isLocal && !r.crashed && !r.finished);
     if (!rivals.length) return;
     const target = pick(rivals);
     this.fx.sparks(target._worldPos, 0x9fdcff, 22, 12);
@@ -2938,11 +3051,30 @@ export class Game {
         r.finishPlace = this.finishOrder.length + 1;
         r.finishTime = this.raceTime;
         this.finishOrder.push(r);
-        if (r.isPlayer) this.finishRace(r);
-        else {
+        if (r.isLocal) {
+          if (r.isPlayer) {
+            if ((this.localPlayers?.length || 1) <= 1) this.finishRace(r);
+            else {
+              this.ui?.toast?.(`🏁 ${r.cfg.full} cruzó la meta · esperando a los demás`, 'go');
+              this.audio.commentCarryGoal?.(this.time);
+            }
+          } else {
+            this.ui?.toast?.(`🏁 ${r.cfg.name} (P${r.localIdx + 1}) cruzó la meta · ${r.finishPlace}°`, 'go');
+            this.audio.commentCarryGoal?.(this.time);
+          }
+        } else {
           this.ui?.toast?.(`${r.cfg.name} cruzó la meta (${r.finishPlace}°)`, 'info');
           if (r.finishPlace === 1) this.audio.commentRaceFinish?.(r.cfg.full, 1, this.time);
         }
+      }
+    }
+    // En pantalla dividida la carrera termina cuando todos los locales
+    // cruzaron la meta o quedaron eliminados; P1 debe estar en meta.
+    const locals = this.localPlayers || [];
+    if (locals.length > 1 && this.state === 'race' && this.player && (this.player.finished || this.player.dead || this.player.eliminated)) {
+      if (locals.every((r) => r.finished || r.dead || r.eliminated)) {
+        if (this.player.dead || this.player.eliminated) this.finishRace(this.player, { eliminated: true });
+        else this.finishRace(this.player);
       }
     }
   }
@@ -3051,7 +3183,9 @@ export class Game {
       board: this.sortedRacers.map((r, i) => ({
         place: r.finished ? r.finishPlace : i + 1,
         name: r.cfg.name, time: r.finished ? r.finishTime : null, isPlayer: r.isPlayer, dead: !!r.dead,
+        localIdx: r.localIdx ?? -1,
       })),
+      localCount: this.localPlayers?.length || 1,
     };
     // Copa del Barrio: puntos por fecha y tabla general
     if (this.cupMode && this.cup?.active) {
@@ -3108,7 +3242,7 @@ export class Game {
     // Los demás siguen llegando mientras se muestra el resultado.
     this.raceTime += dt;
     for (const r of this.racers) {
-      if (r === this.player) {
+      if (r.isLocal && !r.finished) {
         if (r.crashed || r.dead) { this.updateCrashedState(r, dt); continue; }
         r.speed = damp(r.speed, 12, 1.5, dt);
         r.distance += r.speed * dt;
@@ -3193,10 +3327,32 @@ export class Game {
       racers: (this.sortedRacers || this.racers).map((r) => ({
         name: r.cfg.name, short: r.cfg.short || r.cfg.name.split(' ')[0], rank: r.rank,
         hp: r.hp, maxHp: r.maxHp, crashed: r.crashed, dead: !!r.dead, isPlayer: r.isPlayer,
+        isLocal: !!r.isLocal, localIdx: r.localIdx ?? -1,
         finished: r.finished, finishPlace: r.finishPlace, accent: r.cfg.bikeAccent,
         distance: r.distance,
       })),
     };
+  }
+
+  // Estado compacto para el HUD de cada jugador local (pantalla dividida)
+  getLocalHudStates() {
+    return (this.localPlayers && this.localPlayers.length ? this.localPlayers : (this.player ? [this.player] : [])).map((r) => {
+      const w = WEAPONS[r.weapon] || WEAPONS.fists;
+      return {
+        localIdx: r.localIdx, name: r.cfg.full, short: r.cfg.name, isPlayer: r.isPlayer,
+        rank: r.rank || 1, total: this.racers.length,
+        speed: Math.round((r.speed || 0) * 3.6),
+        hp: r.hp || 0, maxHp: r.maxHp || 100, shield: r.shield || 0, boost: r.boost || 0,
+        weaponIcon: w.icon, weaponName: w.name, uses: r.uses ?? Infinity,
+        distance: r.distance || 0, raceDistance: this.raceDistance,
+        crashed: !!r.crashed, dead: !!r.dead, eliminated: !!r.eliminated, crashTimer: r.crashTimer || 0,
+        finished: !!r.finished, finishPlace: r.finishPlace || 0,
+        airborne: !!r.airborne, airTime: r.airTime || 0,
+        drifting: !!r.drifting, driftTime: r.driftTime || 0,
+        stun: (r.stunTimer || 0) > 0, boosting: !!r.boosting,
+        charging: !!r.attackCharging, charge: r.attackCharge || 0,
+      };
+    });
   }
 }
 

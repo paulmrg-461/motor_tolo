@@ -9,6 +9,7 @@ import {
 import { BIKE_PALETTES } from './game.js';
 import { BIKE_MODEL_INFO } from './bikeModels.js';
 import { BarrioCity, routeAccent } from './citymap.js';
+import { getSplitLayout, LOCAL_CONTROLS, LOCAL_PLAYER_COLORS } from './splitscreen.js';
 
 const $ = (id) => document.getElementById(id);
 const hexCss = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0').slice(-6);
@@ -79,10 +80,14 @@ export class UI {
       menuRank: $('menuRank'), resultsRank: $('resultsRank'), driftTag: $('driftTag'), driftTime: $('driftTime'),
       airTag: $('airTag'), airTime: $('airTime'),
       bikeModelRow: $('bikeModelRow'), bikeModelName: $('bikeModelName'), hudCoins: $('hudCoins'),
+      splitRow: $('splitRow'), splitBtns: $('splitBtns'), splitInfo: $('splitInfo'), splitHud: $('splitHud'),
       cityModal: $('cityModal'), cityCanvas: $('cityCanvas'), cityPanel: $('cityPanel'), cityModeTag: $('cityModeTag'),
       cityHelp: $('cityHelp'), cityWalkBtn: $('cityWalkBtn'), cityRunBtn: $('cityRunBtn'), cityWalkPad: $('cityWalkPad'),
     };
     this.city = null;
+    this._splitCells = [];
+    this._splitCount = 0;
+    this.splitActive = false;
 
     this.bindEvents();
     if (audio?.voice) {
@@ -132,6 +137,15 @@ export class UI {
     });
     click('helpBtn', () => this.openHelp());
     click('recordsBtn', () => this.openRecords());
+    if (this.el.splitBtns) {
+      this.el.splitBtns.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-split]');
+        if (!b || b.disabled) return;
+        g.audio.unlock();
+        g.audio.ui();
+        g.setLocalPlayers(Number(b.dataset.split));
+      });
+    }
     click('cityBtn', () => this.openCityMap());
     click('cityXBtn', () => { this.audio.ui(); this.closeCityMap(); });
     click('cityWalkBtn', () => { this.audio.ui(); this.toggleCityWalk(); });
@@ -434,6 +448,7 @@ export class UI {
     this.renderRouteTabs();
     this.renderDifficulties();
     this.renderCupMode();
+    this.renderSplitSelect();
     this.renderMenuChallenges();
     this.syncMute();
     const rec = this.game.records;
@@ -452,6 +467,109 @@ export class UI {
       this.city.setRecords(rec);
       this.city.setSelected(this.game.routeId);
       this.updateCityPanel(this.game.routeId);
+    }
+  }
+
+  // ---------------------------------------------------------
+  //  Pantalla dividida local (PC / Linux / Windows)
+  // ---------------------------------------------------------
+  renderSplitSelect() {
+    const g = this.game;
+    const touch = !!g.input?.touchDevice;
+    const n = touch ? 1 : (g.localPlayersCount || 1);
+    if (this.el.splitRow) this.el.splitRow.classList.toggle('hidden', touch);
+    if (this.el.splitBtns) {
+      this.el.splitBtns.querySelectorAll('[data-split]').forEach((b) => {
+        const val = Number(b.dataset.split);
+        b.classList.toggle('active', val === n);
+        b.disabled = !!g.cupMode;
+      });
+    }
+    const wrap = this.el.menu?.querySelector('.menu-wrap');
+    if (wrap) wrap.classList.toggle('split-on', n > 1);
+    if (this.el.splitInfo) {
+      if (n <= 1) {
+        this.el.splitInfo.classList.add('hidden');
+        this.el.splitInfo.innerHTML = '';
+      } else {
+        this.el.splitInfo.classList.remove('hidden');
+        const rows = LOCAL_CONTROLS.slice(0, n).map((c) =>
+          `<span class="si-p" style="--pc:${c.color}" title="${c.keys}"><b>${c.label}</b> ${c.short || c.keys}</span>`).join('');
+        this.el.splitInfo.innerHTML = `${rows}<span class="si-note">🎮 Mandos: cada mando conectado maneja un jugador (1° = P1, 2° = P2…). En Android se juega de a 1.</span>`;
+      }
+    }
+    if (!g.cupMode && this.el.startBtn) {
+      this.el.startBtn.innerHTML = n > 1
+        ? `🔥 ¡ARRIBA AL ASFALTO! · ${n} JUGADORES <small>ENTER</small>`
+        : '🔥 ¡ARRIBA AL ASFALTO! <small>ENTER</small>';
+    }
+  }
+
+  syncSplitMode(game) {
+    const split = (game.localPlayers?.length || 1) > 1 && game.state !== 'menu';
+    this.splitActive = split;
+    document.body.classList.toggle('split-race', split);
+    if (this.el.splitHud) this.el.splitHud.classList.toggle('hidden', !split);
+    const dmg = $('dmgLayer');
+    if (dmg) dmg.style.display = split ? 'none' : '';
+  }
+
+  buildSplitHud(game) {
+    if (!this.el.splitHud) return;
+    const layout = getSplitLayout(this.game.localPlayers.length);
+    this.el.splitHud.innerHTML = layout.map((r, i) => {
+      const color = LOCAL_PLAYER_COLORS[i] || '#ffd23f';
+      return `<div class="split-cell" data-split-cell="${i}" style="left:${(r.x * 100).toFixed(3)}%;top:${(r.y * 100).toFixed(3)}%;width:${(r.w * 100).toFixed(3)}%;height:${(r.h * 100).toFixed(3)}%;--pc:${color}">
+        <div class="split-head"><span class="split-badge">P${i + 1}</span><span class="split-name"></span><span class="split-pos"></span></div>
+        <div class="split-bars">
+          <div class="split-bar hp"><i class="split-hp"></i><i class="split-shield"></i></div>
+          <div class="split-bar nitro"><i class="split-nitro"></i></div>
+        </div>
+        <div class="split-foot"><span class="split-speed">0</span><span class="split-unit">KM/H</span><span class="split-weapon"></span><div class="split-prog"><i></i></div></div>
+        <div class="split-alert"></div>
+      </div>`;
+    }).join('');
+    this._splitCells = [...this.el.splitHud.querySelectorAll('[data-split-cell]')];
+    this._splitCount = layout.length;
+  }
+
+  updateSplitHUD(game) {
+    if (!this.el.splitHud) return;
+    const states = game.getLocalHudStates ? game.getLocalHudStates() : [];
+    const n = states.length;
+    if (n <= 1) return;
+    if (this._splitCount !== n || this._splitCells.length !== n) this.buildSplitHud(game);
+    for (let i = 0; i < Math.min(n, this._splitCells.length); i++) {
+      const el = this._splitCells[i], st = states[i];
+      if (!el || !st) continue;
+      el.querySelector('.split-name').textContent = st.name;
+      el.querySelector('.split-pos').textContent = `${st.rank}°/${st.total}`;
+      const hpPct = Math.max(0, Math.min(100, (st.hp / Math.max(1, st.maxHp)) * 100));
+      const shPct = Math.max(0, Math.min(100, (st.shield / 35) * 100));
+      el.querySelector('.split-hp').style.width = `${hpPct}%`;
+      el.querySelector('.split-hp').style.background = hpPct > 55 ? 'linear-gradient(90deg,#49e37a,#a6f25a)' : hpPct > 28 ? 'linear-gradient(90deg,#ffd23f,#ffb347)' : 'linear-gradient(90deg,#ff5545,#ff8a5c)';
+      el.querySelector('.split-shield').style.width = `${shPct}%`;
+      el.querySelector('.split-nitro').style.width = `${Math.max(0, Math.min(100, st.boost))}%`;
+      el.querySelector('.split-speed').textContent = String(st.speed);
+      el.querySelector('.split-weapon').textContent = `${st.weaponIcon} ${st.weaponName}${Number.isFinite(st.uses) ? ' ×' + st.uses : ''}`;
+      const prog = Math.max(0, Math.min(100, (st.distance / Math.max(1, st.raceDistance)) * 100));
+      el.querySelector('.split-prog i').style.width = `${prog.toFixed(1)}%`;
+      let alert = '';
+      if (st.dead || st.eliminated) alert = '☠ ELIMINADO';
+      else if (st.finished) alert = `🏁 META ${st.finishPlace ? st.finishPlace + '°' : ''}`;
+      else if (st.crashed) alert = `💥 CAÍDO ${Math.max(0, st.crashTimer).toFixed(1)}s`;
+      else if (st.airborne) alert = `🛫 AIRE ${st.airTime.toFixed(1)}s`;
+      else if (st.charging) alert = `👊 GOLPE ${Math.round((st.charge || 0) * 100)}%`;
+      else if (st.drifting) alert = '🏎️ DERRAPE';
+      else if (st.stun) alert = '⚡ ATURDIDO';
+      else if (st.boosting) alert = '🔥 NITRO';
+      const al = el.querySelector('.split-alert');
+      al.textContent = alert;
+      al.classList.toggle('show', !!alert);
+      el.classList.toggle('dead', !!(st.dead || st.eliminated));
+      el.classList.toggle('finished', !!st.finished);
+      el.classList.toggle('crashed', !!st.crashed && !st.finished && !st.dead);
+      el.classList.toggle('boosting', !!st.boosting);
     }
   }
 
@@ -639,6 +757,7 @@ export class UI {
   // ---------------------------------------------------------
   onRaceStart() {
     this.closeCityMap?.();
+    this.syncSplitMode(this.game);
     this.isRacing = true;
     this.subQueue = [];
     this.subTimer = 0;
@@ -674,6 +793,7 @@ export class UI {
 
   onMenu() {
     this.closeCityMap?.();
+    this.syncSplitMode(this.game);
     this.isRacing = false;
     this.subQueue = [];
     this.subTimer = 0;
@@ -806,9 +926,9 @@ export class UI {
       }).join('') : '';
     }
     $('resultsBoard').innerHTML = (res.board || []).slice(0, 6).map((row) => `
-      <div class="res-row${row.isPlayer ? ' me' : ''}${row.dead ? ' dead' : ''}">
+      <div class="res-row${row.isPlayer ? ' me' : ''}${row.localIdx > 0 ? ' local' : ''}${row.dead ? ' dead' : ''}">
         <span class="rp">${row.dead ? '☠' : row.place + '°'}</span>
-        <span class="rn">${row.name}</span>
+        <span class="rn">${row.localIdx > 0 ? `P${row.localIdx + 1} · ` : ''}${row.name}</span>
         <span class="rt">${row.time ? formatTime(row.time) : '—'}</span>
       </div>`).join('');
     const rc = $('resultsCup');
@@ -855,6 +975,7 @@ export class UI {
       <div class="help-tip"><b>🔥 FURIA CALLEJERA:</b> si armás una racha de <b>x4</b>, entrás en FURIA durante 7 segundos: +35% de daño, +6% velocidad máxima, más recarga de nitro y llama dorada. Golpeá seguido para mantenerla.</div>
       <div class="help-tip"><b>🎯 RETOS DEL BARRIO:</b> cada carrera trae 3 retos (combate, habilidad y meta) con recompensa en monedas. Progresan en el HUD y se cobran al cruzar la meta; también los ves en el menú y en resultados.</div>
       <div class="help-tip"><b>🪙 MONEDAS, SPRINT Y NITRO:</b> juntá las <b>monedas doradas</b> en líneas y arcos sobre la ruta: cada una suma +2 🪙 al premio final y +2 de nitro (el HUD muestra el contador). Al 92% de la ruta se dispara el <b>🔥 SPRINT FINAL</b>: +25 de nitro, aviso en pantalla y los rivales aprietan el acelerador. En el Taller podés mejorar también el <b>🔥 Nitro</b> (+12% recarga y -5% gasto por nivel).</div>
+      <div class="help-tip"><b>👥 PANTALLA DIVIDIDA (PC / Linux / Windows):</b> en el menú, en <b>PANTALLA DIVIDIDA</b>, elegí <b>2, 3 o 4 jugadores</b> (la moto acelera con <b>W</b>/<b>↑</b>/<b>I</b>/<b>NUMPAD 8</b>). <b>P1:</b> W A S D · Q/E golpe · ESPACIO nitro · F bocina. <b>P2:</b> flechas · , y . golpe · SHIFT DER nitro · / bocina. <b>P3:</b> I/K acelerar-frenar, J/L girar · U/O golpe · Y nitro · H bocina. <b>P4:</b> NUMPAD 8/5/4/6 · 7/9 golpe · 0 nitro · + bocina. También podés conectar <b>mandos</b>: cada mando maneja un jugador en orden (1° = P1, 2° = P2…). La carrera termina cuando todos los jugadores locales cruzan la meta o quedan eliminados.</div>
       <div class="help-tip"><b>🛫 RAMPA Y SALTO:</b> en la ruta aparecen <b>rampas amarillas con flechas</b> y balizas. Pasá por encima a buena velocidad para <b>volar</b>: mientras estás en el aire <b>saltás baches y autos</b>, tenés menos control y al aterrizar limpio ganás <b>+NITRO</b>, XP extra y avanza el reto de saltos. ¡Podés encadenar saltos!</div>
       <div class="help-tip"><b>🗺️ BARRIO 3D:</b> en el menú abrí <b>BARRIO 3D</b> para ver los 8 barrios como una ciudad: cada distrito tiene torres deterministas (más altas en las rutas más largas), calles con autos, árboles, río y montañas. Hacé clic en un barrio para elegirlo, arrastrá para girar y usá la rueda para zoom. Con <b>🚶 CAMINAR</b> podés recorrer las calles a pie con WASD o flechas (Shift para correr), arrastrando para mirar y con el D-pad en pantalla táctil.</div>
       <div class="help-tip"><b>👑 NÉMESIS Y GARAJE:</b> en cada carrera hay un <b>NÉMESIS</b> (el rival más fuerte, marcado con ★ en la pista): si lo tumbás o terminás delante de él ganás <b>+120 🪙 y +80 XP</b>. En el garaje podés elegir tu <b>modelo de moto</b> entre 5 modelos GLB + AUTO, y en Ajustes activar <b>auto-acelerar</b>.</div>
@@ -996,6 +1117,8 @@ export class UI {
   //  Bucle de UI
   // ---------------------------------------------------------
   update(dt, game) {
+    this.syncSplitMode(game);
+    if (this.splitActive) this.updateSplitHUD(game);
     // subtítulos encolados
     if (this.isRacing) {
       if (game.records.settings?.subtitles === false) {
