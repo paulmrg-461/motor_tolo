@@ -1021,6 +1021,79 @@ check('motos GLB bonitas y variadas en la carrera', riderBikeTest.models.every((
 check('el piloto sujeta el manubrio con ambas manos', riderBikeTest.hold.dl <= 0.16 && riderBikeTest.hold.dr <= 0.16, JSON.stringify(riderBikeTest.hold));
 check('brazos flexionados con codo y cuerpo animado sin soltar el manubrio', riderBikeTest.armMax <= 0.92 && riderBikeTest.armMin >= 0.4 && riderBikeTest.anim.moveX > 0.008 && riderBikeTest.anim.holdB <= 0.16, JSON.stringify({ max: +riderBikeTest.armMax.toFixed(3), min: +riderBikeTest.armMin.toFixed(3), anim: riderBikeTest.anim }));
 check('los brazos se separan al pegar con puño o con objeto, izquierda o derecha', riderBikeTest.punchR.rightMove > 0.25 && riderBikeTest.punchR.leftStay < 0.16 && riderBikeTest.punchL.leftMove > 0.25 && riderBikeTest.punchL.rightStay < 0.16 && riderBikeTest.weapon.charging && riderBikeTest.weapon.held && riderBikeTest.weapon.weaponSide === -1 && riderBikeTest.weapon.weaponHand === 'hand_l', JSON.stringify(riderBikeTest));
+// 7d2) Golpes más reales: sacudida física de moto/piloto y reacción al recibir impacto
+const hitFeel = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.deadT = 0; r._deadFinished = false;
+  };
+  g.state = 'race';
+  for (const r of g.racers) { if (r !== pl) { r.distance = 1600; r.x = -4; revive(r); } }
+  revive(pl);
+  pl.distance = 500; pl.x = 0; pl.speed = 28; pl.hp = pl.maxHp; pl.shield = 0; pl.carCd = 9;
+  pl.weapon = 'fists'; pl.uses = Infinity; if (pl.heldWeapon) g.attachWeapon(pl);
+  pl.attackCharging = false; pl.attackCharge = 0; pl.chargeSide = 0; pl.attackCd = 0;
+  g.resetHitReaction(pl);
+  const target = g.racers.find((r) => !r.isPlayer);
+  revive(target);
+  target.distance = pl.distance + 0.35; target.x = pl.x + 1.05; target.speed = 28;
+  target.hp = target.maxHp; target.shield = 0; target.weapon = 'fists';
+  if (target.heldWeapon) g.attachWeapon(target);
+  g.resetHitReaction(target);
+  target.bike.lean.rotation.set(0, 0, 0); target.riderMount.rotation.set(0, 0, 0);
+  g.updateRacerVisual(target, 0.016);
+  const base = {
+    x: target.x, leanZ: target.bike.lean.rotation.z,
+    riderZ: target.riderMount.rotation.z, riderY: target.riderMount.rotation.y, hp: target.hp,
+  };
+  pl.attackCd = 0; pl.attackAnim = 0; pl.attackSide = 1;
+  const hitOk = g.attemptAttack(pl, 1, 1, 0.1);
+  const first = {
+    hitOk, hitReact: target.hitReact, hitPower: target.hitPower, hitStun: target.hitStun,
+    hitFlash: target.hitFlash, knockX: target.knockX, rollVel: target.hitRollVel,
+    riderRollVel: target.riderRollVel, attackAnim: pl.attackAnim, dmg: base.hp - target.hp,
+    fx: T.fx.items.length, smoke: T.fx.smokeItems.length,
+  };
+  for (let i = 0; i < 5; i++) { g.updateHitPhysics(target, 1 / 60); g.updateRacerVisual(target, 1 / 60); }
+  const after = {
+    x: target.x, leanZ: target.bike.lean.rotation.z, riderZ: target.riderMount.rotation.z,
+    riderY: target.riderMount.rotation.y, riderX: target.riderMount.rotation.x,
+    hitRoll: target.hitRoll, hitYaw: target.hitYaw, riderRoll: target.riderRoll,
+    riderTwist: target.riderTwist, riderPitch: target.riderPitch, riderLift: target.riderLift,
+    hitStun: target.hitStun,
+  };
+  // Ahora el jugador recibe un golpe: flash, sacudida de cámara y resortes propios
+  const enemy = g.racers.find((r) => r !== pl && r !== target);
+  revive(enemy);
+  enemy.distance = pl.distance + 0.4; enemy.x = pl.x - 1.05; enemy.speed = 28;
+  enemy.attackCd = 0; enemy.weapon = 'fists'; enemy.crashed = false;
+  target.distance = 1600; target.x = -4;
+  g.resetHitReaction(pl);
+  pl.attackCharging = false; pl.attackCharge = 0; pl.hp = pl.maxHp; pl.shield = 0; pl.invuln = 0;
+  pl.x = 0; pl.distance = 500; g.cameraShake = 0;
+  const hurtBefore = T.ui.hurtCount;
+  const hurtOk = g.attemptAttack(enemy, 1, 1, 0.12);
+  const gotHit = {
+    hurtOk, hpDrop: pl.maxHp - pl.hp, playerHitReact: pl.hitReact, playerHitStun: pl.hitStun,
+    playerRollVel: pl.hitRollVel, playerRiderRollVel: pl.riderRollVel,
+    hurtFlash: T.ui.hurtCount - hurtBefore, shakeUp: g.cameraShake > 0,
+    flashAlpha: document.getElementById('hurtFlash').style.getPropertyValue('--hurt-alpha'),
+  };
+  // Limpiar todo para las pruebas siguientes
+  for (const r of g.racers) {
+    revive(r); g.resetHitReaction(r); r.hp = r.maxHp; r.shield = 0; r.stagger = 0;
+    r.slowTimer = 0; r.stunTimer = 0; r.attackCd = 0; r.attackCharging = false; r.attackCharge = 0; r.chargeSide = 0;
+  }
+  pl.weapon = 'fists'; pl.uses = Infinity; if (pl.heldWeapon) g.attachWeapon(pl);
+  pl.attackAnim = 0; pl.attackSide = 0; pl.hp = pl.maxHp; pl.invuln = 0; pl.shield = 0;
+  pl.x = 0; pl.distance = 500; target.x = -4; target.distance = 1600; enemy.x = -4; enemy.distance = 1600;
+  g.updateRacerVisual(pl, 0.016); g.updateRacerVisual(target, 0.016);
+  g.deactivateCop(); g.heat = 0; g.copCooldown = 9;
+  return { base, first, after, gotHit };
+});
+check('golpes más reales: sacudida física de moto y piloto, retroceso, descontrol breve y cámara/flash al recibir', hitFeel.first.hitOk && hitFeel.first.dmg >= 5 && hitFeel.first.hitReact > 0.3 && hitFeel.first.hitPower > 0.4 && hitFeel.first.hitStun > 0.05 && hitFeel.first.hitFlash > 0 && hitFeel.first.knockX > 0.2 && hitFeel.first.rollVel > 1 && hitFeel.first.riderRollVel > 1 && hitFeel.first.attackAnim > 0.25 && hitFeel.first.fx > 0 && hitFeel.first.smoke > 0 && Math.abs(hitFeel.after.x - hitFeel.base.x) > 0.03 && Math.abs(hitFeel.after.leanZ - hitFeel.base.leanZ) > 0.04 && Math.abs(hitFeel.after.riderZ - hitFeel.base.riderZ) > 0.05 && Math.abs(hitFeel.after.riderTwist) > 0.05 && Math.abs(hitFeel.after.riderPitch) > 0.03 && Math.abs(hitFeel.after.hitRoll) > 0.03 && Math.abs(hitFeel.after.hitYaw) > 0.03 && hitFeel.after.hitStun < hitFeel.first.hitStun && hitFeel.gotHit.hurtOk && hitFeel.gotHit.hpDrop > 0 && hitFeel.gotHit.playerHitReact > 0.3 && hitFeel.gotHit.playerHitStun > 0.05 && hitFeel.gotHit.playerRollVel > 1 && hitFeel.gotHit.playerRiderRollVel > 1 && hitFeel.gotHit.hurtFlash === 1 && hitFeel.gotHit.shakeUp && Number(hitFeel.gotHit.flashAlpha) >= 0.6, JSON.stringify(hitFeel));
+
 // 7e) Retos del Barrio, FURIA CALLEJERA y tramos de la ruta larga
 const designTest = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game, pl = g.player;
@@ -1663,6 +1736,11 @@ const voiceCheck = await p.evaluate(() => {
   out.sponsor = line(() => { v.sponsor('Con el patrocinio de Mechas el Otro.'); });
   out.cop = line(() => { v.lastCop = -99; v.cop(100); });
   out.draft = line(() => { v.lastDraft = -99; v.draft(100); });
+  let hitPool = [];
+  v._pick = (arr) => { if (Array.isArray(arr) && arr.includes('¡Me desfrangullaste el Anuel doble A!')) hitPool = arr.slice(); return arr[0]; };
+  v.lastHit = -99;
+  v.hit(100, null, 'Vitor Tolo', 'Jorge Nitales');
+  out.hitPool = hitPool;
   const methods = ['possession', 'hit', 'pickup', 'kill', 'save', 'bird', 'streaker', 'venue', 'nurse', 'lightning', 'dribble', 'lowHealth', 'fatPossession', 'carryWing', 'carryGoal', 'counter', 'pared', 'momentum', 'mood', 'goal', 'fart', 'dog', 'sponsor'];
   out.allMethods = methods.every((m) => typeof v[m] === 'function');
   out.wrappers = ['commentRaceStart', 'commentRaceFinish', 'commentFatPossession', 'commentCarryWing', 'commentCarryGoal', 'commentCounter', 'commentPared', 'commentMomentum', 'commentMood', 'commentHit', 'commentKill', 'commentPickup', 'commentNurse', 'commentSave', 'commentCop', 'commentDraft'].every((m) => typeof g.audio[m] === 'function');
@@ -1671,6 +1749,9 @@ const voiceCheck = await p.evaluate(() => {
 });
 check('frases originales: casco, palo, pepino, bocina, pavo y gordito', voiceCheck.casco === 'Saca las panochas, saca las panochas' && voiceCheck.palo.includes('palo') && voiceCheck.pepino.includes('pepino') && voiceCheck.bocina.includes('agua por el patio') && /Mamá, (esta|la) presa/.test(voiceCheck.pavo) && voiceCheck.gordo.includes('rotico del culo al gordo'), JSON.stringify({ casco: voiceCheck.casco, gordo: voiceCheck.gordo }));
 check('frases originales de carrera, golpes y comentarista', voiceCheck.orilla.includes('Por la orilla') && voiceCheck.medio.includes('Por el medio') && voiceCheck.contra.includes('Contragolpe') && voiceCheck.pared.includes('Pared callejera') && voiceCheck.chancla.includes('chancla') && voiceCheck.kill.includes('hospital') && /picha|curvas|delicia|burro|baldosa|quincena/.test(voiceCheck.enfermera) && voiceCheck.raceStart.includes('carrera') && voiceCheck.raceFinish.includes('se llevó la carrera') && voiceCheck.equipo.includes('racha') && voiceCheck.mood.includes('paliza') && voiceCheck.fart.includes('Cochino') && voiceCheck.dog.includes('Trosky') && voiceCheck.sponsor.includes('patrocinio') && /agárrenlo|tomba|motorizado|calabozo|moto/i.test(voiceCheck.cop) && /rebufo|cohete|cola/.test(voiceCheck.draft) && voiceCheck.allMethods && voiceCheck.wrappers, JSON.stringify({ start: voiceCheck.raceStart, finish: voiceCheck.raceFinish, kill: voiceCheck.kill }));
+const newHitPhrases = ['Me desfrangullaste el Anuel doble A', 'Me mataste gonorrea', 'No me vas a dejar tan desfrangullao', 'Me florecieron el Anastasio', 'Me dejaste desfrangullao', 'Me desfrangullaste el sin esquinas'];
+const missingHitPhrases = newHitPhrases.filter((ph) => !(voiceCheck.hitPool || []).some((line) => String(line).toLowerCase().includes(ph.toLowerCase())));
+check('frases nuevas de impacto: Anuel doble A, gonorrea, desfrangullao, Anastasio y sin esquinas', voiceCheck.hitPool.length > 20 && missingHitPhrases.length === 0, JSON.stringify({ pool: voiceCheck.hitPool.length, missing: missingHitPhrases }));
 
 // Subtítulos en pantalla al hablar el comentarista
 const subtitle = await p.evaluate(() => {

@@ -1338,6 +1338,7 @@ export class UI {
       <div class="help-grid">${keys}</div>
       <div class="help-tip"><b>ARMAS · 21 OBJETOS:</b> pasá por encima de los brillantes para agarrarlos. 🪵 Palo, ⛓️ Cadena, 🔨 Martillo, 🪖 Casco (escudo), 🩴 Chancla, 🥒 Pepino, 📣 Bocina (área), 🍗 Presa de Pavo (cura vida), 🧯 Extintor (área + frena), 🪑 Silla, ⚡ Taser (aturde), 🥓 Mortadela, 🧱 Ladrillo, 🐟 Pescado (frena), 🍳 Sartén, 🚿 Manguera (área + frena), 🧹 Rastrillo (frena), 🥖 Bolillo, 🎈 Globo (área + frena), 💣 Bomba (aturde en área) y 🍌 Plátano (resbala y frena).</div>
       <div class="help-tip"><b>NITRO:</b> con ESPACIO o el botón 🔥 acelerás al máximo; se recarga solo. La bocina/pepo de guerra de la tecla F empuja a los rivales cercanos.</div>
+      <div class="help-tip"><b>💥 GOLPES MÁS REALES:</b> cada impacto sacude la moto y al piloto con retroceso, rebote, chispas y polvillo; al recibir un golpe sentís flash rojo, sacudida de cámara y perdés el control un instante. El comentarista suelta frases como <b>“¡Me desfrangullaste el Anuel doble A!”</b>, <b>“¡Me mataste gonorrea!”</b>, <b>“¡No me vas a dejar tan desfrangullao!”</b>, <b>“¡Me florecieron el Anastasio!”</b>, <b>“¡Me dejaste desfrangullao!”</b> y <b>“¡Me desfrangullaste el sin esquinas!”</b>.</div>
       <div class="help-tip"><b>GOLPE CARGADO:</b> mantené Q/E (o el botón 👊) para cargar el golpe; al soltar pega mucho más duro y, si la carga es suficiente, <b>desmonta al rival</b>. Los grandotes y gorditos aguantan más; los chiquitos y flacos salen volando más fácil, pero su moto corre y acelera un poco más.</div>
       <div class="help-tip"><b>OJO:</b> con un par de golpes o un objeto muy duro (palo, martillo, silla, sartén, ladrillo) te tiran de la moto; si te tiran al piso volvés en un par de segundos, pero <b>si te matan (vida en 0) quedás fuera y no te levantás más</b>. Si agarrás el casco te protege el siguiente golpe. En la ruta nocturna caen rayos...</div>
       <div class="help-tip"><b>RUTAS LARGAS (10-15 MIN):</b> las carreras duran 41-55 km, divididas en <b>4 tramos</b>; cada tramo superado te da +10 monedas y un empujón de nitro. Cuidado con el tráfico pesado y los <b>baches</b>: los hondos te hacen volar de la moto y los superficiales te merman la velocidad. Esquivarlos también hace la diferencia.</div>
@@ -1464,13 +1465,16 @@ export class UI {
     if (this.subQueue.length > 5) this.subQueue.shift();
   }
 
-  hurtFlash() {
+  hurtFlash(power = 1) {
     this.hurtCount++;
     const el = $('hurtFlash');
     if (!el) return;
+    const p = Math.max(0.55, Math.min(1.35, Number(power) || 1));
+    const alpha = Math.min(0.9, 0.48 + p * 0.28);
+    el.style.setProperty('--hurt-alpha', alpha.toFixed(2));
     el.classList.add('active');
     clearTimeout(this._hurtTimer);
-    this._hurtTimer = setTimeout(() => el.classList.remove('active'), 150);
+    this._hurtTimer = setTimeout(() => el.classList.remove('active'), 150 + Math.min(220, p * 110));
   }
 
   hitMarker() {

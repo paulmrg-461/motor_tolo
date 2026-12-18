@@ -365,9 +365,12 @@ export function updateRiderPose(riderMount, opts = {}) {
   // manubrio porque el IK recalcula los brazos cada cuadro.
   const base = ik.baseModelPos || ik.modelPos;
   const sr = Math.max(0, Math.min(1.3, Number(speedRatio) || 0));
-  const bobY = Math.sin(time * 9.2 + (phase || 0)) * 0.0105 * sr + (boosting ? 0.006 : 0);
-  const swayX = (Number(steer) || 0) * 0.028 * sr + Math.sin(time * 2.1 + (phase || 0) * 0.7) * 0.004 * sr;
-  const swayZ = (Number(pitch) || 0) * 0.32 + Math.cos(time * 7.4 + (phase || 0)) * 0.007 * sr;
+  const atkDir = attackSide >= 0 ? 1 : -1;
+  const atkLunge = amt * 0.115;
+  const atkLeaning = atkDir * amt * 0.018;
+  const bobY = Math.sin(time * 9.2 + (phase || 0)) * 0.0145 * sr + (boosting ? 0.008 : 0);
+  const swayX = (Number(steer) || 0) * 0.048 * sr + Math.sin(time * 2.1 + (phase || 0) * 0.7) * 0.006 * sr + atkLeaning;
+  const swayZ = (Number(pitch) || 0) * 0.44 + Math.cos(time * 7.4 + (phase || 0)) * 0.010 * sr + atkLunge;
   ik.model.position.set(base.x + swayX, base.y + bobY, base.z + swayZ);
   ik.modelPos.copy(ik.model.position);
 
@@ -386,14 +389,14 @@ export function updateRiderPose(riderMount, opts = {}) {
     let actW = 0;
     let readyW = 0;
     if (charging && side === (chargeSide || 1)) {
-      const wt = _tAux.copy(arm.shoulder).add(_tAux2.set(sgn * 0.17, 0.16, -0.12));
+      const wt = _tAux.copy(arm.shoulder).add(_tAux2.set(sgn * 0.22, 0.20, -0.16));
       target.lerp(wt, cw);
-      pole.lerp(_tAux2.set(sgn * 0.95, 0.08, -0.12), cw);
+      pole.lerp(_tAux2.set(sgn * 0.98, 0.06, -0.12), cw);
       actW = cw;
     } else if (amt > 0 && side === (attackSide || 1)) {
-      const pt = _tAux.copy(arm.shoulder).add(_tAux2.set(sgn * 0.25, 0.035, 0.40));
+      const pt = _tAux.copy(arm.shoulder).add(_tAux2.set(sgn * 0.40, -0.01, 0.60));
       target.lerp(pt, amt);
-      pole.lerp(_tAux2.set(sgn * 0.95, 0.1, -0.12), amt);
+      pole.lerp(_tAux2.set(sgn * 1.02, 0.14, -0.02), amt);
       actW = amt;
     } else if (heldSide === side) {
       // arma en mano: brazo flexionado con el objeto en alto, listo para pegar

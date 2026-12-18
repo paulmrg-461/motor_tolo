@@ -292,8 +292,16 @@ async function boot() {
       cam.position.y += (Math.random() - 0.5) * shake * 0.42;
       cam.position.z += (Math.random() - 0.5) * shake * 0.4;
     }
+    const hitK = (p.hitReact || 0) > 0 ? Math.min(1, (p.hitReact || 0) * 2.2) : 0;
+    if (hitK > 0.01) {
+      cam.position.x += (p.knockX || 0) * 0.045 * hitK;
+      cam.position.y -= Math.min(0.22, (p.hitPower || 0) * 0.06) * hitK;
+    }
     cam.lookAt(st.target.x + (shake ? (Math.random() - 0.5) * shake * 0.3 : 0), st.target.y, st.target.z);
-    if (!p.crashed) cam.rotateZ(-(p.steer || 0) * 0.04 * clamp(p.speed / 45, 0, 1));
+    if (!p.crashed) {
+      const hitRollCam = clamp((p.hitRoll || 0) * 0.42 + (p.riderRoll || 0) * 0.28, -0.24, 0.24);
+      cam.rotateZ(-(p.steer || 0) * 0.04 * clamp(p.speed / 45, 0, 1) + hitRollCam);
+    }
     if (rect) {
       const aspect = (rect.w * window.innerWidth) / Math.max(1, rect.h * window.innerHeight);
       if (Math.abs(cam.aspect - aspect) > 0.001) cam.aspect = aspect;
@@ -365,9 +373,15 @@ async function boot() {
       camera.position.y += (Math.random() - 0.5) * shake * 0.42;
       camera.position.z += (Math.random() - 0.5) * shake * 0.4;
     }
+    const hitK = game.state !== 'menu' && (p.hitReact || 0) > 0 ? Math.min(1, (p.hitReact || 0) * 2.2) : 0;
+    if (hitK > 0.01) {
+      camera.position.x += (p.knockX || 0) * 0.045 * hitK;
+      camera.position.y -= Math.min(0.22, (p.hitPower || 0) * 0.06) * hitK;
+    }
     camera.lookAt(camTarget.x + (shake ? (Math.random() - 0.5) * shake * 0.3 : 0), camTarget.y, camTarget.z);
     if (game.state !== 'menu' && !p.crashed) {
-      camera.rotateZ(-p.steer * 0.04 * clamp(p.speed / 45, 0, 1));
+      const hitRollCam = clamp((p.hitRoll || 0) * 0.42 + (p.riderRoll || 0) * 0.28, -0.24, 0.24);
+      camera.rotateZ(-p.steer * 0.04 * clamp(p.speed / 45, 0, 1) + hitRollCam);
     }
     if (Math.abs(camera.fov - fovCur) > 0.02) {
       camera.fov = fovCur;

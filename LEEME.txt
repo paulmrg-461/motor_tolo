@@ -141,6 +141,14 @@ GOLPES CARGADOS, PESO Y CAIDAS
   flexionados, con una animacion sutil de rebote y balanceo del cuerpo
   mientras las manos siguen firmes en los punos; al pegar separan el brazo
   izquierdo o derecho con punos u objetos.
+  GOLPES MAS REALES: cada impacto sacude la moto y al piloto con retroceso
+  fisico y rebote (chispas, polvillo, sacudida de camara y flash rojo mas
+  fuerte al recibir), te deja un instante sin control y el comentarista
+  suelta frases como "¡Me desfrangullaste el Anuel doble A!", "¡Me mataste
+  gonorrea!", "¡No me vas a dejar tan desfrangullao!", "¡Me florecieron el
+  Anastasio!", "¡Me dejaste desfrangullao!" y "¡Me desfrangullaste el sin
+  esquinas!". Los movimientos al doblar, frenar, acelerar y recibir golpes
+  son mas pronunciados (moto, piloto y camara).
 
 TRAFICO PESADO Y BACHES
   Hay mas autos (14 a 30 segun ruta y dificultad), mas lindos y variados:

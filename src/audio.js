@@ -378,10 +378,11 @@ export class GameAudio {
     this._noise(0.08, { gain: 0.03, freq: 4000, q: 2, filter: 'bandpass' });
   }
 
-  hit(type) {
+  hit(type, power = 0) {
     const now = performance.now();
     if (now - this.lastHitAt < 35) return;
     this.lastHitAt = now;
+    const pw = Math.max(0, Math.min(2, Number(power) || 0));
     switch (type) {
       case 'hammer':
         this._tone(150, 0.28, { type: 'square', gain: 0.09, slide: 0.45 });
@@ -461,7 +462,14 @@ export class GameAudio {
         this._noise(0.32, { gain: 0.08, freq: 900, q: 0.8, filter: 'bandpass', sweep: 1.4 });
         break;
       default:
-        this._noise(0.12, { gain: 0.12, freq: 600, q: 0.8, filter: 'lowpass' });
+        this._noise(0.15, { gain: 0.15, freq: 720, q: 0.75, filter: 'lowpass' });
+        this._tone(94, 0.16, { type: 'sine', gain: 0.09, slide: 0.52 });
+        this._tone(188, 0.085, { type: 'triangle', gain: 0.06, slide: 0.45, delay: 0.015 });
+    }
+    // Capa corporal común: golpe seco/sordo que crece con la carga o la fuerza del impacto.
+    if (pw > 0.15) {
+      this._tone(84 + pw * 22, 0.12 + pw * 0.035, { type: 'sine', gain: 0.045 + pw * 0.022, slide: 0.55, delay: 0.008 });
+      this._noise(0.1, { gain: 0.04 + pw * 0.026, freq: 380 + pw * 140, q: 0.7, filter: 'lowpass', delay: 0.008, sweep: 0.65 });
     }
   }
 

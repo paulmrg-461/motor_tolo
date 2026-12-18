@@ -249,6 +249,12 @@ const LOW_HEALTH_LINES = [
 ];
 
 const HIT_LINES = [
+  '¡Me desfrangullaste el Anuel doble A!',
+  '¡Me mataste gonorrea!',
+  '¡No me vas a dejar tan desfrangullao!',
+  '¡Me florecieron el Anastasio!',
+  '¡Me dejaste desfrangullao!',
+  '¡Me desfrangullaste el sin esquinas!',
   '¡Ay bruta, me pegaste muy duro!',
   '¡Bruusco animal!',
   '¡Estúpida, me pegaste duro!',

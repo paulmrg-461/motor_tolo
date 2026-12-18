@@ -89,9 +89,29 @@ export class FX {
     }
   }
 
-  hit(pos, side = 0) {
-    this.sparks(pos, 0xffd23f, 16, 8);
-    if (side) this.sparks({ x: pos.x + side * 0.4, y: pos.y + 0.2, z: pos.z }, 0xff5b42, 7, 5);
+  hit(pos, side = 0, power = 0) {
+    const pw = Math.max(0, Math.min(2, Number(power) || 0));
+    this.sparks(pos, 0xffe08a, 13 + Math.round(pw * 10), 7.5 + pw * 4);
+    this.sparks(pos, 0xffd23f, 7 + Math.round(pw * 6), 6 + pw * 3);
+    if (side) {
+      this.sparks({ x: pos.x + side * 0.4, y: pos.y + 0.18, z: pos.z }, 0xff5b42, 7 + Math.round(pw * 5), 5 + pw * 3);
+      this.sparks({ x: pos.x - side * 0.22, y: pos.y + 0.34, z: pos.z + 0.15 }, 0xffffff, 3 + Math.round(pw * 3), 4 + pw * 2);
+    }
+    // Polvillo/impacto breve alrededor del punto de contacto.
+    const dust = 3 + Math.round(pw * 4);
+    for (let i = 0; i < dust; i++) {
+      if (this.smokeItems.length >= 120) this.smokeItems.shift();
+      this.smokeItems.push({
+        x: pos.x + (Math.random() - 0.5) * 0.55,
+        y: pos.y + 0.35 + (Math.random() - 0.5) * 0.35,
+        z: pos.z + (Math.random() - 0.5) * 0.45,
+        vx: (Math.random() - 0.5) * 2.2 + (side || 0) * 0.8,
+        vy: 0.5 + Math.random() * 1.1,
+        vz: (Math.random() - 0.5) * 1.4,
+        life: 0.16 + Math.random() * 0.16,
+        maxLife: 0.32,
+      });
+    }
   }
 
   crash(pos) {

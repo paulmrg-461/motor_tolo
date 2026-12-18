@@ -32,8 +32,9 @@ button { font-family: inherit; cursor: pointer; border: 0; }
 @keyframes speedSpin { to { transform: rotate(360deg); } }
 #hurtFlash {
   position: absolute; inset: 0; pointer-events: none; z-index: 5; opacity: 0;
-  background: radial-gradient(ellipse at center, transparent 35%, rgba(255,40,40,0.6) 100%);
-  transition: opacity 0.25s ease-out;
+  --hurt-alpha: 0.68;
+  background: radial-gradient(ellipse at center, rgba(255,60,45,0.06) 22%, rgba(255,40,40,var(--hurt-alpha)) 100%);
+  transition: opacity 0.28s ease-out;
 }
 #hurtFlash.active { opacity: 1; transition: none; }
 #lightningFlash {
