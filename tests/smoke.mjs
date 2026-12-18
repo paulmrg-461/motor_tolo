@@ -2160,6 +2160,110 @@ const elimTest = await p.evaluate(() => {
 });
 check('eliminación callejera: entrada en menú, HUD, último vuela, derrota del jugador y victoria de último en pie', elimTest.menu.elim && !elimTest.menu.cup && elimTest.menu.saved === true && !elimTest.menu.infoHidden && elimTest.menu.info.includes('ELIMINACIÓN CALLEJERA') && elimTest.menu.info.includes('30 s') && elimTest.menu.start.includes('ELIMINACIÓN') && elimTest.menu.active && !elimTest.menu.friendlyActive && elimTest.menu.splitDisabled && !elimTest.chip.hidden && elimTest.chip.text.includes('ELIMINA 12s') && elimTest.afterAi.victimDead && elimTest.afterAi.victimCrashed && elimTest.afterAi.elimCount === 1 && elimTest.afterAi.timer === 30 && elimTest.afterAi.state === 'race' && elimTest.afterAi.banner.includes('ELIMINADO') && elimTest.afterAi.alive === 5 && elimTest.deadNow.dead && elimTest.deadNow.crashed && elimTest.deadNow.eliminated && elimTest.deadNow.banner.includes('QUEDÁS FUERA') && elimTest.defeat.state === 'finished' && elimTest.defeat.results && elimTest.defeat.eliminated && elimTest.defeat.elimination && elimTest.defeat.emCount === 2 && elimTest.defeatUi.title.includes('ELIMINADO') && elimTest.defeatUi.kicker.includes('ELIMINACIÓN') && elimTest.defeatUi.sub.includes('QUEDASTE FUERA') && elimTest.win.state === 'finished' && elimTest.win.results && elimTest.win.place === 1 && !elimTest.win.eliminated && elimTest.win.elimination && !elimTest.win.newRecord && elimTest.win.bestSame && elimTest.win.emCount === 4 && elimTest.winUi.title.includes('ÚLTIMO EN PIE') && elimTest.winUi.kicker.includes('GANASTE') && elimTest.winUi.sub.includes('ÚLTIMO EN PIE') && !elimTest.restored.elim && !elimTest.restored.cup && elimTest.restored.friendlyActive && elimTest.restored.splitEnabled && elimTest.restored.savedElim === false && elimTest.restored.infoHidden, JSON.stringify(elimTest));
 
+// 11d) Modo FUGA CALLEJERA: 3 vidas de fuga, La Tomba persigue/resucita, arresto y escape con bonus
+const fugaTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, ui = T.ui;
+  g.toMenu(); g.selectRoute('mercayork');
+  document.getElementById('modeElim').click();
+  document.getElementById('modeFuga').click();
+  const menu = {
+    fuga: g.fugaMode, elim: g.eliminationMode, cup: g.cupMode,
+    saved: JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}').fugaMode,
+    info: document.getElementById('cupInfo').textContent.replace(/\s+/g, ' ').trim(),
+    infoHidden: document.getElementById('cupInfo').classList.contains('hidden'),
+    start: document.getElementById('startBtn').textContent,
+    active: document.getElementById('modeFuga').classList.contains('active'),
+    friendlyActive: document.getElementById('modeFriendly').classList.contains('active'),
+    splitDisabled: document.querySelector('#splitBtns [data-split="2"]').disabled,
+  };
+  const ctrl = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  g.debugControls = null; g.debugControlsLocal = null;
+  g.startRace(); g.state = 'race';
+  document.getElementById('countdown')?.classList.add('hidden');
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+  for (const r of g.ramps) { r.active = false; r.mesh.visible = false; }
+  for (const p of g.nitroPads) { p.active = false; p.mesh.visible = false; }
+  const pl = g.player, ais = g.racers.filter((r) => !r.isPlayer);
+  pl.distance = 900; pl.speed = 26; pl.x = 0; pl.crashed = false; pl.dead = false; pl.invuln = 0; pl.carCd = 9;
+  ais.forEach((r, i) => { r.distance = 300 + i * 40; r.speed = 20; r.x = (i - 2) * 2.5; r.crashed = false; r.dead = false; });
+  g.updateCop(0.05);
+  const copSpawn = {
+    active: !!(g.cop && g.cop.active), isCop: !!g.cop?.isCop, heat: g.heat,
+    lives: g.fugaLives, distance: g.cop?.distance, playerDist: pl.distance,
+  };
+  ui.updateHUD(g);
+  const chip = {
+    hidden: document.getElementById('hudFuga').classList.contains('hidden'),
+    text: document.getElementById('hudFuga').textContent,
+    heatHidden: document.getElementById('hudHeat').classList.contains('hidden'),
+    heatText: document.getElementById('hudHeat').textContent,
+  };
+  // Tumbar a La Tomba la vuelve a llamar en pocos segundos y mantiene el calor de fuga
+  g.crashCop(g.cop, pl, { heavy: true });
+  const copDown = { crashed: g.cop.crashed, heat: g.heat };
+  g.cop.crashTimer = 0.01;
+  const respawnFlag = g.updateCrashedState(g.cop, 0.05);
+  const copCooldown = { active: g.cop.active, cooldown: g.copCooldown, respawnFlag, heat: g.heat };
+  g.copCooldown = 0;
+  g.updateCop(0.02);
+  const copAgain = { active: !!(g.cop && g.cop.active) };
+  // Si la dejás muy atrás, La Tomba te vuelve a encontrar
+  pl.distance = 2000; g.cop.distance = 100; g.cop.speed = 20; g.cop.x = 0; pl.x = 0;
+  g.updateCop(0.01);
+  const catchUp = { active: g.cop.active, copDist: g.cop.distance, playerDist: pl.distance };
+  // Tres caídas por La Tomba: 3 -> 2 -> 1 -> 0 y quedás esposado
+  pl.distance = 900; pl.x = 0; pl.speed = 26; pl.crashed = false; pl.dead = false; pl.invuln = 0;
+  const c1 = { before: g.fugaLives };
+  g.crashRacer(pl, g.cop, { heavy: false });
+  c1.after = g.fugaLives; c1.crashed = pl.crashed; c1.dead = pl.dead; c1.banner = ui.lastEvent?.text || '';
+  g.respawnRacer(pl); pl.invuln = 0;
+  const c2 = { before: g.fugaLives };
+  g.crashRacer(pl, g.cop, { heavy: false });
+  c2.after = g.fugaLives; c2.dead = pl.dead;
+  g.respawnRacer(pl); pl.invuln = 0;
+  const c3 = { before: g.fugaLives };
+  g.crashRacer(pl, g.cop, { heavy: false });
+  c3.after = g.fugaLives; c3.crashed = pl.crashed; c3.dead = pl.dead; c3.arrested = g.fugaArrested;
+  c3.banner = ui.lastEvent?.text || ''; c3.toast = ui.lastToast?.text || '';
+  for (let i = 0; i < 60 && g.state === 'race'; i++) g.updateCrashedState(pl, 0.05);
+  const arrest = {
+    state: g.state, results: !!g.results, fuga: !!g.results?.fuga, eliminated: !!g.results?.eliminated,
+    fugaArrested: !!g.results?.fugaArrested, lives: g.results?.fugaLives,
+  };
+  if (g.results) ui.showResults(g.results);
+  const arrestUi = { title: document.getElementById('resultsTitle').textContent, kicker: document.getElementById('resultsKicker').textContent, sub: document.getElementById('resultsSub').textContent };
+  // Escapar llegando a la meta con vidas: +120 monedas y resultados de escape
+  g.toMenu(); g.startRace(); g.state = 'race';
+  document.getElementById('countdown')?.classList.add('hidden');
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  pl.crashed = false; pl.dead = false; pl.finished = false; pl.finishPlace = 0; pl.hp = pl.maxHp; pl.invuln = 5;
+  pl.distance = g.raceDistance - 0.5; pl.speed = 32; pl.x = 0;
+  g.updateRace(0.05, ctrl);
+  const escape = {
+    state: g.state, results: !!g.results, fuga: !!g.results?.fuga, eliminated: !!g.results?.eliminated,
+    lives: g.results?.fugaLives, bonus: g.results?.fugaBonus, coins: g.results?.coinsEarned,
+    newRecord: !!g.results?.newRecord,
+  };
+  if (g.results) ui.showResults(g.results);
+  const escapeUi = { title: document.getElementById('resultsTitle').textContent, kicker: document.getElementById('resultsKicker').textContent, sub: document.getElementById('resultsSub').textContent };
+  // Restaurar modo amistoso para las pruebas siguientes
+  g.toMenu(); g.setCupMode(false); ui.refreshMenu(); g.selectRoute('mercayork');
+  return {
+    menu, copSpawn, chip, copDown, copCooldown, copAgain, catchUp, c1, c2, c3,
+    arrest, arrestUi, escape, escapeUi,
+    restored: {
+      fuga: g.fugaMode, elim: g.eliminationMode, cup: g.cupMode,
+      friendlyActive: document.getElementById('modeFriendly').classList.contains('active'),
+      splitEnabled: !document.querySelector('#splitBtns [data-split="2"]').disabled,
+      saved: JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}').fugaMode,
+      infoHidden: document.getElementById('cupInfo').classList.contains('hidden'),
+    },
+  };
+});
+check('fuga callejera: modo en menú, La Tomba activa desde la largada, HUD de vidas, resucita y te vuelve a encontrar', fugaTest.menu.fuga && !fugaTest.menu.elim && !fugaTest.menu.cup && fugaTest.menu.saved === true && !fugaTest.menu.infoHidden && fugaTest.menu.info.includes('FUGA CALLEJERA') && fugaTest.menu.info.includes('3 VIDAS') && fugaTest.menu.start.includes('FUGA') && fugaTest.menu.active && !fugaTest.menu.friendlyActive && fugaTest.menu.splitDisabled && fugaTest.copSpawn.active && fugaTest.copSpawn.isCop && fugaTest.copSpawn.heat >= 3 && fugaTest.copSpawn.lives === 3 && !fugaTest.chip.hidden && fugaTest.chip.text.includes('FUGA') && fugaTest.chip.text.includes('3/3') && !fugaTest.chip.heatHidden && fugaTest.chip.heatText.includes('TOMBA') && fugaTest.copDown.crashed && fugaTest.copDown.heat >= 3 && fugaTest.copCooldown.respawnFlag && !fugaTest.copCooldown.active && fugaTest.copCooldown.cooldown > 1 && fugaTest.copCooldown.cooldown < 5 && fugaTest.copCooldown.heat >= 3 && fugaTest.copAgain.active && fugaTest.catchUp.active && fugaTest.catchUp.copDist > fugaTest.catchUp.playerDist - 40, JSON.stringify({ menu: fugaTest.menu, spawn: fugaTest.copSpawn, chip: fugaTest.chip, down: fugaTest.copDown, cd: fugaTest.copCooldown, catchUp: fugaTest.catchUp }));
+check('fuga callejera: 3 caídas con La Tomba terminan esposado y llegar a la meta con vidas da escape +120 monedas', fugaTest.c1.before === 3 && fugaTest.c1.after === 2 && fugaTest.c1.crashed && !fugaTest.c1.dead && fugaTest.c1.banner.includes('TOMBA TE ATRAPÓ') && fugaTest.c2.before === 2 && fugaTest.c2.after === 1 && !fugaTest.c2.dead && fugaTest.c3.before === 1 && fugaTest.c3.after === 0 && fugaTest.c3.crashed && fugaTest.c3.dead && fugaTest.c3.arrested && fugaTest.c3.banner.includes('ESPOSADO') && fugaTest.c3.toast.includes('CALABOZO') && fugaTest.arrest.state === 'finished' && fugaTest.arrest.results && fugaTest.arrest.fuga && fugaTest.arrest.eliminated && fugaTest.arrest.fugaArrested && fugaTest.arrest.lives === 0 && fugaTest.arrestUi.title.includes('ESPOSADO') && fugaTest.arrestUi.kicker.includes('FUGA CALLEJERA') && fugaTest.arrestUi.sub.includes('LA TOMBA TE ATRAPÓ') && fugaTest.escape.state === 'finished' && fugaTest.escape.results && fugaTest.escape.fuga && !fugaTest.escape.eliminated && fugaTest.escape.lives === 3 && fugaTest.escape.bonus === 120 && fugaTest.escape.coins >= 120 && !fugaTest.escape.newRecord && fugaTest.escapeUi.title.includes('ESCAPASTE') && fugaTest.escapeUi.kicker.includes('TE PERDIERON') && fugaTest.escapeUi.sub.includes('ESCAPASTE CON 3') && !fugaTest.restored.fuga && !fugaTest.restored.elim && !fugaTest.restored.cup && fugaTest.restored.friendlyActive && fugaTest.restored.splitEnabled && fugaTest.restored.saved === false && fugaTest.restored.infoHidden, JSON.stringify({ c1: fugaTest.c1, c2: fugaTest.c2, c3: fugaTest.c3, arrest: fugaTest.arrest, arrestUi: fugaTest.arrestUi, escape: fugaTest.escape, escapeUi: fugaTest.escapeUi, restored: fugaTest.restored }));
+
 // 12) Ruta nocturna y lluviosa se construyen sin errores
 const routes = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game;

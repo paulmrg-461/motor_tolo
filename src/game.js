@@ -104,7 +104,8 @@ function loadRecords(touchDefault = false) {
         playerStyle: PLAYER_STYLES[raw.playerStyle] ? raw.playerStyle : 'balanced',
         neon: NEON_BY_ID[raw.neon] ? raw.neon : 'off',
         localPlayers: Number.isInteger(raw.localPlayers) ? clamp(raw.localPlayers, 1, 4) : 1,
-        eliminationMode: raw.eliminationMode === true && raw.cupMode !== true,
+        eliminationMode: raw.eliminationMode === true && raw.cupMode !== true && raw.fugaMode !== true,
+        fugaMode: raw.fugaMode === true && raw.cupMode !== true && raw.eliminationMode !== true,
         coins: Number.isFinite(raw.coins) ? Math.max(0, Math.floor(raw.coins)) : 0,
         upgrades: {
           engine: Number.isInteger(raw.upgrades?.engine) ? clamp(raw.upgrades.engine, 0, MAX_UPGRADE_LEVEL) : 0,
@@ -141,7 +142,7 @@ function loadRecords(touchDefault = false) {
   } catch (e) { /* noop */ }
   return {
     races: 0, wins: 0, kos: 0, best: {}, riderWins: {},
-    lastRider: 0, lastRoute: ROUTES[0].id, difficulty: 'normal', palette: 0, bikeChoice: 'auto', playerStyle: 'balanced', neon: 'off', localPlayers: 1, eliminationMode: false,
+    lastRider: 0, lastRoute: ROUTES[0].id, difficulty: 'normal', palette: 0, bikeChoice: 'auto', playerStyle: 'balanced', neon: 'off', localPlayers: 1, eliminationMode: false, fugaMode: false,
     coins: 0, upgrades: { engine: 0, armor: 0, weapon: 0, nitro: 0 },
     settings: { music: 0.7, sfx: 0.85, voice: 0.95, subtitles: true, muted: false, autoAccel: !!touchDefault, autoAccelTouched: false },
     cups: 0, cupMode: false, cup: null, challengesDone: 0, challengeCoins: 0, xp: 0, nemesisWins: 0,
@@ -195,6 +196,10 @@ export class Game {
     const savedRoute = ROUTES.find((r) => r.id === this.records.lastRoute);
     this.cupMode = !!this.records.cupMode;
     this.cup = this.records.cup || null;
+    this.fugaMode = !!this.records.fugaMode && !this.cupMode && !this.eliminationMode;
+    this.fugaLives = 0;
+    this.fugaArrested = false;
+    if (this.fugaMode) this.localPlayersCount = 1;
     const cupRoute = this.cup?.active ? ROUTES.find((r) => r.id === CUP_ROUTES[this.cup.stage]) : null;
     this.route = cupRoute || savedRoute || ROUTES[0];
     this.routeId = this.route.id;
@@ -441,6 +446,7 @@ export class Game {
     this.netRoster = config.roster;
     this.cupMode = false;
     this.eliminationMode = false;
+    this.fugaMode = false;
     if (config.routeId && this.routeId !== config.routeId) {
       const route = ROUTES.find((r) => r.id === config.routeId);
       if (route) {
@@ -934,7 +940,8 @@ export class Game {
     if (this.copCooldown > 0) this.copCooldown -= dt;
     if (!this.cop || !this.cop.active) {
       if (this.state === 'race' && this.player && !this.player.finished &&
-          this.heat >= 2 && this.copCooldown <= 0) {
+          (this.fugaMode || this.heat >= 2) && this.copCooldown <= 0) {
+        if (this.fugaMode) this.heat = Math.max(3, this.heat || 0);
         this.spawnCop();
       }
       return;
@@ -969,6 +976,7 @@ export class Game {
     // dificultad: la tomba corre un poco más en duro
     if (this.difficulty === 'duro') targetSpeed *= 1.03;
     else if (this.difficulty === 'facil') targetSpeed *= 0.96;
+    if (this.fugaMode) targetSpeed *= 1.035;
     cop.boosting = Math.abs(diff) > 14 && cop.boost > 10;
     if (cop.boosting) cop.boost = Math.max(0, cop.boost - 22 * dt);
     else cop.boost = Math.min(100, cop.boost + 9 * dt);
@@ -981,11 +989,19 @@ export class Game {
     cop.steer = clamp((targetX - cop.x) * 0.7 + ((cop.x - oldX) / Math.max(dt, 0.001)) * 0.045, -1, 1);
     // si se queda muy atrás, pierde el rastro
     if (p.distance - cop.distance > 150) {
-      this.deactivateCop();
-      this.copCooldown = 8;
-      this.heat = Math.max(0, this.heat - 1);
-      this.ui?.toast?.('¡PERDISTE A LA TOMBA!', 'go');
-      return;
+      if (this.fugaMode) {
+        cop.distance = Math.max(0, p.distance - 12);
+        cop.x = clamp(p.x + side * 1.8, -limit, limit);
+        cop.speed = Math.max(p.speed + 2, 22);
+        cop.ramCd = Math.max(cop.ramCd, 1.0);
+        this.ui?.toast?.('🚔 ¡LA TOMBA TE VOLVIÓ A ENCONTRAR!', 'danger');
+      } else {
+        this.deactivateCop();
+        this.copCooldown = 8;
+        this.heat = Math.max(0, this.heat - 1);
+        this.ui?.toast?.('¡PERDISTE A LA TOMBA!', 'go');
+        return;
+      }
     }
     // embestida / intento de atrapar
     const dS = Math.abs(p.distance - cop.distance);
@@ -1029,7 +1045,7 @@ export class Game {
     if (attacker?.isPlayer) {
       this.stats.cops = (this.stats.cops || 0) + 1;
       this.advanceChallenge('kos', 1);
-      this.heat = Math.max(0, this.heat - 1);
+      this.heat = this.fugaMode ? Math.max(3, (this.heat || 0) - 1) : Math.max(0, this.heat - 1);
       this.audio.commentKill?.('La Tomba', attacker.cfg.full, this.time);
       this.audio.commentMomentum?.(attacker.cfg.name, this.time);
       this.ui?.toast?.('🚨 ¡TOMBA AL PISO!', 'ko');
@@ -1630,8 +1646,10 @@ export class Game {
     this.prepareChallenges();
     this.cameraShake = 0;
     this._hornCd = 0;
-    this.heat = 0;
+    this.heat = this.fugaMode ? 3 : 0;
     this.copCooldown = 0;
+    this.fugaLives = this.fugaMode ? 3 : 0;
+    this.fugaArrested = false;
     this._copSirenTimer = 0;
     this._copSide = 1;
     this.deactivateCop();
@@ -1664,6 +1682,7 @@ export class Game {
     this.ui?.setCountdown(3);
     this.ui?.toast?.('¡Abrance la carrera!', 'info');
     if (this.eliminationMode) this.ui?.eventBanner?.('💀 ELIMINACIÓN CALLEJERA: cada 30 s vuela el último', 'fury', 2400);
+    else if (this.fugaMode) this.ui?.eventBanner?.('🚔 FUGA CALLEJERA: escapá de La Tomba · 3 vidas de fuga', 'fury', 2600);
     else if (this.nemesis) this.ui?.eventBanner?.(`👑 NÉMESIS: ${this.nemesis.cfg.name} · vencelo para +120 🪙 y +80 XP`, 'gold', 2200);
     this.audio.setVenueAmbience(this.route.id);
     this.audio.voice?.venue?.(this.route.id);
@@ -1927,6 +1946,8 @@ export class Game {
     if (!on && this.cup?.active) { this.cup = null; this.records.cup = null; }
     this.eliminationMode = false;
     this.records.eliminationMode = false;
+    this.fugaMode = false;
+    this.records.fugaMode = false;
     this.cupMode = on;
     this.records.cupMode = on;
     this.records.cup = on ? (this.cup || null) : null;
@@ -1947,11 +1968,13 @@ export class Game {
     if (this.state !== 'menu') return false;
     on = !!on;
     if (on) {
-      // La eliminación es de un jugador: sale de copa y de pantalla dividida
+      // La eliminación es de un jugador: sale de copa, fuga y pantalla dividida
       this.cupMode = false;
       this.records.cupMode = false;
       this.cup = null;
       this.records.cup = null;
+      this.fugaMode = false;
+      this.records.fugaMode = false;
     }
     this.eliminationMode = on;
     this.records.eliminationMode = on;
@@ -1964,6 +1987,32 @@ export class Game {
     this.saveRecords();
     this.ui?.refreshMenu?.();
     this.ui?.toast?.(on ? '💀 ELIMINACIÓN CALLEJERA: cada 30 s vuela el último' : '🎯 MODO AMISTOSO', 'info');
+    return true;
+  }
+
+  setFugaMode(on) {
+    if (this.state !== 'menu') return false;
+    on = !!on;
+    if (on) {
+      // La fuga es de un jugador: sale de copa, eliminación y pantalla dividida
+      this.cupMode = false;
+      this.records.cupMode = false;
+      this.cup = null;
+      this.records.cup = null;
+      this.eliminationMode = false;
+      this.records.eliminationMode = false;
+    }
+    this.fugaMode = on;
+    this.records.fugaMode = on;
+    if (on && (this.localPlayersCount || 1) > 1) {
+      this.localPlayersCount = 1;
+      this.records.localPlayers = 1;
+      this.setupRacers();
+      this.setMenuVisibility();
+    }
+    this.saveRecords();
+    this.ui?.refreshMenu?.();
+    this.ui?.toast?.(on ? '🚔 FUGA CALLEJERA: escapá de La Tomba con 3 vidas de fuga' : '🎯 MODO AMISTOSO', 'info');
     return true;
   }
 
@@ -2044,7 +2093,7 @@ export class Game {
   }
 
   setLocalPlayers(count) {
-    if (this.state !== 'menu' || this.cupMode || this.eliminationMode) return false;
+    if (this.state !== 'menu' || this.cupMode || this.eliminationMode || this.fugaMode) return false;
     const touch = !!this.input?.touchDevice;
     const n = touch ? 1 : clamp(Math.floor(Number(count) || 1), 1, 4);
     this.localPlayersCount = n;
@@ -3129,7 +3178,8 @@ export class Game {
     if (r === this.cop) {
       if (r.crashTimer <= 0) {
         this.deactivateCop();
-        this.copCooldown = 11;
+        this.copCooldown = this.fugaMode ? 2.6 : 11;
+        if (this.fugaMode) this.heat = Math.max(3, this.heat || 0);
         return true;
       }
       return false;
@@ -3668,6 +3718,19 @@ export class Game {
 
   crashRacer(target, attacker, opts = {}) {
     if (!target || target.crashed) return;
+    if (this.fugaMode && target.isPlayer && attacker && attacker.isCop && !this.fugaArrested) {
+      this.fugaLives = Math.max(0, (this.fugaLives || 0) - 1);
+      if (this.fugaLives <= 0) {
+        this.fugaArrested = true;
+        this.heat = 4;
+        this.ui?.eventBanner?.('🚔 ¡ESPOSADO! LA TOMBA TE ATRAPÓ', 'fury', 2400);
+        this.ui?.toast?.('🚔 ¡FUGA TERMINADA! TE LLEVARON AL CALABOZO', 'danger');
+        opts = { ...opts, lethal: true, heavy: true };
+      } else {
+        this.ui?.eventBanner?.(`🚔 ¡TOMBA TE ATRAPÓ! TE QUEDAN ${this.fugaLives} VIDA${this.fugaLives === 1 ? '' : 'S'} DE FUGA`, 'fury', 2200);
+        this.ui?.toast?.(`🚔 ¡TE AGARRÓ LA TOMBA! TE QUEDAN ${this.fugaLives} VIDA${this.fugaLives === 1 ? '' : 'S'} DE FUGA`, 'danger');
+      }
+    }
     target.airborne = false; target.airY = 0; target.airVy = 0; target.airTime = 0; target.airMax = 0; target.padTurbo = 0;
     if (target.isLocal && !target.isPlayer) { target.combo = 0; target.comboTimer = 0; target.furyTimer = 0; }
     target.trickProgress = 0; target.trickDone = false;
@@ -3699,7 +3762,9 @@ export class Game {
       this.cameraShake = Math.max(this.cameraShake, opts.heavy ? 1.35 : 1.05);
       this.ui?.hurtFlash?.(opts.heavy ? 1.45 : 1.15);
       if (target.isPlayer) {
-        const deadMsg = '☠️ ¡TE MATARON! QUEDÁS FUERA DE LA CARRERA';
+        const deadMsg = this.fugaMode && this.fugaArrested
+          ? '🚔 ¡LA TOMBA TE ATRAPÓ! TE LLEVARON AL CALABOZO'
+          : '☠️ ¡TE MATARON! QUEDÁS FUERA DE LA CARRERA';
         const fallMsg = target.dead ? deadMsg : '¡CAÍSTE! VOLVÉS EN UN PAR DE SEGUNDOS';
         this.ui?.toast?.(opts.toast && !target.dead ? opts.toast : fallMsg, 'danger');
       }
@@ -3924,7 +3989,9 @@ export class Game {
     this._resultTimer = 0.7;
     this._resultShown = false;
     const prevBest = this.records.best?.[this.routeId];
-    const newRecord = !eliminated && !this.eliminationMode && (!prevBest || this.raceTime < prevBest.time);
+    const newRecord = !eliminated && !this.eliminationMode && !this.fugaMode && (!prevBest || this.raceTime < prevBest.time);
+    const fugaWin = this.fugaMode && !eliminated;
+    const fugaBonus = fugaWin ? 120 : 0;
     this.records.races = (this.records.races || 0) + 1;
     if (place === 1 && !eliminated) {
       this.records.wins = (this.records.wins || 0) + 1;
@@ -3963,7 +4030,7 @@ export class Game {
       (eliminated ? 25 : 60) + placeXp + (this.stats.kos || 0) * 22 +
       (this.stats.challengesDone || 0) * 35 + (this.stats.nearMisses || 0) * 4 +
       (this.stats.tramos || 0) * 15 + (this.stats.furyCount || 0) * 12 +
-      Math.floor(this.stats.driftTime || 0) * 3 + (this.stats.jumps || 0) * 6 + (this.stats.nitroPads || 0) * 4 + (this.stats.rams || 0) * 5 + (this.stats.perfectStarts || 0) * 8 + (this.stats.tricks || 0) * 10 + nemesisXp + (newRecord ? 30 : 0)
+      Math.floor(this.stats.driftTime || 0) * 3 + (this.stats.jumps || 0) * 6 + (this.stats.nitroPads || 0) * 4 + (this.stats.rams || 0) * 5 + (this.stats.perfectStarts || 0) * 8 + (this.stats.tricks || 0) * 10 + nemesisXp + (newRecord ? 30 : 0) + (fugaWin ? 45 : 0)
     ));
     const xpAfter = xpBefore + xpGained;
     const infoAfter = this.getRankInfo(xpAfter);
@@ -3974,7 +4041,7 @@ export class Game {
     const nearBonus = (this.stats.nearMisses || 0) * 10;
     const comboBonus = (this.comboMax || 0) * 8;
     const rutaCoins = this.stats.rutaCoins || 0;
-    const baseEarned = placeBonus + this.stats.kos * 25 + this.stats.hits * 3 + this.stats.pickups * 5 + rutaCoins + nearBonus + comboBonus + splitBonus + levelBonus + nemesisBonus + (newRecord ? 25 : 0);
+    const baseEarned = placeBonus + this.stats.kos * 25 + this.stats.hits * 3 + this.stats.pickups * 5 + rutaCoins + nearBonus + comboBonus + splitBonus + levelBonus + nemesisBonus + (newRecord ? 25 : 0) + fugaBonus;
     const coinsEarned = baseEarned + challengeCoins;
     this.records.coins = (this.records.coins || 0) + coinsEarned;
     this.saveRecords();
@@ -4013,6 +4080,10 @@ export class Game {
       localCount: this.localPlayers?.length || 1,
       elimination: !!this.eliminationMode,
       elimCount: this.elimCount || 0,
+      fuga: !!this.fugaMode,
+      fugaArrested: !!this.fugaArrested,
+      fugaLives: this.fugaMode ? (this.fugaLives || 0) : 0,
+      fugaBonus,
       net: !!this.netMode,
       netRole: this.netMode || null,
       netTransport: this.net?.transport || null,
@@ -4058,13 +4129,14 @@ export class Game {
     }
     if (eliminated) {
       this.ui?.setCountdown?.(0);
-      this.ui?.toast?.('☠️ QUEDASTE FUERA DE LA CARRERA', 'danger');
+      this.ui?.toast?.(this.fugaMode ? '🚔 ¡LA TOMBA TE ATRAPÓ! QUEDASTE ESPOSADO' : '☠️ QUEDASTE FUERA DE LA CARRERA', 'danger');
     } else {
       this.audio.goal?.();
       this.audio.whistle?.(true);
       this.audio.voice?.raceFinish?.(player.cfg.full, place, this.time);
       this.ui?.setCountdown?.(0);
-      if (this.results.cup?.complete && this.results.cup.champion) this.ui?.toast?.('🏆 ¡CAMPEÓN DE LA COPA DEL BARRIO!', 'go');
+      if (this.fugaMode) this.ui?.toast?.('🚔 ¡ESCAPASTE DE LA TOMBA! +120 🪙', 'go');
+      else if (this.results.cup?.complete && this.results.cup.champion) this.ui?.toast?.('🏆 ¡CAMPEÓN DE LA COPA DEL BARRIO!', 'go');
       else if (place === 1) this.ui?.toast?.('¡PRIMER PUESTO EN EL BARRIO!', 'go');
     }
   }
@@ -4184,6 +4256,9 @@ export class Game {
       elimination: !!this.eliminationMode,
       elimTimer: this.elimTimer || 0,
       elimCount: this.elimCount || 0,
+      fuga: !!this.fugaMode,
+      fugaLives: this.fugaLives || 0,
+      fugaArrested: !!this.fugaArrested,
       nemesis: this.nemesis ? {
         name: this.nemesis.cfg.name, short: this.nemesis.cfg.name.split(' ')[0],
         rank: this.nemesis.rank, dead: !!this.nemesis.dead, crashed: !!this.nemesis.crashed,

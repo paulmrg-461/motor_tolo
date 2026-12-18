@@ -573,7 +573,7 @@ export class NetManager {
   canStartHost() {
     const g = this.game;
     return this.role === 'host' && this.phase === 'lobby' && this.joinedClients() >= 1 &&
-      !g.cupMode && !g.eliminationMode && g.state === 'menu';
+      !g.cupMode && !g.eliminationMode && !g.fugaMode && g.state === 'menu';
   }
 
   _broadcastLobby() {
@@ -643,8 +643,8 @@ export class NetManager {
       this._setStatus('Esperá que se una al menos un jugador para arrancar en red.', true);
       return false;
     }
-    if (g.cupMode || g.eliminationMode) {
-      this._setStatus('En red solo se corre Carrera Rápida: salí de Copa o Eliminación.', true);
+    if (g.cupMode || g.eliminationMode || g.fugaMode) {
+      this._setStatus('En red solo se corre Carrera Rápida: salí de Copa, Eliminación o Fuga.', true);
       return false;
     }
     const roster = this._buildRoster();

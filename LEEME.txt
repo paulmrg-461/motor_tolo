@@ -107,6 +107,17 @@ FRASES DEL COMENTARISTA
   - Meta: "Por el medio, por el medio que Portilla ya no tiene remedio".
   - Palo, pavo, pepino, bocina, chancla, enfermera, golpes, KOs y mas.
 
+FUGA CALLEJERA (MODO 1 JUGADOR)
+  En el menu elegi el modo FUGA. La Tomba te persigue desde la largada
+  con 3 estrellas de calor y tenes 3 VIDAS DE FUGA (HUD: FUGA 3/3).
+  Cada vez que La Tomba te tira de la moto perdes una vida; si te quedas
+  sin vidas quedas ESPOSADO y fuera de carrera. Si la tumbas a golpes,
+  vuelve a aparecer a los pocos segundos; si la dejas muy atras, te
+  vuelve a encontrar; ademas corre un poco mas rapido. Si llegas a la
+  META con vidas de fuga, ESCAPAS y ganas +120 monedas y XP extra.
+  Es de a 1 jugador (sin pantalla dividida, copa ni eliminacion) y no
+  guarda record de tiempo de la ruta.
+
 ELIMINACION CALLEJERA (MODO 1 JUGADOR)
   En el menu elegi el modo ELIMINACION. Cada 30 segundos, el corredor que
   va ultimo sale despedido de la moto y queda fuera. El HUD muestra el

@@ -764,7 +764,7 @@ body.touch-mode .charge-head { font-size: 7px; margin-bottom: 2px; }
 body.touch-mode .charge-bar { height: 6px; }
 
 /* Copa del Barrio */
-.mode-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; margin-bottom: 6px; }
+.mode-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-bottom: 6px; }
 .mode-btn {
   padding: 6px 5px; border-radius: 8px; background: rgba(255,255,255,0.06);
   border: 1px solid rgba(255,255,255,0.13); color: #cfdbef; font-weight: 900; font-size: 9px; letter-spacing: 0.3px;
@@ -772,10 +772,15 @@ body.touch-mode .charge-bar { height: 6px; }
 .mode-btn.active { background: rgba(255,210,63,0.18); border-color: #ffd23f; color: #ffe486; }
 .mode-btn[data-mode="cup"].active { background: linear-gradient(180deg, rgba(255,180,60,0.28), rgba(255,110,50,0.18)); border-color: #ffbe6b; color: #fff2c8; }
 .mode-btn[data-mode="elim"].active { background: linear-gradient(180deg, rgba(255,70,60,0.34), rgba(140,20,30,0.28)); border-color: #ff6b5e; color: #ffe1db; box-shadow: 0 0 12px rgba(255,75,66,0.25); }
+.mode-btn[data-mode="fuga"].active { background: linear-gradient(180deg, rgba(60,120,255,0.35), rgba(180,30,50,0.26)); border-color: #6fa8ff; color: #e6f0ff; box-shadow: 0 0 12px rgba(70,130,255,0.3); }
+.hud-chip.fuga { color: #dbe9ff; border-color: rgba(100,155,255,0.65); background: linear-gradient(180deg, rgba(20,45,95,0.9), rgba(80,12,24,0.86)); font-variant-numeric: tabular-nums; }
+.menu-wrap.fuga-mode .split-row, .menu-wrap.fuga-mode .menu-hint { display: none; }
+.menu-wrap.fuga-mode .cup-info { margin-top: 4px; padding: 6px 8px; }
 .hud-chip.elim { color: #ffd0c8; border-color: rgba(255,100,80,0.65); background: rgba(90,14,16,0.82); font-variant-numeric: tabular-nums; }
 .hud-chip.elim.urgent { animation: elimBlink 0.55s steps(2, end) infinite; color: #fff; border-color: #ff6b5e; box-shadow: 0 0 12px rgba(255,75,66,0.55); }
 @keyframes elimBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 body.touch-mode .hud-chip.elim { font-size: 8px; padding: 4px 6px; }
+body.touch-mode .hud-chip.fuga { font-size: 8px; padding: 4px 6px; }
 .mode-row .mode-btn { padding-left: 3px; padding-right: 3px; }
 .mode-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 #menu.cup-mode #routeTabs, #menu.cup-mode #routeInfo { display: none; }

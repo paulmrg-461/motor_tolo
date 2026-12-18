@@ -66,7 +66,7 @@ export class UI {
       speedNum: $('speedNum'), hpFill: $('hpFill'), shieldFill: $('shieldFill'), hpText: $('hpText'),
       nitroFill: $('nitroFill'), weaponIcon: $('weaponIcon'), weaponName: $('weaponName'), weaponUses: $('weaponUses'),
       chargeMeter: $('chargeMeter'), chargeFill: $('chargeFill'), chargeLabel: $('chargeLabel'), chargePct: $('chargePct'),
-      distLeft: $('distLeft'), hudPos: $('hudPos'), hudTime: $('hudTime'), hudRoute: $('hudRoute'), hudHeat: $('hudHeat'), hudElim: $('hudElim'),
+      distLeft: $('distLeft'), hudPos: $('hudPos'), hudTime: $('hudTime'), hudRoute: $('hudRoute'), hudHeat: $('hudHeat'), hudElim: $('hudElim'), hudFuga: $('hudFuga'),
       riderCard: $('riderCard'), paletteRow: $('paletteRow'), routeTabs: $('routeTabs'),
       riderQuick: $('riderQuick'), riderCount: $('riderCount'),
       routeInfo: $('routeInfo'), diffRow: $('diffRow'), diffDesc: $('diffDesc'), muteBtn: $('muteBtn'),
@@ -147,6 +147,7 @@ export class UI {
     click('modeFriendly', () => g.setCupMode(false));
     click('modeCup', () => g.setCupMode(true));
     click('modeElim', () => g.setEliminationMode(true));
+    click('modeFuga', () => g.setFugaMode(true));
     this.el.cupInfo?.addEventListener('click', (e) => {
       if (e.target.closest('#abandonCupBtn')) {
         g.audio.unlock();
@@ -477,13 +478,18 @@ export class UI {
     const g = this.game;
     const cup = g.cup?.active ? g.cup : null;
     const elim = !!g.eliminationMode;
+    const fuga = !!g.fugaMode;
     this.el.menu?.classList.toggle('cup-mode', !!g.cupMode);
     const menuWrap = this.el.menu?.querySelector('.menu-wrap');
-    if (menuWrap) menuWrap.classList.toggle('elim-mode', elim);
-    const mf = $('modeFriendly'), mc = $('modeCup'), me = $('modeElim');
-    if (mf) mf.classList.toggle('active', !g.cupMode && !elim);
+    if (menuWrap) {
+      menuWrap.classList.toggle('elim-mode', elim);
+      menuWrap.classList.toggle('fuga-mode', fuga);
+    }
+    const mf = $('modeFriendly'), mc = $('modeCup'), me = $('modeElim'), mg = $('modeFuga');
+    if (mf) mf.classList.toggle('active', !g.cupMode && !elim && !fuga);
     if (mc) mc.classList.toggle('active', !!g.cupMode);
     if (me) me.classList.toggle('active', elim);
+    if (mg) mg.classList.toggle('active', fuga);
     const setDis = (el, dis) => { if (el) el.disabled = !!dis; };
     setDis($('riderPrev'), !!cup);
     setDis($('riderNext'), !!cup);
@@ -498,7 +504,8 @@ export class UI {
         ? `🏆 CONTINUAR COPA · FECHA ${cup.stage + 1}/${cup.totalStages || CUP_ROUTES.length} <small>ENTER</small>`
         : g.cupMode ? '🏆 ¡ARRANCÁ LA COPA! <small>ENTER</small>'
           : elim ? '💀 ¡ARRANCÁ LA ELIMINACIÓN! <small>ENTER</small>'
-            : '🔥 ¡ARRIBA AL ASFALTO! <small>ENTER</small>';
+            : fuga ? '🚔 ¡ARRANCÁ LA FUGA! <small>ENTER</small>'
+              : '🔥 ¡ARRIBA AL ASFALTO! <small>ENTER</small>';
     }
     if (!this.el.cupInfo) return;
     if (elim) {
@@ -507,6 +514,14 @@ export class UI {
         <div class="cup-head">💀 ELIMINACIÓN CALLEJERA <span>CADA 30 s · 1 JUGADOR</span></div>
         <div class="cup-track">El último de la carrera vuela por los aires. Si quedás último en pie, ganás.</div>
         <div class="cup-note">Modo de a 1 jugador (sin pantalla dividida ni copa). No guarda récord de tiempo de la ruta.</div>`;
+      return;
+    }
+    if (fuga) {
+      this.el.cupInfo.classList.remove('hidden');
+      this.el.cupInfo.innerHTML = `
+        <div class="cup-head">🚔 FUGA CALLEJERA <span>3 VIDAS · 1 JUGADOR</span></div>
+        <div class="cup-track">La Tomba te persigue desde la largada. Cada vez que te tire perdés una vida de fuga; si llegás a la meta con vidas, escapás y ganás +120 🪙.</div>
+        <div class="cup-note">Modo de a 1 jugador (sin pantalla dividida, copa ni eliminación). No guarda récord de tiempo de la ruta.</div>`;
       return;
     }
     if (!g.cupMode) {
@@ -579,7 +594,7 @@ export class UI {
       this.el.splitBtns.querySelectorAll('[data-split]').forEach((b) => {
         const val = Number(b.dataset.split);
         b.classList.toggle('active', val === n);
-        b.disabled = !!(g.cupMode || g.eliminationMode);
+        b.disabled = !!(g.cupMode || g.eliminationMode || g.fugaMode);
       });
     }
     const wrap = this.el.menu?.querySelector('.menu-wrap');
@@ -595,7 +610,7 @@ export class UI {
         this.el.splitInfo.innerHTML = `${rows}<span class="si-note">🎮 Mandos: cada mando conectado maneja un jugador (1° = P1, 2° = P2…). En Android se juega de a 1.</span>`;
       }
     }
-    if (!g.cupMode && !g.eliminationMode && this.el.startBtn) {
+    if (!g.cupMode && !g.eliminationMode && !g.fugaMode && this.el.startBtn) {
       this.el.startBtn.innerHTML = n > 1
         ? `🔥 ¡ARRIBA AL ASFALTO! · ${n} JUGADORES <small>ENTER</small>`
         : '🔥 ¡ARRIBA AL ASFALTO! <small>ENTER</small>';
@@ -968,7 +983,7 @@ export class UI {
           <div class="net-hint">Emparejá los equipos en Ajustes Bluetooth. En el otro teléfono: <b>EN RED → 🔵 Bluetooth → elegir este dispositivo</b>.</div>`;
       }
       const route = g.route;
-      const blocked = !!(g.cupMode || g.eliminationMode);
+      const blocked = !!(g.cupMode || g.eliminationMode || g.fugaMode);
       const canStart = net.canStartHost ? net.canStartHost() : joined >= 1;
       const startLabel = blocked
         ? 'SALÍ DE COPA / ELIMINACIÓN PARA CORRER EN RED'
@@ -984,7 +999,7 @@ export class UI {
           <h3>JUGADORES EN LA SALA (${players.length}/4)</h3>
           ${this._netPlayersHtml(players, -1)}
           ${joined < 1 ? '<div class="net-empty">Compartí tu IP o emparejá el Bluetooth y esperá que se una al menos 1 jugador.</div>' : ''}
-          ${blocked ? '<div class="net-warn">En red solo se corre Carrera Rápida: salí de Copa del Barrio o Eliminación para iniciar.</div>' : ''}
+          ${blocked ? '<div class="net-warn">En red solo se corre Carrera Rápida: salí de Copa del Barrio, Eliminación o Fuga para iniciar.</div>' : ''}
           <div class="net-host-actions">
             <button class="big-btn" data-net="start" ${canStart ? '' : 'disabled'}>${startLabel}</button>
             <button class="net-btn ghost" data-net="leave">🚪 CERRAR SALA</button>
@@ -1110,6 +1125,7 @@ export class UI {
     this.el.toastLayer.innerHTML = '';
     if (this.el.hudHeat) { this.el.hudHeat.classList.add('hidden'); this.el.hudHeat.classList.remove('active'); }
     this.el.hudElim?.classList.add('hidden');
+    this.el.hudFuga?.classList.add('hidden');
     this.el.speedFx?.classList.remove('fast', 'boost');
     this.el.comboTag?.classList.add('hidden');
     this.el.draftHint?.classList.add('hidden');
@@ -1155,6 +1171,7 @@ export class UI {
     this.el.driftTag?.classList.add('hidden');
     this.el.airTag?.classList.add('hidden');
     this.el.hudElim?.classList.add('hidden');
+    this.el.hudFuga?.classList.add('hidden');
     clearTimeout(this._lightsTimer);
     this.el.startLights?.classList.add('hidden');
     this.el.startLights?.classList.remove('go');
@@ -1259,10 +1276,19 @@ export class UI {
     } else if (res.elimination && res.eliminated) {
       kicker = 'ELIMINACIÓN CALLEJERA · QUEDASTE FUERA';
     }
+    if (res.fuga) {
+      if (res.eliminated) {
+        title = res.fugaArrested ? '🚔 ¡ESPOSADO!' : '☠️ ELIMINADO';
+        kicker = res.fugaArrested ? 'FUGA CALLEJERA · LA TOMBA TE ATRAPÓ' : 'FUGA CALLEJERA · CAÍSTE EN CARRERA';
+      } else {
+        title = '🚔 ¡ESCAPASTE!';
+        kicker = 'FUGA CALLEJERA · TE PERDIERON';
+      }
+    }
     if (res.net) kicker = `${kicker} · 📡 RED ${res.netTransport === 'bluetooth' ? 'BLUETOOTH' : 'WIFI'}`;
     $('resultsTitle').textContent = title;
     $('resultsKicker').textContent = kicker;
-    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙${res.rutaCoins ? ` <span style="color:#ffe28a">(incluye +${res.rutaCoins} 🪙 de ${res.coinPickups || 0} monedas en ruta)</span>` : ''}` : ''}${res.comboMax || res.nearMisses || res.jumps || res.nitroPads || res.rams || res.perfectStarts ? `<br><span style="color:#9fe7ff">RACHA MÁX x${res.comboMax || 0} · ROCES ${res.nearMisses || 0}${res.furyCount ? ` · 🔥 FURIA x${res.furyCount}` : ''}${res.jumps ? ` · 🛫 SALTOS ${res.jumps} · MEJOR AIRE ${(res.bestAir || 0).toFixed(1)} m` : ''}${res.nitroPads ? ` · ⚡ PLACAS ${res.nitroPads}` : ''}${res.rams ? ` · 💥 EMBESTIDAS ${res.rams}` : ''}${res.perfectStarts ? ' · 🟢 LARGADA PERFECTA' : ''}</span>` : ''}${res.elimination ? `<br><span style="color:#ffb37a">💀 ELIMINACIÓN CALLEJERA · ${res.eliminated ? 'QUEDASTE FUERA' : 'ÚLTIMO EN PIE'} · ${res.elimCount || 0} ELIMINADOS</span>` : ''}${res.nemesis ? `<br><span style="color:${res.nemesis.beaten ? '#ffe28a' : '#ff9d8b'}">👑 ${res.nemesis.beaten ? `NÉMESIS VENCIDO: ${res.nemesis.name} · +${res.nemesisBonus} 🪙 · +${res.nemesisXp} XP` : `EL NÉMESIS ${res.nemesis.name} TE GANÓ`}</span>` : ''}`;
+    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙${res.rutaCoins ? ` <span style="color:#ffe28a">(incluye +${res.rutaCoins} 🪙 de ${res.coinPickups || 0} monedas en ruta)</span>` : ''}` : ''}${res.comboMax || res.nearMisses || res.jumps || res.nitroPads || res.rams || res.perfectStarts ? `<br><span style="color:#9fe7ff">RACHA MÁX x${res.comboMax || 0} · ROCES ${res.nearMisses || 0}${res.furyCount ? ` · 🔥 FURIA x${res.furyCount}` : ''}${res.jumps ? ` · 🛫 SALTOS ${res.jumps} · MEJOR AIRE ${(res.bestAir || 0).toFixed(1)} m` : ''}${res.nitroPads ? ` · ⚡ PLACAS ${res.nitroPads}` : ''}${res.rams ? ` · 💥 EMBESTIDAS ${res.rams}` : ''}${res.perfectStarts ? ' · 🟢 LARGADA PERFECTA' : ''}</span>` : ''}${res.elimination ? `<br><span style="color:#ffb37a">💀 ELIMINACIÓN CALLEJERA · ${res.eliminated ? 'QUEDASTE FUERA' : 'ÚLTIMO EN PIE'} · ${res.elimCount || 0} ELIMINADOS</span>` : ''}${res.fuga ? `<br><span style="color:#9fc7ff">🚔 FUGA CALLEJERA · ${res.eliminated ? `LA TOMBA TE ATRAPÓ${res.fugaArrested ? ' · ESPOSADO' : ''}` : `ESCAPASTE CON ${res.fugaLives || 0} VIDA${(res.fugaLives || 0) === 1 ? '' : 'S'} · +${res.fugaBonus || 0} 🪙`}</span>` : ''}${res.nemesis ? `<br><span style="color:${res.nemesis.beaten ? '#ffe28a' : '#ff9d8b'}">👑 ${res.nemesis.beaten ? `NÉMESIS VENCIDO: ${res.nemesis.name} · +${res.nemesisBonus} 🪙 · +${res.nemesisXp} XP` : `EL NÉMESIS ${res.nemesis.name} TE GANÓ`}</span>` : ''}`;
     const rr = this.el.resultsRank || $('resultsRank');
     if (rr) {
       if (res.xpGained) {
@@ -1346,6 +1372,7 @@ export class UI {
       <div class="help-tip"><b>🎯 RETOS DEL BARRIO:</b> cada carrera trae 3 retos (combate, habilidad y meta) con recompensa en monedas. Progresan en el HUD y se cobran al cruzar la meta; también los ves en el menú y en resultados.</div>
       <div class="help-tip"><b>🪙 MONEDAS, SPRINT Y NITRO:</b> juntá las <b>monedas doradas</b> en líneas y arcos sobre la ruta: cada una suma +2 🪙 al premio final y +2 de nitro (el HUD muestra el contador). Al 92% de la ruta se dispara el <b>🔥 SPRINT FINAL</b>: +25 de nitro, aviso en pantalla y los rivales aprietan el acelerador. En el Taller podés mejorar también el <b>🔥 Nitro</b> (+12% recarga y -5% gasto por nivel).</div>
       <div class="help-tip"><b>👥 PANTALLA DIVIDIDA (PC / Linux / Windows):</b> en el menú, en <b>PANTALLA DIVIDIDA</b>, elegí <b>2, 3 o 4 jugadores</b> (la moto acelera con <b>W</b>/<b>↑</b>/<b>I</b>/<b>NUMPAD 8</b>). <b>P1:</b> W A S D · Q/E golpe · ESPACIO nitro · F bocina. <b>P2:</b> flechas · , y . golpe · SHIFT DER nitro · / bocina. <b>P3:</b> I/K acelerar-frenar, J/L girar · U/O golpe · Y nitro · H bocina. <b>P4:</b> NUMPAD 8/5/4/6 · 7/9 golpe · 0 nitro · + bocina. También podés conectar <b>mandos</b>: cada mando maneja un jugador en orden (1° = P1, 2° = P2…). La carrera termina cuando todos los jugadores locales cruzan la meta o quedan eliminados.</div>
+      <div class="help-tip"><b>🚔 FUGA CALLEJERA:</b> modo de 1 jugador. La Tomba te persigue desde la largada con 3 estrellas de calor y tenés <b>3 vidas de fuga</b> (HUD <b>🚔 FUGA · 3/3</b>). Cada vez que La Tomba te hace caer perdés una vida; si te quedás sin vidas quedás <b>esposado</b> y fuera de carrera. Si la tumbás, vuelve a aparecer a los pocos segundos; si la dejás atrás, te vuelve a encontrar. Si llegás a la meta con vidas de fuga, <b>escapás</b> y ganás <b>+120 🪙</b> y XP extra. No se combina con copa, eliminación ni pantalla dividida y no guarda récord de tiempo.</div>
       <div class="help-tip"><b>💀 ELIMINACIÓN CALLEJERA:</b> modo de 1 jugador. Cada <b>30 segundos</b> el corredor que va <b>último</b> sale despedido de la moto y queda fuera; el contador aparece en el HUD (💀 ELIMINA). Si sos el <b>último en pie</b> ganás la prueba; si quedás último, quedás eliminado. No guarda récord de tiempo de la ruta y no se combina con copa ni pantalla dividida.</div>
       <div class="help-tip"><b>🏍️ MOTOS CON STATS PROPIAS:</b> elegí tu moto en el garaje y mirá su bonus (pasá el mouse por cada botón). <b>AUTO</b> usa stats neutras; <b>🏎️ Deportiva:</b> +5% velocidad, +2% aceleración, -2% giro; <b>🤖 Futurista:</b> +20% recarga de nitro, -2% velocidad; <b>🏍️ SV650:</b> +12% giro, +8% aceleración, -4% velocidad; <b>🛵 Crucero:</b> +18 vida, +10% aguante, -5% velocidad; <b>⚙️ Chopper:</b> +9% velocidad punta, -10% giro. Se aplican a todos los jugadores locales en pantalla dividida.</div>
       <div class="help-tip"><b>🔦 NEÓN BAJO LA MOTO:</b> en el garaje elegí el color de la luz neón que brilla bajo tu moto (OFF, CIAN, ROJO, VERDE, VIOLETA, ORO o ROSA). Queda guardada, se pule con el nitro/FURIA y se aplica a todos los jugadores locales en pantalla dividida.</div>
@@ -1564,6 +1591,11 @@ export class UI {
       this.el.hudElim.classList.toggle('hidden', !showElim);
       this.el.hudElim.classList.toggle('urgent', showElim && h.state === 'race' && (h.elimTimer || 0) <= 5);
       if (showElim) this.el.hudElim.textContent = `💀 ELIMINA ${Math.max(0, h.elimTimer || 0).toFixed(0)}s`;
+    }
+    if (this.el.hudFuga) {
+      const showFuga = !!h.fuga && (h.state === 'race' || h.state === 'countdown');
+      this.el.hudFuga.classList.toggle('hidden', !showFuga);
+      if (showFuga) this.el.hudFuga.textContent = `🚔 FUGA · ${Math.max(0, h.fugaLives || 0)}/3`;
     }
     this.el.hudRoute.textContent = `${h.route.name} · ${DIFFICULTIES[game.difficulty].label} · T${h.tramo || 1}/4${h.finalSprint ? ' · 🔥 SPRINT' : ''}`;
     if (this.el.hudNet) {
