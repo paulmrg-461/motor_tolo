@@ -521,6 +521,10 @@ export class GameAudio {
     return this.voice ? this.voice.copDown(now) : false;
   }
 
+  commentCopHit(now, item = 'objeto', attacker = null) {
+    return this.voice ? this.voice.copHit(now, item, attacker) : false;
+  }
+
   commentDraft(now) {
     return this.voice ? this.voice.draft(now) : false;
   }

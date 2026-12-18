@@ -3587,7 +3587,12 @@ export class Game {
           }
         }
       }
-      this.audio.commentHit?.(this.time, w.id === 'chancla' ? 'chancla' : null, target.cfg.full, racer.cfg.full);
+      if (target.isCop) {
+        const copItem = w.id === 'fists' ? 'puñetazo' : (w.name || 'objeto');
+        this.audio.commentCopHit?.(this.time, copItem, racer.cfg.full);
+      } else {
+        this.audio.commentHit?.(this.time, w.id === 'chancla' ? 'chancla' : null, target.cfg.full, racer.cfg.full);
+      }
       if (target.isPlayer) {
         this.cameraShake = Math.max(this.cameraShake, 0.58 + (w.knock || 0) * 0.13 + charge * 0.22 + Math.min(0.35, dmg / 80));
         this.ui?.hurtFlash?.(0.8 + Math.min(0.55, hitForce * 0.22));

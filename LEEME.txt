@@ -106,6 +106,10 @@ FRASES DEL COMENTARISTA
   - Orilla: "Por la orilla, por la orilla, que se recupere Portilla".
   - Meta: "Por el medio, por el medio que Portilla ya no tiene remedio".
   - Palo, pavo, pepino, bocina, chancla, enfermera, golpes, KOs y mas.
+  - Cuando le pegas a La Tomba con un objeto: "¡Al tombo le metieron el
+    [objeto] por el ortega!", "¡Al tombo le desfrangullaron el ortencio!",
+    "¡Metele el [objeto] por el Ortega al tombo!" y "¡Dale al tombo por el
+    Anuel doble A!".
   - Cuando cae La Tomba: "¡Pilas que nos cayeron los Tomson!",
     "¡Duro con los aguacates!", "¡Tombos desgraciados infelices!" y mas.
 
@@ -331,6 +335,9 @@ RUTAS (8) — 41 a 55 km, 10 a 15 minutos por carrera
   Tuquerres: montanas con nieve en la cima y aire frio (55,02 km).
 
 INTERFAZ Y AJUSTES
+  - LOGO RENOVADO: el menu, la pantalla de carga y el icono nativo muestran
+    una moto deportiva en caballito con el piloto y un PEPINO gigante en la
+    mano, sobre un atardecer del barrio (fuente en assets/logo-motor-tolo.svg).
   - Garaje: lista rapida agrupada por equipos, flechas, contador 1/42 y stats,
     sin numeros de corredor; incluye a Negro Espanta La Virgen.
   - Ajustes (⚙): volumenes de musica, efectos y voz; subtitulos y silencio.

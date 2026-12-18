@@ -144,6 +144,18 @@ const COP_DOWN_LINES = [
   '¡Tombos desgraciados infelices, se les acabó la fiesta!',
 ];
 
+const COP_HIT_LINES = [
+  '¡Al tombo le metieron el {o} por el ortega!',
+  '¡Al tombo le desfrangullaron el ortencio!',
+  '¡Metele el {o} por el Ortega al tombo!',
+  '¡Dale al tombo por el Anuel doble A!',
+  '¡Al tombo le metieron el {o} por el ortencio!',
+  '¡Metele el {o} por el ortega, tombo desgraciado!',
+  '¡Dale al tombo por el Anuel doble A con el {o}!',
+  '¡Al tombo le desfrangullaron el ortencio con el {o}!',
+  '¡{k} le metió el {o} al tombo por el Ortega!',
+];
+
 const FAT_POSSESSION_LINES = [
   'No le encuentran el rotico del culo al gordo',
   'Maten a ese hijueputa',
@@ -349,6 +361,8 @@ export class Commentator {
     this.lastFatPossession = -99;
     this.lastCop = -99;
     this.lastCopDown = -99;
+    this.lastCopHit = -99;
+    this.lastCopHit = -99;
     this.lastDraft = -99;
     this.lastHit = -99;
     this.lastGoal = -99;
@@ -585,6 +599,7 @@ export class Commentator {
     this.lastFatPossession = -99;
     this.lastCop = -99;
     this.lastCopDown = -99;
+    this.lastCopHit = -99;
     this.lastDraft = -99;
     this.lastHit = -99;
     this.lastGoal = -99;
@@ -868,6 +883,16 @@ export class Commentator {
     if (now - this.lastCopDown < 3.0) return false;
     const ok = this.say(this._pick(COP_DOWN_LINES), { priority: 3, rate: 1.12, pitch: 0.86 });
     if (ok) this.lastCopDown = now;
+    return ok;
+  }
+
+  copHit(now, item = 'objeto', attacker = null) {
+    if (now - this.lastCopHit < 1.7) return false;
+    const line = this._pick(COP_HIT_LINES)
+      .replace('{o}', item || 'objeto')
+      .replace('{k}', attacker || 'alguien');
+    const ok = this.say(line, { priority: 2, rate: 1.14, pitch: 0.82 });
+    if (ok) this.lastCopHit = now;
     return ok;
   }
 

@@ -91,6 +91,23 @@ const boot = await p.evaluate(() => {
 check('arranque, menú y pantalla de carga', boot.loadingHidden && boot.state === 'menu' && boot.menuVisible && boot.hudHidden, JSON.stringify({ state: boot.state, menu: boot.menuVisible }));
 check('6 motos 3D con pilotos GLB, luces y garaje completo', boot.racers === 6 && boot.playerIsVitor && !boot.fallback && boot.bikes3d && boot.glows && boot.worldDecor && boot.routeTabs === 8 && boot.palettes === 9 && boot.diffs === 3 && boot.touchBtns === 8 && boot.riderCard.includes('Vitor Tolo'), JSON.stringify({ racers: boot.racers, tabs: boot.routeTabs, pal: boot.palettes, world: boot.worldDecor }));
 check('el menú muestra solo la moto del jugador', boot.playerVisible && boot.menuRivalsHidden && boot.trafficHiddenMenu);
+const logoCheck = await p.evaluate(() => {
+  const logos = [...document.querySelectorAll('.brand-mascot')];
+  const menuLogo = document.querySelector('.logo-mascot');
+  const bg = menuLogo ? getComputedStyle(menuLogo).backgroundImage : '';
+  return {
+    count: logos.length,
+    bg: bg.includes('data:image/svg+xml'),
+    menuHas: !!menuLogo,
+    loadingHas: !!document.querySelector('.load-mascot'),
+    aria: logos.every((el) => /pepino/i.test(el.getAttribute('aria-label') || '')),
+    w: menuLogo ? menuLogo.getBoundingClientRect().width : 0,
+    h: menuLogo ? menuLogo.getBoundingClientRect().height : 0,
+    title: document.querySelector('.logo h1')?.textContent || '',
+    tagline: document.querySelector('.load-tagline')?.textContent || '',
+  };
+});
+check('logo renovado: moto con piloto y pepino en la mano en menú y pantalla de carga', logoCheck.count === 2 && logoCheck.bg && logoCheck.menuHas && logoCheck.loadingHas && logoCheck.aria && logoCheck.w >= 40 && Math.abs(logoCheck.w - logoCheck.h) < 2 && logoCheck.title.includes('MOTOR') && logoCheck.tagline.includes('CARRERA'), JSON.stringify(logoCheck));
 
 // 2) Cambiar piloto, pintura y ruta desde la interfaz
 const garage = await p.evaluate(() => {
@@ -1750,6 +1767,11 @@ const voiceCheck = await p.evaluate(() => {
   out.copDownPool = copDownPool;
   out.copDownWrapper = typeof g.audio.commentCopDown === 'function';
   out.copDownBeforeKill = killBeforeCopDown;
+  let copHitPool = [];
+  v._pick = (arr) => { if (Array.isArray(arr) && arr.some((x) => String(x).includes('{o}') && String(x).toLowerCase().includes('tombo'))) copHitPool = arr.slice(); return arr[0]; };
+  out.copHit = line(() => { v.lastCopHit = -99; v.copHit(100, 'Palo Grueso', 'Vitor Tolo'); });
+  out.copHitPool = copHitPool;
+  out.copHitWrapper = typeof g.audio.commentCopHit === 'function';
   const methods = ['possession', 'hit', 'pickup', 'kill', 'save', 'bird', 'streaker', 'venue', 'nurse', 'lightning', 'dribble', 'lowHealth', 'fatPossession', 'carryWing', 'carryGoal', 'counter', 'pared', 'momentum', 'mood', 'goal', 'fart', 'dog', 'sponsor'];
   out.allMethods = methods.every((m) => typeof v[m] === 'function');
   out.wrappers = ['commentRaceStart', 'commentRaceFinish', 'commentFatPossession', 'commentCarryWing', 'commentCarryGoal', 'commentCounter', 'commentPared', 'commentMomentum', 'commentMood', 'commentHit', 'commentKill', 'commentPickup', 'commentNurse', 'commentSave', 'commentCop', 'commentDraft'].every((m) => typeof g.audio[m] === 'function');
@@ -1764,6 +1786,54 @@ check('frases nuevas de impacto: Anuel doble A, gonorrea, desfrangullao, Anastas
 const copDownNeedles = ['Tomson', 'aguacates', 'Tombos desgraciados infelices'];
 const missingCopDown = copDownNeedles.filter((ph) => !(voiceCheck.copDownPool || []).some((line) => String(line).toLowerCase().includes(ph.toLowerCase())));
 check('frases cuando caen los tombos: Pilas que nos cayeron los Tomson, Duro con los aguacates y Tombos desgraciados infelices', voiceCheck.copDown.includes('Tomson') && voiceCheck.copDownWrapper && voiceCheck.copDownBeforeKill.includes('hospital') && voiceCheck.copDownPool.length >= 3 && missingCopDown.length === 0, JSON.stringify({ copDown: voiceCheck.copDown, pool: voiceCheck.copDownPool.length, missing: missingCopDown }));
+const copHitNeedles = [
+  'Al tombo le metieron el Palo Grueso por el ortega',
+  'Al tombo le desfrangullaron el ortencio',
+  'Metele el Palo Grueso por el Ortega al tombo',
+  'Dale al tombo por el Anuel doble A',
+];
+const missingCopHit = copHitNeedles.filter((ph) => !(voiceCheck.copHitPool || []).some((line) => String(line).replace('{o}', 'Palo Grueso').replace('{k}', 'Vitor Tolo').toLowerCase().includes(ph.toLowerCase())));
+check('frases al pegarle a los tombos: objeto por el ortega/ortencio, Metele por el Ortega y Dale por el Anuel doble A', voiceCheck.copHit.includes('Palo Grueso') && voiceCheck.copHit.includes('tombo') && voiceCheck.copHitWrapper && voiceCheck.copHitPool.length >= 6 && missingCopHit.length === 0, JSON.stringify({ copHit: voiceCheck.copHit, pool: voiceCheck.copHitPool.length, missing: missingCopHit }));
+
+// Golpear a La Tomba con un objeto dispara la frase específica del tombo
+const copHitGame = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player, v = g.audio.voice;
+  const origSay = v.say, origPick = v._pick;
+  const said = [];
+  v.say = (t) => { said.push(t); return true; };
+  v._pick = (arr) => arr[0];
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.deadT = 0; r._deadFinished = false;
+  };
+  g.state = 'race';
+  for (const r of g.racers) { if (r !== pl) { r.distance = 1600; r.x = -6; revive(r); } }
+  revive(pl);
+  pl.distance = 700; pl.x = 0; pl.speed = 26; pl.hp = pl.maxHp; pl.shield = 0; pl.carCd = 9;
+  pl.weapon = 'chancla'; pl.uses = 8; g.attachWeapon(pl);
+  pl.attackCd = 0; pl.attackCharging = false; pl.attackAnim = 0; pl.attackSide = 1;
+  g.copCooldown = 0; g.heat = 2;
+  if (!g.cop) g.createCop();
+  g.cop.active = true; g.cop.crashed = false; g.cop.dead = false; g.cop.hp = g.cop.maxHp;
+  const cop = g.cop;
+  cop.group.visible = true; cop.distance = pl.distance + 0.3; cop.x = pl.x + 1.1; cop.speed = 25; cop.invuln = 0;
+  v.lastCopHit = -99;
+  said.length = 0;
+  const hitOk = g.attemptAttack(pl, 1, 1, 0.1);
+  const out = {
+    hitOk, copHpDrop: cop.maxHp - cop.hp, said: said.slice(), phrase: said[0] || '',
+    genericNotUsed: !said.some((l) => l.includes('Tomson')),
+  };
+  v.say = origSay; v._pick = origPick;
+  g.deactivateCop(); g.heat = 0; g.copCooldown = 9;
+  pl.weapon = 'fists'; pl.uses = Infinity; g.attachWeapon(pl);
+  pl.attackCd = 0; pl.attackAnim = 0; pl.attackSide = 0; pl.attackCharging = false;
+  pl.distance = 700; pl.x = 0; pl.speed = 26; pl.hp = pl.maxHp; revive(pl);
+  cop.distance = 1600; cop.x = -6; revive(cop); cop.hp = cop.maxHp;
+  g.state = 'race';
+  return out;
+});
+check('al golpear a La Tomba con un arma sale la frase del tombo con el objeto usado', copHitGame.hitOk && copHitGame.copHpDrop > 0 && copHitGame.said.length >= 1 && copHitGame.phrase.includes('Chancla') && copHitGame.phrase.toLowerCase().includes('tombo') && copHitGame.phrase.toLowerCase().includes('ortega') && copHitGame.genericNotUsed, JSON.stringify(copHitGame));
 
 // Subtítulos en pantalla al hablar el comentarista
 const subtitle = await p.evaluate(() => {
