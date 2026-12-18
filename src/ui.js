@@ -7,6 +7,7 @@ import {
   UPGRADES, UPGRADE_COSTS, MAX_UPGRADE_LEVEL, CUP_ROUTES, CUP_POINTS,
 } from './const.js';
 import { BIKE_PALETTES } from './game.js';
+import { BIKE_MODEL_INFO } from './bikeModels.js';
 
 const $ = (id) => document.getElementById(id);
 const hexCss = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0').slice(-6);
@@ -75,6 +76,7 @@ export class UI {
       furyTag: $('furyTag'), furyTime: $('furyTime'), furyBar: $('furyBar'),
       menuChallenges: $('menuChallenges'), resultsChallenges: $('resultsChallenges'), progressWrap: $('progressWrap'),
       menuRank: $('menuRank'), resultsRank: $('resultsRank'), driftTag: $('driftTag'), driftTime: $('driftTime'),
+      bikeModelRow: $('bikeModelRow'), bikeModelName: $('bikeModelName'),
     };
 
     this.bindEvents();
@@ -148,6 +150,8 @@ export class UI {
     });
     const muteEl = $('muteToggle');
     if (muteEl) muteEl.addEventListener('change', () => g.setSetting('muted', muteEl.checked));
+    const autoEl = $('autoAccelToggle');
+    if (autoEl) autoEl.addEventListener('change', () => g.setSetting('autoAccel', autoEl.checked));
     this.el.upgradeContent?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-up]');
       if (!btn || btn.disabled) return;
@@ -272,6 +276,23 @@ export class UI {
     });
   }
 
+  renderBikeModels() {
+    const g = this.game;
+    const el = this.el.bikeModelRow;
+    if (!el) return;
+    el.innerHTML = BIKE_MODEL_INFO.map((m) => {
+      const active = (g.bikeChoice || 'auto') === m.id ? ' active' : '';
+      const dis = g.cup?.active ? ' disabled' : '';
+      return `<button class="bike-btn${active}" data-bike="${m.id}" title="${m.sub}"${dis}>${m.label}</button>`;
+    }).join('');
+    el.querySelectorAll('[data-bike]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        g.audio.unlock();
+        if (!g.selectBikeModel(btn.dataset.bike)) g.audio.ui();
+      });
+    });
+  }
+
   renderRouteTabs() {
     const g = this.game;
     this.el.routeTabs.innerHTML = ROUTES.map((r) => `
@@ -322,6 +343,7 @@ export class UI {
     setDis(this.el.riderQuick, !!cup);
     document.querySelectorAll('#routeTabs .route-tab').forEach((b) => setDis(b, !!g.cupMode));
     document.querySelectorAll('#diffRow .diff-btn').forEach((b) => setDis(b, !!cup));
+    document.querySelectorAll('#bikeModelRow .bike-btn').forEach((b) => setDis(b, !!cup));
     if (this.el.startBtn) {
       this.el.startBtn.innerHTML = cup
         ? `🏆 CONTINUAR COPA · FECHA ${cup.stage + 1}/${cup.totalStages || CUP_ROUTES.length} <small>ENTER</small>`
@@ -358,6 +380,7 @@ export class UI {
 
   refreshMenu() {
     this.renderRiderCard();
+    this.renderBikeModels();
     this.renderRouteTabs();
     this.renderDifficulties();
     this.renderCupMode();
@@ -454,6 +477,8 @@ export class UI {
     if (subs) subs.checked = st.subtitles !== false;
     const mt = $('muteToggle');
     if (mt) mt.checked = !!st.muted;
+    const auto = $('autoAccelToggle');
+    if (auto) auto.checked = st.autoAccel === true;
   }
 
   openSettings() {
@@ -599,7 +624,7 @@ export class UI {
     }
     $('resultsTitle').textContent = title;
     $('resultsKicker').textContent = kicker;
-    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙` : ''}${res.comboMax || res.nearMisses ? `<br><span style="color:#9fe7ff">RACHA MÁX x${res.comboMax || 0} · ROCES ${res.nearMisses || 0}${res.furyCount ? ` · 🔥 FURIA x${res.furyCount}` : ''}</span>` : ''}`;
+    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙` : ''}${res.comboMax || res.nearMisses ? `<br><span style="color:#9fe7ff">RACHA MÁX x${res.comboMax || 0} · ROCES ${res.nearMisses || 0}${res.furyCount ? ` · 🔥 FURIA x${res.furyCount}` : ''}</span>` : ''}${res.nemesis ? `<br><span style="color:${res.nemesis.beaten ? '#ffe28a' : '#ff9d8b'}">👑 ${res.nemesis.beaten ? `NÉMESIS VENCIDO: ${res.nemesis.name} · +${res.nemesisBonus} 🪙 · +${res.nemesisXp} XP` : `EL NÉMESIS ${res.nemesis.name} TE GANÓ`}</span>` : ''}`;
     const rr = this.el.resultsRank || $('resultsRank');
     if (rr) {
       if (res.xpGained) {
@@ -677,6 +702,7 @@ export class UI {
       <div class="help-tip"><b>RUTAS LARGAS (10-15 MIN):</b> las carreras duran 41-55 km, divididas en <b>4 tramos</b>; cada tramo superado te da +10 monedas y un empujón de nitro. Cuidado con el tráfico pesado y los <b>baches</b>: los hondos te hacen volar de la moto y los superficiales te merman la velocidad. Esquivarlos también hace la diferencia.</div>
       <div class="help-tip"><b>🔥 FURIA CALLEJERA:</b> si armás una racha de <b>x4</b>, entrás en FURIA durante 7 segundos: +35% de daño, +6% velocidad máxima, más recarga de nitro y llama dorada. Golpeá seguido para mantenerla.</div>
       <div class="help-tip"><b>🎯 RETOS DEL BARRIO:</b> cada carrera trae 3 retos (combate, habilidad y meta) con recompensa en monedas. Progresan en el HUD y se cobran al cruzar la meta; también los ves en el menú y en resultados.</div>
+      <div class="help-tip"><b>👑 NÉMESIS Y GARAJE:</b> en cada carrera hay un <b>NÉMESIS</b> (el rival más fuerte, marcado con ★ en la pista): si lo tumbás o terminás delante de él ganás <b>+120 🪙 y +80 XP</b>. En el garaje podés elegir tu <b>modelo de moto</b> entre 5 modelos GLB + AUTO, y en Ajustes activar <b>auto-acelerar</b>.</div>
       <div class="help-tip"><b>🏎️ DERRAPE Y RANGO:</b> frená y doblá fuerte a más de 65 km/h para <b>derrapar</b>: mantenés mejor la velocidad, inclinás más la moto, sumás nitro y avanza el reto de derrape. Cada carrera te da <b>XP</b> para subir de rango (Novato → Callejero → Matón → Pistolero → Leyenda → Rey del Asfalto) con monedas extra por nivel.</div>
       <div class="help-tip" style="opacity:.78"><b>CRÉDITOS 3D:</b> motos de Poly by Google, Paul Spooner y jeremy vía Poly Pizza (CC BY 4.0); pilotos Quaternius (CC0).</div>
       <div class="help-tip"><b>MANDO:</b> RT acelerar, LT frenar, stick manejar, X/B golpear izquierda/derecha, A nitro, Y bocina.</div>`;
@@ -704,7 +730,7 @@ export class UI {
         <div class="res-stat"><b>${rec.kos || 0}</b><span>KOs TOTALES</span></div>
       </div>
       <div class="coins-row">${rank.icon} <b>${rank.rank.toUpperCase()} · NIVEL ${rank.level}</b> · ${rank.current}/${rank.need} XP · XP TOTAL ${rec.xp || 0}</div>
-      <div class="coins-row">🪙 <b>${rec.coins || 0}</b> MONEDAS EN EL BOLSILLO · 🏆 ${rec.cups || 0} COPA${(rec.cups || 0) === 1 ? '' : 'S'} GANADA${(rec.cups || 0) === 1 ? '' : 'S'} · ✅ ${rec.challengesDone || 0} RETO${(rec.challengesDone || 0) === 1 ? '' : 'S'} · mejoras: ⚙️ ${rec.upgrades?.engine || 0}/5 · 🛡️ ${rec.upgrades?.armor || 0}/5 · 💪 ${rec.upgrades?.weapon || 0}/5</div>
+      <div class="coins-row">🪙 <b>${rec.coins || 0}</b> MONEDAS EN EL BOLSILLO · 🏆 ${rec.cups || 0} COPA${(rec.cups || 0) === 1 ? '' : 'S'} GANADA${(rec.cups || 0) === 1 ? '' : 'S'} · 👑 ${rec.nemesisWins || 0} NÉMESIS VENCIDO${(rec.nemesisWins || 0) === 1 ? '' : 'S'} · ✅ ${rec.challengesDone || 0} RETO${(rec.challengesDone || 0) === 1 ? '' : 'S'} · mejoras: ⚙️ ${rec.upgrades?.engine || 0}/5 · 🛡️ ${rec.upgrades?.armor || 0}/5 · 💪 ${rec.upgrades?.weapon || 0}/5</div>
       <h3 style="margin:4px 0 4px;color:#ffd23f;font-size:12px;letter-spacing:1px">MEJORES TIEMPOS</h3>${bestRows}
       <h3 style="margin:10px 0 4px;color:#ffd23f;font-size:12px;letter-spacing:1px">VICTORIAS POR PILOTO</h3>${riderRows}`;
     this.el.recordsModal.classList.remove('hidden');
@@ -942,7 +968,14 @@ export class UI {
     if (this.el.challengeHud) {
       const list = game.challenges || [];
       if (list.length) {
-        const html = list.map((c) => `
+        const nem = h.nemesis;
+        const nemRow = nem ? `
+          <div class="nemesis-row${nem.beaten ? ' done' : ''}">
+            <span class="ch-ic">👑</span>
+            <span class="ch-txt">NÉMESIS: ${nem.name}</span>
+            <span class="ch-prog">${nem.beaten ? 'VENCIDO' : `${nem.rank}°`}</span>
+          </div>` : '';
+        const html = nemRow + list.map((c) => `
           <div class="challenge-row${c.done ? ' done' : ''}${c.failed ? ' failed' : ''}">
             <span class="ch-ic">${c.icon}</span>
             <span class="ch-txt">${c.label}</span>
@@ -995,9 +1028,9 @@ export class UI {
     const html = list.map((r, i) => {
       const hpPct = Math.max(0, Math.min(100, (r.hp / r.maxHp) * 100));
       const accent = r.isPlayer ? '#ffd23f' : hexCss(r.cfg.bikeColor);
-      return `<div class="leader-row${r.isPlayer ? ' me' : ''}${r.crashed ? ' down' : ''}${r.dead ? ' dead' : ''}" style="--accent:${accent}">
+      return `<div class="leader-row${r.isPlayer ? ' me' : ''}${r.crashed ? ' down' : ''}${r.dead ? ' dead' : ''}${r.isNemesis ? ' nemesis' : ''}" style="--accent:${accent}">
         <span class="lr-pos">${r.finished ? r.finishPlace : i + 1}</span>
-        <span class="lr-name">${r.cfg.name.split(' ')[0]}</span>
+        <span class="lr-name">${r.isNemesis ? '👑 ' : ''}${r.cfg.name.split(' ')[0]}</span>
         <span class="lr-hp"><i style="width:${hpPct.toFixed(0)}%"></i></span>
       </div>`;
     }).join('');

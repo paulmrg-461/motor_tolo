@@ -89,6 +89,15 @@ TRAFICO PESADO Y BACHES
   merman la velocidad y los hondos te tiran de la moto. Tambien afectan a
   los rivales y a la IA, que intenta esquivarlos.
 
+GARAJE, AUTO-ACELERAR Y NEMESIS
+  - MOTO: en el garaje elegi entre AUTO o 5 modelos GLB: Deportiva,
+    Futurista, SV650, Crucero y Chopper. Conserva tu pintura y se guarda.
+  - AUTO-ACELERAR: en Ajustes activalo para que la moto acelere sola
+    (frenas con S o el boton de freno). Queda guardado.
+  - NEMESIS: cada carrera marca al rival mas fuerte con estrella en la
+    pista y corona en la tabla/HUD. Si lo derribas o terminas delante de
+    el, ganas +120 monedas y +80 XP. El HUD muestra su puesto o VENCIDO.
+
 DERRAPE Y RANGO (XP)
   - DERRAPE: frena (S) y dobla fuerte (A/D) a mas de 65 km/h. La moto
     frena mucho menos, gira mas cerrado, se inclina mas, levanta humo y

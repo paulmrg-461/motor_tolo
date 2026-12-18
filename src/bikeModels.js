@@ -310,3 +310,13 @@ export function createBikeInstance(modelId, color = 0xe8352f, accent = 0xffd23f)
 export function getBikeDef(id) {
   return DEFS[id] || null;
 }
+
+
+export const BIKE_MODEL_INFO = [
+  { id: 'auto', label: 'AUTO', sub: 'Según el piloto', icon: '🎲' },
+  { id: 'sport_red', label: 'DEPORTIVA', sub: 'Deportiva roja clásica', icon: '🏎️' },
+  { id: 'sport_futuristic', label: 'FUTURISTA', sub: 'Deportiva negra y celeste', icon: '🤖' },
+  { id: 'naked_blue', label: 'SV650', sub: 'Naked azul ágil', icon: '🏍️' },
+  { id: 'cruiser_blue', label: 'CRUCERO', sub: 'Crucero clásico cromado', icon: '🛵' },
+  { id: 'chopper_yellow', label: 'CHOPPER', sub: 'Chopper de horquilla larga', icon: '⚙️' },
+];

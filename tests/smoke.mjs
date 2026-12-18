@@ -114,6 +114,29 @@ const garage = await p.evaluate(() => {
 check('garaje: Andres Bravolas seleccionable (gordo y moreno)', garage.rider === 3 && garage.name === 'Andres Bravolas' && garage.bodyType === 'fat' && garage.size === 'big' && garage.skin === 0x7a4a33 && garage.card.includes('Andres Bravolas') && garage.card.includes('GORDITO'), JSON.stringify({ rider: garage.name, body: garage.bodyType, size: garage.size }));
 check('garaje: pintura de moto y ruta aplicadas', garage.blue === 0x2f6df6 && garage.route.id === 'palogrande' && garage.route.name === 'PALO GRANDE' && garage.route.world && garage.hiddenRivals && garage.routeInfo.includes('PALO GRANDE'), JSON.stringify(garage.route));
 
+// 2a) Selector de modelo de moto en el garaje
+const bikePick = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game;
+  g.selectRider(0); g.selectPalette(0);
+  const btns = document.querySelectorAll('#bikeModelRow .bike-btn').length;
+  document.querySelector('#bikeModelRow [data-bike="chopper_yellow"]').click();
+  const after1 = {
+    choice: g.bikeChoice, rec: g.records.bikeChoice,
+    saved: JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}').bikeChoice,
+    model: g.player.bike.modelId,
+    active: document.querySelector('#bikeModelRow .bike-btn.active')?.dataset.bike,
+  };
+  document.querySelector('#bikeModelRow [data-bike="sport_futuristic"]').click();
+  const after2 = { model: g.player.bike.modelId };
+  g.selectPalette(2);
+  const blue = g.player.group.userData.bike.bodyMat.color.getHex();
+  g.selectPalette(0);
+  document.querySelector('#bikeModelRow [data-bike="auto"]').click();
+  const afterAuto = { choice: g.bikeChoice, model: g.player.bike.modelId };
+  return { btns, after1, after2, blue, afterAuto };
+});
+check('garaje: selector de moto (5 modelos GLB + AUTO) cambia la moto, se pinta y se guarda', bikePick.btns === 6 && bikePick.after1.choice === 'chopper_yellow' && bikePick.after1.rec === 'chopper_yellow' && bikePick.after1.saved === 'chopper_yellow' && bikePick.after1.model === 'chopper_yellow' && bikePick.after1.active === 'chopper_yellow' && bikePick.after2.model === 'sport_futuristic' && bikePick.blue === 0x2f6df6 && bikePick.afterAuto.choice === 'auto' && bikePick.afterAuto.model === 'sport_red', JSON.stringify(bikePick));
+
 // Volver a Vitor, rojo automático y MercaYork para las pruebas de carrera
 await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game;
@@ -233,6 +256,7 @@ const uiUx = await p.evaluate(() => {
     voice: document.getElementById('volVoice').value,
     subs: document.getElementById('subsToggle').checked,
     muted: document.getElementById('muteToggle').checked,
+    auto: document.getElementById('autoAccelToggle').checked,
   };
   const vm = document.getElementById('volMusic');
   vm.value = '40'; vm.dispatchEvent(new Event('input', { bubbles: true }));
@@ -250,6 +274,14 @@ const uiUx = await p.evaluate(() => {
   sub.checked = false; sub.dispatchEvent(new Event('change', { bubbles: true }));
   const subOff = g.records.settings.subtitles;
   sub.checked = true; sub.dispatchEvent(new Event('change', { bubbles: true }));
+  const auto = document.getElementById('autoAccelToggle');
+  auto.checked = true; auto.dispatchEvent(new Event('change', { bubbles: true }));
+  const autoOn = {
+    flag: g.autoAccel, rec: g.records.settings.autoAccel,
+    saved: JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}').settings.autoAccel,
+  };
+  auto.checked = false; auto.dispatchEvent(new Event('change', { bubbles: true }));
+  const autoOff = { flag: g.autoAccel, rec: g.records.settings.autoAccel };
   document.getElementById('settingsXBtn').click();
   const sClosed = document.getElementById('settingsModal').classList.contains('hidden');
   vm.value = '70'; vm.dispatchEvent(new Event('input', { bubbles: true }));
@@ -257,9 +289,9 @@ const uiUx = await p.evaluate(() => {
   const footer = [...document.querySelectorAll('.menu-footer .ghost-btn')].map((b) => b.textContent);
   const tip = document.getElementById('loadingTip').textContent;
   const unMutedAfter = g.audio.muted === false && g.records.settings.subtitles === true && Math.abs(g.records.settings.music - 0.7) < 0.001;
-  return { diffDuro, diffNormal, sOpen, defaults, music40, muted, subOff, sClosed, hintText, footer, tip, unMutedAfter };
+  return { diffDuro, diffNormal, sOpen, defaults, music40, muted, subOff, sClosed, hintText, footer, tip, unMutedAfter, autoOn, autoOff };
 });
-check('UI/UX: ajustes de volumen, subtítulos y silencio persistentes', uiUx.sOpen && uiUx.defaults.music === '70' && uiUx.defaults.sfx === '85' && uiUx.defaults.voice === '95' && uiUx.defaults.subs === true && uiUx.music40.setting === 0.4 && uiUx.music40.label === '40' && uiUx.muted.audio && uiUx.muted.btn.includes('OFF') && uiUx.muted.pauseBtn.includes('OFF') && uiUx.muted.saved === true && uiUx.subOff === false && uiUx.sClosed && uiUx.unMutedAfter, JSON.stringify({ defaults: uiUx.defaults, music40: uiUx.music40, muted: uiUx.muted, subOff: uiUx.subOff }));
+check('UI/UX: ajustes de volumen, subtítulos, auto-acelerar y silencio persistentes', uiUx.sOpen && uiUx.defaults.music === '70' && uiUx.defaults.sfx === '85' && uiUx.defaults.voice === '95' && uiUx.defaults.subs === true && uiUx.defaults.auto === false && uiUx.music40.setting === 0.4 && uiUx.music40.label === '40' && uiUx.muted.audio && uiUx.muted.btn.includes('OFF') && uiUx.muted.pauseBtn.includes('OFF') && uiUx.muted.saved === true && uiUx.subOff === false && uiUx.sClosed && uiUx.unMutedAfter && uiUx.autoOn.flag && uiUx.autoOn.rec === true && uiUx.autoOn.saved === true && !uiUx.autoOff.flag && uiUx.autoOff.rec === false, JSON.stringify({ defaults: uiUx.defaults, music40: uiUx.music40, muted: uiUx.muted, subOff: uiUx.subOff, autoOn: uiUx.autoOn }));
 check('UI/UX: dificultad explicada, pistas de control y pie con ajustes', uiUx.diffDuro.includes('rapidísimos') && uiUx.diffNormal.includes('pareja') && uiUx.hintText.includes('W A S D') && uiUx.hintText.includes('nitro') && uiUx.footer.length === 5 && uiUx.footer.some((t) => t.includes('AYUDA')) && uiUx.footer.some((t) => t.includes('AJUSTES')) && uiUx.tip.trim().length > 5, JSON.stringify({ footer: uiUx.footer, tip: uiUx.tip }));
 
 // 4) Carrera: cuenta regresiva, aceleración, velocidad y HUD
@@ -308,6 +340,23 @@ await p.evaluate(() => {
   for (const c of g.traffic) { c.active = false; c.group.visible = false; }
   for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
 });
+
+// 5a) Auto-acelerar: con el ajuste activo la moto acelera sin tocar acelerador
+const autoDrive = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  g.debugControls = null;
+  g.setSetting('autoAccel', true);
+  g.state = 'race';
+  pl.crashed = false; pl.dead = false; pl.finished = false; pl.distance = 100; pl.x = 0; pl.speed = 0; pl.steer = 0;
+  pl.hp = pl.maxHp; pl.attackCharging = false; pl.slowTimer = 0; pl.stunTimer = 0;
+  for (let i = 0; i < 20; i++) g.update(0.05);
+  const out = { speed: pl.speed, distance: pl.distance, auto: g.autoAccel };
+  g.setSetting('autoAccel', false);
+  g.debugControls = { accel: false, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  T.ui.updateHUD(g);
+  return out;
+});
+check('ajuste auto-acelerar: acelera solo sin mantener tecla', autoDrive.auto && autoDrive.speed > 5 && autoDrive.distance > 100, JSON.stringify(autoDrive));
 
 // 5) Manejo lateral y barrera
 const steer = await p.evaluate(() => {
@@ -773,6 +822,54 @@ const driftTest = await p.evaluate(() => {
 check('derrape: frena menos y desliza más al doblar, da nitro y se ve en el HUD', driftTest.during.drifting && driftTest.during.driftTime > 0.2 && driftTest.during.speedDrop > 0 && driftTest.during.speedDrop < 5 && driftTest.during.xMove > 0.3 && driftTest.during.boost > 40 && driftTest.during.hud && driftTest.during.hudTime > 0.2 && !driftTest.hud.hidden && driftTest.hud.text.includes('s') && driftTest.after.drifts === 1 && driftTest.after.driftStat > 1.0 && driftTest.after.boostBonus >= 1 && driftTest.hudAfterHidden && !driftTest.normalBrake.drifting && driftTest.normalBrake.speed < 27, JSON.stringify(driftTest));
 check('rango callejero: la XP sube de nivel y de nombre de rango', driftTest.ranks[0].level === 1 && driftTest.ranks[1].level === 2 && driftTest.ranks[2].level > driftTest.ranks[1].level && driftTest.ranks[3].level > driftTest.ranks[2].level && driftTest.ranks[0].rank !== driftTest.ranks[3].rank && driftTest.ranks.every((r) => r.need > 0 && r.icon), JSON.stringify(driftTest.ranks.map((r) => ({ lvl: r.level, rank: r.rank, cur: r.current, need: r.need }))));
 
+// 7g) Némesis del Barrio
+const nemesisTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.deadT = 0; r._deadFinished = false;
+    r.slowTimer = 0; r.stunTimer = 0; r.attackCharging = false;
+  };
+  g.state = 'menu';
+  g.selectRider(0);
+  const nem = g.nemesis;
+  const basic = {
+    has: !!nem, isNem: !!nem?.isNemesis,
+    others: g.racers.filter((r) => !r.isPlayer && r !== nem).every((r) => !r.isNemesis),
+  };
+  g.startRace(); g.state = 'race';
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+  T.ui.updateHUD(g);
+  const row = document.querySelector('#challengeHud .nemesis-row');
+  const hud = {
+    row: !!row, text: row?.textContent || '',
+    rows: document.querySelectorAll('#challengeHud .challenge-row').length,
+  };
+  revive(pl);
+  pl.hp = pl.maxHp; pl.distance = 320; pl.x = 0; pl.speed = 26; pl.weapon = 'palo'; pl.uses = 6; g.attachWeapon(pl);
+  pl.attackCd = 0; pl.attackCharging = false; g.furyTimer = 0; g.combo = 0; g.comboTimer = 0; g.prepareChallenges();
+  g._nemesisDownByPlayer = false; g.nemesisBeaten = false;
+  revive(nem);
+  nem.hp = nem.maxHp; nem.shield = 0; nem.x = pl.x + 1.05; nem.distance = pl.distance; nem.speed = 24; nem.finished = false;
+  const hit = g.attemptAttack(pl, 1);
+  const down = {
+    hit, crashed: nem.crashed, downFlag: g._nemesisDownByPlayer === true,
+    event: T.ui.lastEvent?.text || '',
+  };
+  T.ui.updateHUD(g);
+  down.hudAfter = document.querySelector('#challengeHud .nemesis-row')?.textContent || '';
+  // dejar todo limpio: revivir némesis, soltar arma y retos
+  revive(nem); nem.hp = nem.maxHp; nem.shield = 0; nem.distance = pl.distance + 20;
+  g._nemesisDownByPlayer = false; g.nemesisBeaten = false;
+  pl.weapon = 'fists'; pl.uses = Infinity; g.attachWeapon(pl); pl.attackCd = 0; pl.attackCharging = false;
+  pl.distance = 320; pl.x = 0; pl.speed = 26; revive(pl); pl.hp = pl.maxHp;
+  g.furyTimer = 0; g.combo = 0; g.comboTimer = 0; g.prepareChallenges(); g.state = 'race';
+  T.ui.updateHUD(g);
+  return { basic, hud, down, nemName: nem.cfg.name };
+});
+check('némesis del barrio: rival marcado, fila en HUD y derribo por el jugador', nemesisTest.basic.has && nemesisTest.basic.isNem && nemesisTest.basic.others && nemesisTest.hud.row && nemesisTest.hud.text.includes('NÉMESIS') && nemesisTest.hud.rows === 3 && nemesisTest.down.hit && nemesisTest.down.crashed && nemesisTest.down.downFlag && nemesisTest.down.event.includes('NÉMESIS') && nemesisTest.down.hudAfter.includes('VENCIDO'), JSON.stringify(nemesisTest));
+
 check('entrada de golpe: mantener carga y soltar/tocar rápido dispara el golpe', heavyTest.inputFlow.press1 && heavyTest.inputFlow.hold2 && heavyTest.inputFlow.release3 && heavyTest.inputFlow.tap4, JSON.stringify(heavyTest.inputFlow));
 
 // 8) Bonche con auto de tráfico y frases en español (originales)
@@ -1146,9 +1243,13 @@ const finish = await p.evaluate(() => {
   res.xpAfter = g.results?.xpAfter || 0;
   res.levelAfter = g.results?.levelAfter || 0;
   res.rankName = g.results?.rankName || '';
+  res.nemesisWon = !!g.results?.nemesis?.beaten;
+  res.nemesisBonus = g.results?.nemesisBonus || 0;
+  res.nemesisName = g.results?.nemesis?.name || '';
   res.levelBonus = g.results?.levelBonus || 0;
   const savedRec = JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}');
   res.xpSaved = savedRec.xp || 0;
+  res.nemesisWinsSaved = savedRec.nemesisWins || 0;
   res.savedHasBest = savedRec.best?.mercayork?.time > 0;
   res.coinsEarned = g.results?.coinsEarned || 0;
   res.coinsTotal = savedRec.coins || 0;
@@ -1170,7 +1271,7 @@ const finish = await p.evaluate(() => {
   res.menuRank = document.getElementById('menuRank').textContent;
   return res;
 });
-check('llegada a la meta, resultados, récords y vuelta al menú', finish.state === 'finished' && finish.finished && finish.place >= 1 && finish.hasResults && finish.racesDelta === 1 && finish.saved && finish.modalOpen && finish.podium && finish.title.length > 3 && finish.statsText.includes('TIEMPO') && finish.boardRows === 6 && finish.challengeRows === 3 && finish.challengesCount === 3 && finish.coinsEarned > 0 && finish.coinsTotal === 320 + finish.coinsEarned && finish.challengeCoins >= 0 && finish.xpGained > 0 && finish.xpSaved === finish.xpAfter && finish.levelAfter >= 1 && finish.rankName.length > 3 && !finish.rankHidden && finish.rankText.includes('XP') && finish.rankText.includes('NIVEL') && finish.menuRank.includes('NV') && finish.menuRank.includes('XP') && finish.subText.includes('🪙') && finish.subText.includes('RACHA MÁX') && finish.comboMax >= 2 && finish.nearMisses >= 1 && finish.upgradesSaved && finish.retryState === 'countdown' && finish.resultsClosed && finish.menuState === 'menu' && finish.menuVisible && finish.rivalsHidden, JSON.stringify({ state: finish.state, place: finish.place, title: finish.title, retry: finish.retryState }));
+check('llegada a la meta, resultados, récords y vuelta al menú', finish.state === 'finished' && finish.finished && finish.place >= 1 && finish.hasResults && finish.racesDelta === 1 && finish.saved && finish.modalOpen && finish.podium && finish.title.length > 3 && finish.statsText.includes('TIEMPO') && finish.boardRows === 6 && finish.challengeRows === 3 && finish.challengesCount === 3 && finish.coinsEarned > 0 && finish.coinsTotal === 320 + finish.coinsEarned && finish.challengeCoins >= 0 && finish.xpGained > 0 && finish.xpSaved === finish.xpAfter && finish.levelAfter >= 1 && finish.rankName.length > 3 && !finish.rankHidden && finish.rankText.includes('XP') && finish.rankText.includes('NIVEL') && finish.menuRank.includes('NV') && finish.menuRank.includes('XP') && finish.nemesisWon && finish.nemesisBonus === 120 && finish.nemesisName.length > 3 && finish.nemesisWinsSaved >= 1 && finish.subText.includes('NÉMESIS') && finish.subText.includes('🪙') && finish.subText.includes('RACHA MÁX') && finish.comboMax >= 2 && finish.nearMisses >= 1 && finish.upgradesSaved && finish.retryState === 'countdown' && finish.resultsClosed && finish.menuState === 'menu' && finish.menuVisible && finish.rivalsHidden, JSON.stringify({ state: finish.state, place: finish.place, title: finish.title, retry: finish.retryState }));
 
 // 11b) Copa del Barrio: 4 fechas, puntos, tabla persistente, campeón y nueva copa
 const cupTest = await p.evaluate(() => {

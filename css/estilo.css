@@ -701,18 +701,19 @@ body.touch-mode .hud-chip { padding: 4px 7px; font-size: 10px; }
 
 /* Ajuste fino del menú de escritorio para que entre completo sin scroll */
 @media (min-width: 761px) and (min-height: 641px) {
-  #menu { padding-top: 8px; padding-bottom: 8px; }
-  .menu-wrap { max-height: calc(100vh - 12px); padding-top: 0; padding-bottom: 2px; }
-  .logo h1 { font-size: clamp(40px, 5vw, 62px); }
-  .logo p { margin: 6px 0 7px; }
-  .logo-meta { margin-bottom: 8px; }
-  .panel { padding: 8px 12px 10px; margin-bottom: 7px; }
-  .rider-bio { min-height: 0; margin-bottom: 4px; }
-  .palette-label { margin-top: 6px; }
+  #menu { padding-top: 6px; padding-bottom: 6px; }
+  .menu-wrap { max-height: calc(100vh - 10px); padding-top: 0; padding-bottom: 1px; }
+  .logo h1 { font-size: clamp(38px, 4.8vw, 58px); }
+  .logo p { margin: 5px 0 5px; }
+  .logo-meta { margin-bottom: 6px; }
+  .panel { padding: 7px 11px 8px; margin-bottom: 5px; }
+  .rider-bio { min-height: 0; margin-bottom: 3px; }
+  .palette-label { margin-top: 4px; }
+  .bike-picker { margin-top: 4px; }
   .menu-actions { margin-top: 0; }
-  .big-btn { padding: 11px 16px; }
-  .menu-hint { margin: 6px 0 1px; }
-  .menu-footer { margin-top: 7px; }
+  .big-btn { padding: 10px 16px; }
+  .menu-hint { margin: 4px 0 0; }
+  .menu-footer { margin-top: 5px; }
 }
 
 /* Barra de golpe cargado */
@@ -828,3 +829,27 @@ body.touch-mode .charge-bar { height: 6px; }
 }
 .drift-tag b { color: #ffd23f; font-variant-numeric: tabular-nums; margin-left: 4px; }
 body.touch-mode .drift-tag { font-size: 9px; padding: 3px 7px; }
+
+/* ---------- Selector de moto ---------- */
+.bike-picker { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.bike-label { font-size: 8px; font-weight: 900; letter-spacing: 1px; color: #8496b8; flex: 0 0 auto; }
+.bike-model-row { display: flex; gap: 3px; flex: 1; min-width: 0; }
+.bike-btn {
+  flex: 1; min-width: 0; padding: 4px 2px; border-radius: 6px; background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.13); color: #dce6fa; font-weight: 900; font-size: 7.4px;
+  letter-spacing: 0.1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.bike-btn.active { background: rgba(255,210,63,0.18); border-color: #ffd23f; color: #ffe486; }
+.bike-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+body.touch-mode .bike-btn { font-size: 7px; padding: 3px 2px; }
+/* némesis en HUD */
+.nemesis-row {
+  display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 8px;
+  background: rgba(72,36,6,0.8); border: 1px solid rgba(255,190,107,0.62);
+  font-size: 9.5px; font-weight: 900; color: #fff0c8; text-shadow: 0 1px 2px #000;
+}
+.nemesis-row .ch-ic { font-size: 13px; flex: 0 0 auto; }
+.nemesis-row .ch-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nemesis-row .ch-prog { font-size: 8.5px; color: #ffd23f; font-variant-numeric: tabular-nums; }
+.nemesis-row.done { border-color: rgba(99,245,154,0.65); background: rgba(22,62,34,0.82); color: #ddffea; }
+.nemesis-row.done .ch-prog { color: #63f59a; }
