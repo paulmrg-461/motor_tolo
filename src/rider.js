@@ -245,23 +245,26 @@ export function createRider(cfg, fit = null) {
   mount.userData.heldWeapon = null;
   mount.userData.weaponSide = 1;
   // Auto-ajuste: si el piloto (sobre todo los chiquitos) no alcanza el
-  // manubrio, se corre un poco hacia el tanque hasta que las manos llegan.
-  for (let pass = 0; pass < 4; pass++) {
-    let worst = 0;
+  // manubrio, se corre hacia el tanque. Además dejamos un margen de codo
+  // flexionado (~87% del alcance) para que no se vea de brazos estirados.
+  for (let pass = 0; pass < 10; pass++) {
+    let worst = -1e9;
     for (const pair of [[arms.left, ik.gripL], [arms.right, ik.gripR]]) {
       const arm = pair[0];
       if (!arm) continue;
       const g = leanToModel(new THREE.Vector3(), pair[1], mount, ik);
       const tgt = barTargetFor(new THREE.Vector3(), arm, g);
-      const need = tgt.distanceTo(arm.shoulder) - (arm.L1 + arm.L2 - 0.008);
+      const comfort = (arm.L1 + arm.L2) * 0.87;
+      const need = tgt.distanceTo(arm.shoulder) - comfort;
       if (need > worst) worst = need;
     }
-    if (worst <= 0.006) break;
+    if (worst <= 0.004) break;
     model.position.z -= worst * scale * 1.15;
     ik.modelPos.copy(model.position);
   }
+  ik.baseModelPos = model.position.clone();
   // Pose inicial: manos sujetando el manubrio desde el menú.
-  updateRiderPose(mount, {});
+  updateRiderPose(mount, { time: 0, speedRatio: 0.12, steer: 0 });
   return mount;
 }
 
@@ -346,9 +349,21 @@ export function updateRiderPose(riderMount, opts = {}) {
   if (!ik) return;
   const {
     attackSide = 1, attackAmt = 0, charging = false, chargeSide = 0, charge = 0,
+    steer = 0, speedRatio = 0.12, time = 0, pitch = 0, boosting = false, phase = 0,
   } = opts;
   const amt = Math.max(0, Math.min(1, Number(attackAmt) || 0));
   const cw = charging ? (0.35 + 0.65 * Math.max(0, Math.min(1, Number(charge) || 0))) : 0;
+
+  // Animación sutil del cuerpo sobre la moto: rebote de suspensión, inclinación
+  // al doblar y empuje al acelerar/frenar. Las manos siguen clavadas en el
+  // manubrio porque el IK recalcula los brazos cada cuadro.
+  const base = ik.baseModelPos || ik.modelPos;
+  const sr = Math.max(0, Math.min(1.3, Number(speedRatio) || 0));
+  const bobY = Math.sin(time * 9.2 + (phase || 0)) * 0.0105 * sr + (boosting ? 0.006 : 0);
+  const swayX = (Number(steer) || 0) * 0.028 * sr + Math.sin(time * 2.1 + (phase || 0) * 0.7) * 0.004 * sr;
+  const swayZ = (Number(pitch) || 0) * 0.32 + Math.cos(time * 7.4 + (phase || 0)) * 0.007 * sr;
+  ik.model.position.set(base.x + swayX, base.y + bobY, base.z + swayZ);
+  ik.modelPos.copy(ik.model.position);
 
   const gLeft = leanToModel(_tGripL, ik.gripL, riderMount, ik);
   const gRight = leanToModel(_tGripR, ik.gripR, riderMount, ik);

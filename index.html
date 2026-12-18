@@ -108,9 +108,9 @@
       <button class="tbtn horn" data-touch="horn" aria-label="Bocina"><span>📣</span><small>BOCINA</small></button>
     </div>
     <div class="touch-drive">
+      <button class="tbtn accel" data-touch="accel" aria-label="Acelerar"><span>🏍️</span><small>ACELERAR</small></button>
       <button class="tbtn boost" data-touch="boost" aria-label="Nitro"><span>🔥</span><small>NITRO</small></button>
       <button class="tbtn brake" data-touch="brake" aria-label="Frenar"><span>🛑</span><small>FRENO</small></button>
-      <button class="tbtn accel" data-touch="accel" aria-label="Acelerar"><span>🏍️</span><small>ACELERAR</small></button>
     </div>
   </div>
 
@@ -157,11 +157,12 @@
       </div>
       <div class="menu-hint">
         <span class="hint-desktop"><kbd>W A S D</kbd> manejar · <kbd>Q / E</kbd> golpear · <kbd>ESPACIO</kbd> nitro · <kbd>F</kbd> bocina · <kbd>P</kbd> pausa</span>
-        <span class="hint-touch">Tocá los botones en pantalla: manejar, acelerar, frenar, nitro, golpear y bocina. Arriba a la derecha está la pausa.</span>
+        <span class="hint-touch">Tocá los botones en pantalla: flechas para manejar, golpes y bocina arriba a la izquierda, nitro y freno a la derecha. La moto acelera sola (se cambia en Ajustes) y la pausa está arriba a la derecha.</span>
       </div>
       <div class="menu-footer">
         <button id="helpBtn" class="ghost-btn">📖 AYUDA</button>
         <button id="recordsBtn" class="ghost-btn">🏆 RÉCORDS</button>
+        <button id="cityBtn" class="ghost-btn">🗺️ BARRIO 3D</button>
         <button id="tallerBtn" class="ghost-btn">🛠️ TALLER</button>
         <button id="settingsBtn" class="ghost-btn">⚙️ AJUSTES</button>
         <button id="muteBtn" class="ghost-btn">🔊 SONIDO</button>
@@ -199,6 +200,33 @@
       <div class="modal-actions">
         <button id="retryBtn" class="big-btn">🔁 CORRER OTRA VEZ <small>ENTER</small></button>
         <button id="resultsMenuBtn" class="ghost-btn">VOLVER AL GARAJE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Barrio 3D: mapa interactivo de las rutas -->
+  <div id="cityModal" class="overlay hidden">
+    <div class="modal city-modal">
+      <button class="modal-x" id="cityXBtn" aria-label="Cerrar barrio 3D">✕</button>
+      <h2>🗺️ BARRIO 3D</h2>
+      <p class="city-intro">Cada barrio es un distrito de esta ciudad: las torres más altas son las rutas más largas. Elegí un barrio para correr o salí a caminar por las calles.</p>
+      <div class="city-stage">
+        <canvas id="cityCanvas" tabindex="0" aria-label="Ciudad 3D de los barrios"></canvas>
+        <div id="cityModeTag" class="city-mode-tag">🛰️ VISTA AÉREA</div>
+        <div id="cityPanel" class="city-panel"></div>
+        <div id="cityWalkPad" class="city-walkpad" aria-label="Controles para caminar">
+          <button data-citymove="KeyW" class="walk-up" aria-label="Avanzar">▲</button>
+          <button data-citymove="KeyA" class="walk-left" aria-label="Izquierda">◀</button>
+          <button data-citymove="KeyS" class="walk-down" aria-label="Retroceder">▼</button>
+          <button data-citymove="KeyD" class="walk-right" aria-label="Derecha">▶</button>
+        </div>
+        <div id="cityHelp" class="city-help">Arrastrá para girar · rueda para zoom · clic en un barrio para elegirlo</div>
+      </div>
+      <div class="modal-actions city-actions">
+        <div class="city-actions-row">
+          <button id="cityWalkBtn" class="ghost-btn">🚶 CAMINAR</button>
+          <button id="cityRunBtn" class="big-btn">🏁 CORRER ACÁ</button>
+        </div>
       </div>
     </div>
   </div>
@@ -251,7 +279,7 @@
         <label class="setting-line"><span>🔊 Efectos</span><input id="volSfx" type="range" min="0" max="100" step="1" value="85"><b id="volSfxVal">85</b></label>
         <label class="setting-line"><span>🗣️ Voz</span><input id="volVoice" type="range" min="0" max="100" step="1" value="95"><b id="volVoiceVal">95</b></label>
         <label class="setting-toggle"><input id="subsToggle" type="checkbox" checked><span>💬 Subtítulos del comentarista</span></label>
-        <label class="setting-toggle"><input id="autoAccelToggle" type="checkbox"><span>🏍️ Auto-acelerar (acelerá solo, frená con S)</span></label>
+        <label class="setting-toggle"><input id="autoAccelToggle" type="checkbox"><span>🏍️ Auto-acelerar (acelerá solo; frená con S o 🛑; activado por defecto en Android)</span></label>
         <label class="setting-toggle"><input id="muteToggle" type="checkbox"><span>🔇 Silenciar todo</span></label>
       </div>
       <div class="modal-actions">

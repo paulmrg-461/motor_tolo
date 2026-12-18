@@ -25,6 +25,10 @@ CONTROLES
   M                      Silenciar
   Mando: RT acelerar, LT frenar, stick manejar, X/B golpear, A nitro, Y bocina.
   Tactil: botones en pantalla (se activan solos en Android o con ?touch=1).
+  En Android la moto ACELERA SOLA por defecto: flechas IZQ/DER abajo a la
+  izquierda, botones GOLPE (izq/der) y BOCINA arriba a la izquierda sobre
+  las flechas, y a la derecha solo NITRO y FRENO. El boton ACELERAR solo
+  aparece si apagas Auto-acelerar en Ajustes.
 
 ARMAS Y OBJETOS (21)
   Palo Grueso, Cadena, Martillo, Casco (escudo), Chancla, Pepino Cohombro,
@@ -77,17 +81,23 @@ GOLPES CARGADOS, PESO Y CAIDAS
   Al caer, el piloto sale despedido, gira, rebota y rueda por el asfalto
   mientras la moto derrapa de costado. La moto y el piloto se inclinan al
   doblar, hunden la horquilla al frenar y vibran con el motor.
-  Los pilotos sujetan el manubrio con las dos manos y separan el brazo
-  izquierdo o derecho al pegar punos o golpear con objetos.
+  Los pilotos sujetan el manubrio con las dos manos y los codos
+  flexionados, con una animacion sutil de rebote y balanceo del cuerpo
+  mientras las manos siguen firmes en los punos; al pegar separan el brazo
+  izquierdo o derecho con punos u objetos.
 
 TRAFICO PESADO Y BACHES
-  Hay mas autos (14 a 30 segun ruta y dificultad), mas realistas y variados:
-  sedan, hatchback, camioneta SUV, pickup y taxi, con vidrios, rines, espejos,
-  placas, luces y silueta detallada. Se reciclan delante y detras tuyo para
-  que siempre haya trafico y cueste pasar entre tanto vehiculo.
-  En la carretera hay BACHES que tenes que esquivar: los superficiales te
-  merman la velocidad y los hondos te tiran de la moto. Tambien afectan a
-  los rivales y a la IA, que intenta esquivarlos.
+  Hay mas autos (14 a 30 segun ruta y dificultad), mas lindos y variados:
+  sedan, hatchback, camioneta SUV, pickup y taxi, con llantas deportivas de
+  rayos y pinza roja, pintura con brillo, vidrios, molduras cromadas, manijas,
+  faldones, parrilla cromada, tiras LED adelante y atras, aleron, aleta,
+  escapes cromados (dobles en SUV/pickup), placas MTL-3D y letrero TAXI.
+  Cerca del 40% de los autos viene en VIA CONTRARIA (de frente, mas lento y
+  mirando al reves); el resto va en tu mismo sentido. Se reciclan delante
+  tuyo y la IA esquiva a ambos.
+  En la carretera hay MENOS BACHES (8 a 12 por ruta, mas grandes y con borde
+  claro para verlos mejor): los superficiales te merman la velocidad y los
+  hondos te tiran de la moto. Tambien afectan a los rivales y a la IA.
 
 MONEDAS DE RUTA, SPRINT FINAL Y NITRO
   - MONEDAS: en la ruta hay lineas y arcos de monedas doradas. Cada una
@@ -102,11 +112,22 @@ MONEDAS DE RUTA, SPRINT FINAL Y NITRO
 GARAJE, AUTO-ACELERAR Y NEMESIS
   - MOTO: en el garaje elegi entre AUTO o 5 modelos GLB: Deportiva,
     Futurista, SV650, Crucero y Chopper. Conserva tu pintura y se guarda.
-  - AUTO-ACELERAR: en Ajustes activalo para que la moto acelere sola
-    (frenas con S o el boton de freno). Queda guardado.
+  - AUTO-ACELERAR: en Android viene ACTIVADO por defecto para que la moto
+    acelere sola (frenas con S o el boton de freno). En PC se activa en
+    Ajustes. Queda guardado; si lo apagas vuelve el boton ACELERAR.
   - NEMESIS: cada carrera marca al rival mas fuerte con estrella en la
     pista y corona en la tabla/HUD. Si lo derribas o terminas delante de
     el, ganas +120 monedas y +80 XP. El HUD muestra su puesto o VENCIDO.
+
+BARRIO 3D (MAPA INTERACTIVO)
+  En el menu abri BARRIO 3D para recorrer los 8 barrios como una ciudad:
+  cada barrio es un distrito con torres deterministas (mas altas cuanto
+  mas larga es la ruta), calles con autos, arboles, rio, banderines y
+  montanas. Arrastra para girar y usa la rueda para zoom; hace clic en un
+  barrio (o su placa) para elegirlo y corre desde ahi con CORRER ACA.
+  CAMINAR: vista a pie en primera persona. Moverte con W A S D o flechas
+  (Shift = correr), arrastrar para mirar, D-pad en pantalla tactil y
+  colisiones con los edificios.
 
 DERRAPE Y RANGO (XP)
   - DERRAPE: frena (S) y dobla fuerte (A/D) a mas de 65 km/h. La moto
@@ -149,7 +170,8 @@ GRAFICOS
   Motos 3D GLB de Poly Pizza (Poly by Google, Paul Spooner y jeremy, CC BY 4.0,
   ver assets/models/bikes/LICENSE.txt) con pintura dinamica, sombras suaves,
   halos de luz, haz y charco de luz de noche, llama de nitro y caballito.
-  Pilotaje con manos en el manubrio y brazos que se separan al pegar.
+  Pilotaje con manos en el manubrio, codos flexionados y balanceo del
+  cuerpo; los brazos se separan al pegar.
   Grafiqueria realista: reflejos PMREM, bloom + MSAA, sombras reales 2048,
   asfalto con relieve y charcos, lluvia en lineas y rocio en la rueda trasera.
 

@@ -25,18 +25,18 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **Windows nativo:** `windows/MOTOR-TOLO-3D-Setup.exe` (74 MB, instalador NSIS por usuario, Electron 32.3.3, acceso directo en escritorio/Inicio, sin navegador).
 - **Linux nativo:** `linux/MOTOR-TOLO-3D-x86_64.AppImage` (90 MB), `linux/motor-tolo-3d_1.0.0_amd64.deb` (71 MB) o `linux/MOTOR-TOLO-3D-linux-x64.tar.xz` (71 MB, incluye `install.sh` y `uninstall.sh`).
 - **Build web:** `npm run build` regenera `game.bundle.js` con los modelos GLB embebidos.
-- **APK Android:** `apk/MOTOR-TOLO-3D.apk` (4,0 MB, firmado release, Android 7+). Se regenera con `npm run build:apk` usando el Android SDK. La app usa WebView acelerado por hardware, pantalla completa horizontal, TTS nativo en español, controles táctiles y funciona 100% offline.
+- **APK Android:** `apk/MOTOR-TOLO-3D.apk` (4,0 MB, firmado release, Android 7+). Se regenera con `npm run build:apk` usando el Android SDK. La app usa WebView acelerado por hardware, pantalla completa horizontal, TTS nativo en español, controles táctiles (auto-acelerar activado por defecto, golpes a la izquierda sobre las flechas y nitro/freno a la derecha) y funciona 100% offline.
 
 ### Controles
 
 | Acción | Teclado | Mando | Táctil |
 |---|---|---|---|
-| Acelerar | W / ↑ | RT | 🏍️ |
-| Frenar | S / ↓ | LT | 🛑 |
-| Manejar | A D / ← → | Stick | ◀ ▶ |
-| Golpear izquierda / derecha | Q / E (o J / K) | X / B | 👊👊 |
-| Nitro | ESPACIO / SHIFT | A | 🔥 |
-| Bocina / pedo de guerra | F (o H) | Y | 📣 |
+| Acelerar | W / ↑ | RT | Automático en táctil (botón 🏍️ solo si se apaga en Ajustes) |
+| Frenar | S / ↓ | LT | 🛑 (derecha) |
+| Manejar | A D / ← → | Stick | ◀ ▶ (izquierda abajo) |
+| Golpear izquierda / derecha | Q / E (o J / K) | X / B | 👊👊 (izquierda arriba) |
+| Nitro | ESPACIO / SHIFT | A | 🔥 (derecha) |
+| Bocina / pedo de guerra | F (o H) | Y | 📣 (izquierda arriba) |
 | Pausa | P / ESC | Start | II |
 | Silenciar | M | — | botón en menú |
 
@@ -59,15 +59,16 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **Motos 3D GLB bonitas y variadas:** 5 modelos reales de Poly Pizza (deportiva roja, deportiva futurista, naked SV650, crucero clásico y chopper) normalizados, con pintura dinámica en 8 colores + color original del piloto, materiales mejorados, luces, nitro y anclajes de manubrio; elegí tu modelo favorito en el garaje. Créditos y licencia CC BY 4.0 en `assets/models/bikes/LICENSE.txt`.
 - **Combate con caídas y muerte:** puñetazos a izquierda y derecha; los golpes bajan vida, empujan y muestran números de daño. Con **un par de golpes** (acumulando tambaque) o con **un objeto muy duro** (palo, martillo, silla, sartén, ladrillo) el rival **vuela de la moto** aunque le quede vida y, si sigue vivo, se vuelve a subir en unos segundos. Si la vida llega a **0 lo matan: queda tirado en el asfalto y no se levanta nunca más**; si matan al jugador queda eliminado y termina la carrera con pantalla de resultados.
 - **21 objetos / armas (los mismos del fútbol):** pasá por encima para agarrarlos. 🪵 Palo Grueso, ⛓️ Cadena, 🔨 Martillo, 🪖 Casco (escudo), 🩴 Chancla, 🥒 Pepino Cohombro, 📣 Bocina (bocinazo en área), 🍗 Presa de Pavo (recupera vida), 🧯 Extintor (área que frena), 🪑 Silla, ⚡ Taser (aturde y bloquea ataques), 🥓 Mortadela Voladora, 🧱 Ladrillo, 🐟 Pescado (frena), 🍳 Sartén, 🚿 Manguera (área que frena), 🧹 Rastrillo (frena), 🥖 Bolillo de Tombo, 🎈 Globo de Agua (área que frena), 💣 Bomba de Humo (aturde en área) y 🍌 Cáscara de Plátano (resbala y frena). Todos tienen modelo 3D, icono, usos y sonido propios; los efectos de **aturdimiento** y **resbalón** reducen velocidad/control y se ven con chispitas.
-- **Tráfico pesado y baches:** autos más realistas y variados (sedán, hatchback, camioneta SUV, pickup y taxi) con silueta extruida, vidrios, rines, espejos, placas, luces y halos; hay **más vehículos** (14-30 según ruta y dificultad) que se reciclan delante y atrás del jugador y **cuesta más pasar entre tanto tráfico**. Además hay **baches** en la vía: los superficiales te **merman la velocidad** y los hondos te **tiran de la moto** (también afectan a los rivales); hay que esquivarlos. En la ruta nocturna caen rayos que lastiman a los rivales.
+- **Tráfico pesado, lindo y en ambos sentidos:** autos más realistas y variados (sedán, hatchback, camioneta SUV, pickup y taxi) con silueta extruida, **llantas deportivas con rayos y pinza de freno roja**, pintura con clearcoat, vidrios, **molduras cromadas, manijas de puerta, faldones, parrilla con barra cromada, tiras LED delanteras y traseras, alerón, aleta de tiburón, escapes cromados (dobles en SUV/pickup), placas `MTL·3D`, letrero `TAXI` iluminado**, espejos, luces y halos. Hay **más vehículos** (14-30 según ruta y dificultad): **~40% viene en vía contraria** (de frente, un poco más lento y mirando al revés) y el resto en el mismo sentido; se reciclan delante del jugador y la IA esquiva ambos. Además hay **menos baches** (8-12 por ruta, más grandes y con borde claro para verlos mejor): los superficiales te **merman la velocidad** y los hondos te **tiran de la moto** (también afectan a los rivales). En la ruta nocturna caen rayos que lastiman a los rivales.
 - **Copa del Barrio (campeonato de 4 fechas):** modo copa con MercaYork → Palo Grande → Pichinguillo → El Chochal. Puntos por fecha **10-7-5-3-2-1**, tabla general persistente, siguiente fecha desde resultados, campeón con trofeo y contador de copas. Mientras la copa está activa quedan fijos piloto, ruta y dificultad; podés abandonarla desde el menú para volver al modo amistoso.
 - **Peso y resistencia reales:** los pilotos **grandes/gorditos** tienen más vida, reciben menos daño, aguantan más los empujones y necesitan más carga para ser desmontados; los **chiquitos/flacos** son más frágiles y salen volando antes, pero su moto **acelera y corre más** porque pesan menos. La diferencia se ve en el modelo 3D, las barras del garaje y las estadísticas internas.
 - **Golpe cargado (mantener):** mantener `Q`/`E` o el botón táctil 👊 carga el golpe hasta 100% (barra `GOLPE` en el HUD). Al soltar, el daño sube hasta ×1,9 y el empuje mucho más; con carga suficiente (más fácil contra flacos/chiquitos, más difícil contra grandotes) el rival **vuela de la moto** aunque le quede vida. Los golpes rápidos siguen siendo normales y el comentarista avisa `💥 ¡GOLPE DEMOLEDOR!`.
-- **Movimientos más reales:** la moto se inclina progresivamente al doblar, el piloto acompaña la inclinación y se echa atrás al cargar el golpe, la horquilla se hunde al frenar y se levanta al acelerar, hay vibración de motor y rebote suave de suspensión.
+- **Movimientos más reales:** la moto se inclina progresivamente al doblar, el piloto acompaña la inclinación y se echa atrás al cargar el golpe, la horquilla se hunde al frenar y se levanta al acelerar, hay vibración de motor y rebote suave de suspensión. Los pilotos sujetan el manubrio con **los codos flexionados** (IK con margen de alcance ~87%) y el cuerpo tiene una **animación sutil de sujeción** (rebote, balanceo al doblar y empuje al acelerar) mientras las manos quedan clavadas en los puños.
 - **Caídas con piloto despedido:** al tumbar una moto, el piloto sale volando de la moto, gira en el aire, rebota contra el asfalto y rueda; la moto derrapa de costado con chispas y humo antes de que el corredor se reincorpore si quedó vivo. Los grandotes tardan un poquito más en levantarse. Si lo mataron (vida en 0), el piloto y la moto quedan tirados en la pista y no vuelve a levantarse; la carrera sigue sin él.
 - **🏎️ Derrape con nitro:** frená y doblá fuerte a más de 65 km/h para **derrapar**: la moto frena mucho menos, gira más cerrado, se inclina más, levanta humo/chispas, suma nitro mientras derrapás y al soltar después de 1 s te da un bonus de nitro. También hay un reto de derrape.
 - **🪙 Monedas de ruta:** líneas y arcos de **monedas doradas** sobre los carriles que se reciclan por delante del jugador. Cada moneda suma **+2 🪙** al premio final y **+2 de nitro**, con contador en el HUD y aviso cada 5 monedas.
 - **🔥 Sprint Final:** al cruzar el **92%** de la ruta se dispara el sprint final: aviso en pantalla, **+25 de nitro**, chispas y los rivales aprietan el acelerador para disputar la llegada.
+- **🗺️ Barrio 3D (mapa interactivo):** en el menú, **BARRIO 3D** convierte las 8 rutas en una **ciudad 3D explorable** (inspirada en la idea de SiteWorld de Alp Tuna, hecha 100% con Three.js offline): cada barrio es un distrito con torres deterministas (más altas cuanto más larga/importante es la ruta), calles con autos circulando, árboles según el paisaje, río, banderines de feria y montañas. Podés **girar/zoom** con el mouse, hacer **clic en un barrio** para elegirlo (o en su placa), ver su récord en el panel y correr desde ahí con **🏁 CORRER ACÁ**. Con **🚶 CAMINAR** pasás a una **vista a pie** en primera persona por la avenida: WASD/flechas (Shift para correr), arrastrar para mirar, D-pad en pantalla táctil y colisiones con edificios.
 - **👑 Némesis del Barrio:** cada carrera elige al rival más fuerte como **NÉMESIS** (marcado con ★ en la pista y con corona en la tabla/HUD). Si lo tumbás o terminás delante de él ganás **+120 🪙 y +80 XP**; el HUD muestra una fila de némesis con su puesto o `VENCIDO`, y las victorias sobre némesis quedan guardadas en récords.
 - **🎨 Garaje personalizable:** además del piloto, la pintura y la ruta, podés elegir tu **modelo de moto** entre **AUTO + 5 modelos GLB** (Deportiva, Futurista, SV650, Crucero y Chopper). La moto cambia en el garaje y en carrera, conserva la pintura elegida y la selección queda guardada.
 - **🏍️ Auto-acelerar (ajuste):** en Ajustes podés activar que la moto acelere sola (útil en móvil); frenás con S/🛑 y el ajuste se guarda.
@@ -85,7 +86,7 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **Garaje:** selector de piloto con flechas y lista rápida de los 41 pilotos, tarjeta de estadísticas (aguante, velocidad, fuerza), equipo/barrio, pintura de moto, ruta y dificultad (Fácil, Normal, Duro).
 - **Taller del Barrio (mejoras):** ganás monedas por puesto, KOs, golpes, armas, monedas de ruta, roces, racha máxima, retos y récords. En el taller mejorás **⚙️ Motor** (+2,5% velocidad máxima por nivel), **🛡️ Carrocería** (+8 vida máxima), **💪 Mano Dura** (+7% daño) y **🔥 Nitro** (+12% recarga y -5% gasto por nivel), hasta nivel 5 cada uno. Las monedas y mejoras quedan guardadas en `localStorage` y se aplican a tu piloto en la siguiente carrera.
 - **Récords persistentes (localStorage):** mejor tiempo y puesto por ruta, carreras, victorias, KOs totales, victorias por piloto, monedas, mejoras del taller, XP/rango callejero, retos completados, némesis vencidos, modelo de moto y ajustes (incluido auto-acelerar).
-- **Móvil:** controles táctiles sin solaparse, calidad adaptada con `?low=1`, y modo táctil automático. `?touch=1` fuerza controles táctiles.
+- **Android / Móvil:** **auto-acelerar activado por defecto** en táctil (se puede apagar en Ajustes; ahí reaparece el botón 🏍️ ACELERAR), botones de **GOLPE izquierda/derecha y BOCINA arriba a la izquierda sobre las flechas** de control y **a la derecha solo NITRO y FRENO**. Controles sin solaparse, calidad adaptada con `?low=1`, modo táctil automático (`?touch=1` lo fuerza) y D-pad a pie en Barrio 3D.
 
 ## Interfaz y experiencia (UI/UX)
 
@@ -93,11 +94,11 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **Dificultad explicada:** al elegir Fácil/Normal/Duro se muestra una descripción de cómo cambia la carrera.
 - **Pistas de control:** el menú muestra los atajos de teclado en escritorio y un texto guía en táctil; la pantalla de carga enseña un consejo útil al azar.
 - **Ajustes persistentes:** sliders de música, efectos y voz; interruptores de subtítulos del comentarista y silencio total; se guardan en `localStorage` y afectan al audio en vivo. La tecla `M` y los botones de sonido del menú/pausa siguen funcionando y se sincronizan.
-- **Modales más cómodos:** botón ✕ arriba a la derecha en ayuda, récords, taller y ajustes; cierre con `Escape`; `H` abre ayuda y `R` abre récords desde el menú; foco visible para teclado.
+- **Modales más cómodos:** botón ✕ arriba a la derecha en ayuda, récords, taller, barrio 3D y ajustes; cierre con `Escape`; `H` abre ayuda y `R` abre récords desde el menú; foco visible para teclado.
 - **Pausa útil:** muestra ruta, posición, tiempo, distancia restante, monedas y mejor marca, más un consejo de rebufo/honda/racha y botón de sonido.
 - **Resultados con podio:** el modal cambia de color para 1°, 2° y 3° puesto; muestra tiempo, KOs, golpes, velocidad máxima, monedas ganadas, racha/roces/FURIA, lista de retos completados/fallidos con su recompensa y tabla de posiciones; `Enter` corre de nuevo.
 - **HUD más legible:** barra de progreso con puntos de los 6 pilotos, medidor de velocidad con subrayado dinámico, contador de cuenta regresiva con animación, avisos sin duplicados y subtítulos con ícono de diálogo.
-- **Táctil cuidado:** botones con etiqueta (`IZQ`, `DER`, `GOLPE`, `BOCINA`, `NITRO`, `FRENO`, `ACELERAR`), HUD reorganizado sin solapes, avisos en el hueco inferior central y menú compacto en dos columnas para celular horizontal.
+- **Táctil cuidado:** flechas `IZQ`/`DER` abajo a la izquierda con los golpes `GOLPE` (izquierda/derecha) y `BOCINA` encima; a la derecha solo `NITRO` y `FRENO`; la moto acelera sola por defecto en Android (el botón `ACELERAR` solo aparece si se apaga). HUD reorganizado sin solapes, avisos en el hueco inferior central y menú compacto en dos columnas para celular horizontal.
 - **Accesibilidad:** respeto por `prefers-reduced-motion` (sin animaciones de líneas de velocidad ni saltos), foco visible y controles de formulario con `color-scheme: dark`.
 
 ## Versiones nativas de Linux y Windows
@@ -121,17 +122,19 @@ Los pilotos usan los GLB embebidos de Quaternius (CC0) con pose de conducción e
 
 ## Pruebas
 
-`npm test` levanta Chromium headless y valida 65 pruebas de humo (incluye rutas largas de 10+ min, caídas por golpes/objetos, muerte permanente, baches, tráfico pesado realista, manos en el manubrio, brazos al golpear, retos del barrio, FURIA, tramos, derrape, rango/XP, selector de moto, auto-acelerar, némesis, monedas de ruta, sprint final y mejora de nitro):
+`npm test` levanta Chromium headless y valida 69 pruebas de humo (incluye rutas largas de 10+ min, caídas por golpes/objetos, muerte permanente, baches reducidos y visibles, tráfico pesado realista con autos detallados y en vía contraria, manos en el manubrio, brazos flexionados y animados, brazos al golpear, retos del barrio, FURIA, tramos, derrape, rango/XP, selector de moto, auto-acelerar, némesis, monedas de ruta, sprint final, mejora de nitro, Barrio 3D determinista con vista aérea/clic/caminata y modo táctil Android con auto-acelerar y botones reubicados):
 
 - arranque, carga y menú;
-- 6 motos 3D con pilotos GLB, motos GLB variadas, manos en el manubrio, brazos al pegar y garaje;
+- 6 motos 3D con pilotos GLB, motos GLB variadas, manos en el manubrio, codos flexionados con cuerpo animado, brazos al pegar y garaje;
+- Barrio 3D determinista: 8 distritos, torres por ruta, clic para elegir, vista aérea con arrastre/zoom y caminata a pie con WASD/D-pad;
+- retos del barrio, FURIA, tramos, derrape, rango/XP, selector de moto, auto-acelerar, némesis, monedas de ruta, sprint final y mejora de nitro;
 - cambio de piloto (incluye a Andres Bravolas gordo y moreno y a los 41 pilotos del fútbol), pintura y ruta;
 - ayuda, récords, taller con monedas/mejoras y pausa con resumen de carrera;
 - UI/UX: ajustes de volumen/subtítulos/silencio persistentes, descripción de dificultad, pistas de control y pie completo;
 - selector rápido agrupado por equipos y elección de Cesar Noso, Kerry Copito, Rosa Melpito y Benito Camelo;
 - cuenta regresiva, aceleración, HUD y manejo con límite de barrera;
 - nitro, recogida de armas, combate con palo, escudo del casco, bocina en área, KO y reaparición;
-- tráfico y choque;
+- tráfico y choque, autos detallados y ~40% en vía contraria;
 - frases originales del comentarista (casco, gordo, orilla, meta, etc.) y subtítulos;
 - contexto de carrera (orilla, meta, líder, rayo) y llegada a meta con resultados y récords;
 - rutas nocturna y lluviosa;
@@ -139,7 +142,7 @@ Los pilotos usan los GLB embebidos de Quaternius (CC0) con pose de conducción e
 - peso/resistencia, golpe sostenido con carga (media carga vs grandote, carga completa demoledora), caída real con piloto despedido y reaparición;
 - movimiento realista: inclinación de moto/piloto y cabeceo al frenar;
 - Copa del Barrio completa: 4 fechas, puntos, tabla persistente, campeón, nueva copa y abandono;
-- modo táctil en 844×390 con botones etiquetados y sin solapes;
+- modo táctil en 844×390: auto-acelerar por defecto, golpes/bocina a la izquierda sobre las flechas, nitro/freno a la derecha y sin solapes;
 - 21 objetos con modelos 3D, taser que aturde, extintor y bomba en área;
 - calidad alta: compositor bloom, entorno PMREM, sombras reales, MSAA, mapas de asfalto y pintura física; sin errores de consola.
 

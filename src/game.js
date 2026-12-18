@@ -80,10 +80,12 @@ const RANKS = [
   { min: 17, name: 'Rey del Asfalto', icon: '👑' },
 ];
 
-function loadRecords() {
+function loadRecords(touchDefault = false) {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (raw && typeof raw === 'object') {
+      const autoTouched = raw.settings?.autoAccelTouched === true;
+      const autoAccel = autoTouched ? raw.settings?.autoAccel === true : (raw.settings?.autoAccel === true || !!touchDefault);
       return {
         races: raw.races || 0, wins: raw.wins || 0, kos: raw.kos || 0,
         best: raw.best && typeof raw.best === 'object' ? raw.best : {},
@@ -106,7 +108,8 @@ function loadRecords() {
           voice: Number.isFinite(raw.settings?.voice) ? clamp(raw.settings.voice, 0, 1) : 0.95,
           subtitles: raw.settings?.subtitles !== false,
           muted: raw.settings?.muted === true,
-          autoAccel: raw.settings?.autoAccel === true,
+          autoAccel,
+          autoAccelTouched: autoTouched,
         },
         cups: Number.isFinite(raw.cups) ? Math.max(0, Math.floor(raw.cups)) : 0,
         challengesDone: Number.isFinite(raw.challengesDone) ? Math.max(0, Math.floor(raw.challengesDone)) : 0,
@@ -130,7 +133,7 @@ function loadRecords() {
     races: 0, wins: 0, kos: 0, best: {}, riderWins: {},
     lastRider: 0, lastRoute: ROUTES[0].id, difficulty: 'normal', palette: 0, bikeChoice: 'auto',
     coins: 0, upgrades: { engine: 0, armor: 0, weapon: 0, nitro: 0 },
-    settings: { music: 0.7, sfx: 0.85, voice: 0.95, subtitles: true, muted: false, autoAccel: false },
+    settings: { music: 0.7, sfx: 0.85, voice: 0.95, subtitles: true, muted: false, autoAccel: !!touchDefault, autoAccelTouched: false },
     cups: 0, cupMode: false, cup: null, challengesDone: 0, challengeCoins: 0, xp: 0, nemesisWins: 0,
   };
 }
@@ -159,7 +162,7 @@ export class Game {
     this.potholes = [];
     this.coinLines = [];
     this.world = null;
-    this.records = loadRecords();
+    this.records = loadRecords(!!this.input?.touchDevice);
     this.riderIndex = this.records.lastRider || 0;
     this.bikePalette = this.records.palette || 0;
     this.bikeChoice = this.records.bikeChoice || 'auto';
@@ -227,6 +230,7 @@ export class Game {
     this.audio.setMuted(!!st.muted);
     this.autoAccel = st.autoAccel === true;
     this.ui?.syncMute?.();
+    this.ui?.syncTouchLayout?.();
   }
 
   setSetting(key, value) {
@@ -234,7 +238,7 @@ export class Game {
     if (['music', 'sfx', 'voice'].includes(key)) st[key] = clamp(Number(value) || 0, 0, 1);
     else if (key === 'subtitles') st.subtitles = !!value;
     else if (key === 'muted') st.muted = !!value;
-    else if (key === 'autoAccel') st.autoAccel = !!value;
+    else if (key === 'autoAccel') { st.autoAccel = !!value; st.autoAccelTouched = true; }
     else return false;
     this.saveRecords();
     this.applySettings();
@@ -720,17 +724,18 @@ export class Game {
 
   spawnPotholes() {
     const route = this.route;
-    const count = this.lowQuality ? 14 : 22;
-    let s = 120;
+    // Menos baches por ruta (más visibles y justos)
+    const count = this.lowQuality ? 8 : 12;
+    let s = 130;
     for (let i = 0; i < count; i++) {
-      const deep = i % 4 === 0 || chance(0.22);
+      const deep = i % 3 === 0;
       const x = this.randomPotholeX();
       const mesh = makePotholeMesh(deep);
       mesh.position.set(roadCenter(route, s) + x, 0, -s);
       mesh.rotation.y = roadYaw(route, s) + rand(-0.25, 0.25);
       this.scene.add(mesh);
-      this.potholes.push({ x, distance: s, mesh, deep, radius: deep ? 0.84 : 0.7, active: true, _passedByPlayer: false, _hitPlayer: false });
-      s += rand(62, 112);
+      this.potholes.push({ x, distance: s, mesh, deep, radius: deep ? 0.95 : 0.8, active: true, _passedByPlayer: false, _hitPlayer: false });
+      s += rand(72, 126);
     }
   }
 
@@ -826,13 +831,14 @@ export class Game {
     }
   }
 
-  trafficSpot(baseDist, ignore = null, baseX = null) {
+  trafficSpot(baseDist, ignore = null, baseX = null, dir = 1) {
     const lanes = this.laneCenters();
+    const pool = baseX == null && lanes.length >= 4 ? (dir < 0 ? lanes.slice(0, 2) : lanes.slice(2)) : lanes;
     const roadHalf = this.route.roadHalf;
     const hw = ignore?.halfW || 0.95, hl = ignore?.halfL || 2.25;
     for (let attempt = 0; attempt < 10; attempt++) {
-      const lane = randInt(0, lanes.length - 1);
-      const x = clamp(baseX != null ? baseX : lanes[lane] + rand(-0.28, 0.28), -(roadHalf - 1.25), roadHalf - 1.25);
+      const lane = randInt(0, pool.length - 1);
+      const x = clamp(baseX != null ? baseX : pool[lane] + rand(-0.28, 0.28), -(roadHalf - 1.25), roadHalf - 1.25);
       const d = baseDist + attempt * 16 + rand(-8, 8);
       let ok = true;
       for (const o of this.traffic) {
@@ -843,7 +849,7 @@ export class Game {
       }
       if (ok) return { x, distance: d };
     }
-    return { x: baseX ?? lanes[randInt(0, lanes.length - 1)], distance: baseDist + 55 };
+    return { x: baseX ?? pool[randInt(0, pool.length - 1)], distance: baseDist + 55 };
   }
 
   spawnTraffic() {
@@ -853,6 +859,8 @@ export class Game {
     const count = Math.max(this.lowQuality ? 9 : 14, Math.round(baseCount * (this.lowQuality ? 1.55 : 2.25)));
     const span = Math.min(1650, count * 52);
     for (let i = 0; i < count; i++) {
+      const oncoming = (i % 5) < 2; // ~40% de los autos vienen en sentido contrario
+      const dir = oncoming ? -1 : 1;
       let group;
       let info;
       // evitar demasiados taxis: tirada con reintento simple
@@ -870,12 +878,13 @@ export class Game {
         });
       }
       this.scene.add(group);
-      const base = 130 + (i / Math.max(1, count)) * span;
-      const spot = this.trafficSpot(base);
+      const base = 150 + (i / Math.max(1, count)) * span + (oncoming ? 80 : 0);
+      const spot = this.trafficSpot(base, null, null, dir);
       const styleSpeed = info.style === 'taxi' ? [19, 28] : info.style === 'pickup' ? [14, 22] : info.style === 'hatch' ? [16, 26] : info.style === 'suv' ? [14, 23] : [15, 25];
+      const speed = oncoming ? rand(11, 20) : rand(styleSpeed[0], styleSpeed[1]);
       const car = {
         group, x: spot.x, distance: Math.min(route.length - 90, spot.distance),
-        speed: rand(styleSpeed[0], styleSpeed[1]), active: true,
+        speed, dir, oncoming, active: true,
         halfW: info.halfW, halfL: info.halfL, style: info.style, len: info.len, nearRange: null,
       };
       this.traffic.push(car);
@@ -1432,6 +1441,14 @@ export class Game {
       const ws = r.bike.wheelF, wr = r.bike.wheelR;
       ws.rotation.x -= dt * 0.2;
       wr.rotation.x -= dt * 0.2;
+      if (r.isPlayer) {
+        updateRiderPose(r.riderMount, {
+          steer: Math.sin(this.time * 0.7 + r.id) * 0.35,
+          speedRatio: 0.18,
+          time: this.time,
+          phase: r.id * 1.4,
+        });
+      }
     }
   }
 
@@ -1666,6 +1683,12 @@ export class Game {
         chargeSide: r.chargeSide || 0,
         charge: r.attackCharge || 0,
         weapon: r.weapon,
+        steer: r.steer || 0,
+        speedRatio: clamp((r.speed || 0) / 42, 0, 1.2),
+        time: this.time,
+        pitch: r.pitch || 0,
+        boosting: !!r.boosting,
+        phase: (r.id || 0) * 1.7,
       });
     }
     if (r.hitFlash > 0) r.hitFlash = Math.max(0, r.hitFlash - dt * 5);
@@ -1778,7 +1801,8 @@ export class Game {
       if (!car.active) continue;
       const dS = car.distance - r.distance;
       const halfW = car.halfW || 0.95, halfL = car.halfL || 2.25;
-      if (dS > 2 && dS < 30 + halfL * 3 && Math.abs(car.x - r.x) < halfW + 1.05) { danger = true; break; }
+      const look = car.dir === -1 ? 60 : 30;
+      if (dS > 2 && dS < look + halfL * 3 && Math.abs(car.x - r.x) < halfW + 1.05) { danger = true; break; }
     }
     if (!danger) {
       for (const p of this.potholes) {
@@ -1803,7 +1827,8 @@ export class Game {
           if (!car.active) continue;
           const dS = car.distance - r.distance;
           const halfW = car.halfW || 0.95, halfL = car.halfL || 2.25;
-          if (dS > 1 && dS < 34 + halfL * 3) {
+          const carLook = car.dir === -1 ? 64 : 34;
+          if (dS > 1 && dS < carLook + halfL * 3) {
             if (Math.abs(car.x - lanes[i]) < halfW + 1.15) score -= 6;
           }
         }
@@ -1914,15 +1939,17 @@ export class Game {
     const playerDist = this.player?.distance || 0;
     for (const car of this.traffic) {
       if (!car.active) continue;
-      car.distance += car.speed * dt;
+      const dir = car.dir === -1 ? -1 : 1;
+      car.dir = dir;
+      car.distance += dir * car.speed * dt;
       // reciclar los autos que quedaron atrás para que siempre haya tráfico
       if (car.distance < playerDist - 100 && car.distance < this.raceDistance - 180) {
-        const base = playerDist + rand(140, 430);
-        const spot = this.trafficSpot(base, car);
-        if (spot.distance < this.raceDistance - 45) {
+        const base = playerDist + (dir < 0 ? rand(190, 500) : rand(140, 430));
+        const spot = this.trafficSpot(base, car, null, dir);
+        if (spot.distance < this.raceDistance - 45 && spot.distance > playerDist + 65) {
           car.distance = spot.distance;
           car.x = spot.x;
-          car.speed = rand(15, 26);
+          car.speed = dir < 0 ? rand(11, 20) : rand(15, 26);
           car._nearMissedP = false;
         } else if (car.distance < playerDist - 170) {
           car.active = false;
@@ -1933,7 +1960,7 @@ export class Game {
       if (car.distance > this.raceDistance + 80) { car.active = false; car.group.visible = false; continue; }
       const cx = roadCenter(route, car.distance) + car.x;
       car.group.position.set(cx, 0, -car.distance);
-      car.group.rotation.y = roadYaw(route, car.distance);
+      car.group.rotation.y = roadYaw(route, car.distance) + (dir < 0 ? Math.PI : 0);
       const halfL = car.halfL || 2.25, halfW = car.halfW || 0.95;
       // colisiones con pilotos
       for (const r of this.racers) {
@@ -1962,7 +1989,10 @@ export class Game {
       if (pl && !pl.crashed && !car._nearMissedP) {
         const dS = pl.distance - car.distance;
         const dX = Math.abs(pl.x - car.x);
-        if (dS > 0.8 && dS < 6.5 && dX >= halfW + 0.4 && dX < halfW + 1.6 && pl.speed > car.speed + 8) {
+        const nearEnough = dir < 0
+          ? (Math.abs(dS) < 4.6 && pl.speed + car.speed > 18)
+          : (dS > 0.8 && dS < 6.5 && pl.speed > car.speed + 8);
+        if (nearEnough && dX >= halfW + 0.4 && dX < halfW + 1.6) {
           car._nearMissedP = true;
           this.stats.nearMisses = (this.stats.nearMisses || 0) + 1;
           this.advanceChallenge('nearMiss', 1);

@@ -255,7 +255,8 @@ body.touch-mode.racing #touchControls { display: block; }
 .tbtn.horn { width: 50px; height: 50px; font-size: 19px; }
 .touch-steer { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); display: flex; gap: 10px; }
 .touch-drive { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 8px; }
-.touch-act { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 100px); display: flex; align-items: center; gap: 8px; }
+.touch-act { position: absolute; left: max(14px, env(safe-area-inset-left)); right: auto; bottom: calc(max(16px, env(safe-area-inset-bottom)) + 86px); display: flex; align-items: center; gap: 8px; }
+body.touch-mode.auto-accel .tbtn.accel { display: none; }
 
 /* ---------- Overlays / modales ---------- */
 .overlay {
@@ -565,7 +566,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 .hint-touch { display: none; }
 body.touch-mode .hint-desktop { display: none; }
 body.touch-mode .hint-touch { display: inline; }
-.menu-footer { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.menu-footer { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
 .menu-footer .ghost-btn { min-width: 0; padding: 8px 4px; font-size: 9px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .diff-desc { margin-top: 5px; font-size: 9px; color: #9fb1d2; line-height: 1.3; min-height: 24px; text-align: center; }
 
@@ -857,3 +858,99 @@ body.touch-mode .bike-btn { font-size: 7px; padding: 3px 2px; }
 .hud-chip.coins { color: #ffe28a; border-color: rgba(255,210,63,0.35); }
 body.final-sprint #progressWrap #progressBar { box-shadow: 0 0 0 1px rgba(255,150,60,0.65), 0 0 16px rgba(255,120,30,0.35); }
 body.touch-mode .hud-chip.coins { font-size: 9px; padding: 4px 6px; }
+
+
+/* ============================================================
+   BARRIO 3D — mapa interactivo de las rutas
+   ============================================================ */
+.city-modal {
+  width: min(1040px, 96vw); max-height: 96vh; padding: 14px 16px 12px;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.city-modal h2 { font-size: clamp(22px, 3vw, 34px); margin-bottom: 4px; }
+.city-modal .city-intro { font-size: 11px; color: #9fb1d2; margin: 0 auto 8px; max-width: 760px; line-height: 1.4; }
+.city-stage {
+  position: relative; flex: 1 1 auto; height: min(58vh, 500px); min-height: 220px;
+  border-radius: 14px; overflow: hidden; border: 1px solid rgba(255,255,255,0.16);
+  background:
+    radial-gradient(ellipse at 50% 8%, rgba(120,160,255,0.42) 0%, rgba(40,62,128,0.25) 34%, rgba(10,16,38,0) 62%),
+    linear-gradient(180deg, #0a1330 0%, #162650 42%, #3b2f5e 66%, #a85f4a 88%, #d98a5a 100%);
+  box-shadow: inset 0 0 60px rgba(0,0,0,0.45);
+  touch-action: none;
+}
+#cityCanvas { width: 100%; height: 100%; display: block; cursor: grab; outline: none; touch-action: none; }
+.city-mode-tag {
+  position: absolute; left: 10px; top: 10px; font-size: 9px; font-weight: 900; letter-spacing: 0.8px;
+  color: #ffe28a; background: rgba(5,8,16,0.74); padding: 5px 9px; border-radius: 99px;
+  border: 1px solid rgba(255,210,63,0.35); pointer-events: none;
+}
+.city-height-note { display: none; }
+.city-help {
+  position: absolute; right: 10px; bottom: 10px; max-width: 46%; font-size: 8.5px; font-weight: 800;
+  color: #dfe9ff; background: rgba(5,8,16,0.68); padding: 5px 9px; border-radius: 8px;
+  pointer-events: none; text-align: right; line-height: 1.35;
+}
+.city-panel {
+  position: absolute; left: 10px; bottom: 10px; width: min(340px, 50%);
+  background: rgba(6,10,22,0.84); border: 1px solid rgba(255,255,255,0.16); border-radius: 12px;
+  padding: 9px 11px; text-align: left; pointer-events: none; box-shadow: 0 8px 22px rgba(0,0,0,0.35);
+}
+.city-panel-title {
+  display: flex; align-items: center; gap: 6px; font-family: 'Arial Black', Impact, sans-serif; font-style: italic;
+  font-size: 17px; color: #ffe486; letter-spacing: -0.2px; line-height: 1.1;
+}
+.city-dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 8px currentColor; flex: 0 0 9px; }
+.city-panel-sub { margin-top: 3px; font-size: 9px; font-weight: 900; letter-spacing: 0.4px; color: #9fe7ff; }
+.city-panel-desc { margin: 5px 0 5px; font-size: 9.5px; line-height: 1.35; color: #c7d5ed; }
+.city-panel-meta { display: flex; flex-wrap: wrap; gap: 4px; font-size: 8px; font-weight: 900; color: #b9c7e6; }
+.city-panel-meta span { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.1); border-radius: 99px; padding: 2px 6px; }
+.city-panel-meta .pick { background: rgba(102,245,141,0.16); color: #8df2aa; border-color: rgba(102,245,141,0.35); }
+.city-panel-meta .pick.lock { background: rgba(255,150,60,0.16); color: #ffb37a; border-color: rgba(255,150,60,0.35); }
+
+.city-actions { margin-top: 10px; }
+.city-actions-row { display: flex; gap: 8px; align-items: stretch; }
+.city-actions-row .ghost-btn { flex: 0 0 170px; min-width: 0; padding: 10px 12px; font-size: 12px; }
+.city-actions-row .big-btn { flex: 1; padding: 10px 14px; font-size: clamp(17px, 2vw, 21px); }
+
+.city-walkpad {
+  display: none; position: absolute; right: 12px; bottom: 52px;
+  grid-template-columns: repeat(3, 42px); grid-template-rows: repeat(2, 42px); gap: 4px;
+  grid-template-areas: ". up ." "left down right";
+  touch-action: none;
+}
+#cityModal.walking .city-walkpad { display: grid; }
+.city-walkpad button {
+  width: 42px; height: 42px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.25);
+  background: rgba(8,12,24,0.72); color: #ffe28a; font-size: 15px; font-weight: 900;
+  display: grid; place-items: center; touch-action: none; user-select: none;
+}
+.city-walkpad button.active { background: rgba(255,210,63,0.32); border-color: #ffd23f; }
+.city-walkpad .walk-up { grid-area: up; }
+.city-walkpad .walk-left { grid-area: left; }
+.city-walkpad .walk-down { grid-area: down; }
+.city-walkpad .walk-right { grid-area: right; }
+
+@media (max-height: 560px) {
+  .city-modal { padding: 9px 12px 8px; }
+  .city-modal h2 { font-size: 21px; margin-bottom: 2px; }
+  .city-modal .city-intro { display: none; }
+  .city-stage { height: calc(96vh - 108px); min-height: 170px; }
+  .city-panel { padding: 6px 8px; width: min(270px, 46%); }
+  .city-panel-title { font-size: 13px; }
+  .city-panel-desc { display: none; }
+  .city-panel-meta { font-size: 7.5px; }
+  .city-help { display: none; }
+  .city-actions { margin-top: 5px; }
+  .city-actions-row .ghost-btn { padding: 6px 8px; font-size: 10px; flex-basis: 130px; }
+  .city-actions-row .big-btn { padding: 7px 12px; font-size: 15px; }
+  .city-walkpad { grid-template-columns: repeat(3, 36px); grid-template-rows: repeat(2, 36px); bottom: 44px; right: 8px; }
+  .city-walkpad button { width: 36px; height: 36px; font-size: 13px; }
+}
+@media (max-width: 640px) {
+  .city-panel { width: 58%; }
+  .city-help { display: none; }
+  .city-actions-row .ghost-btn { flex-basis: 120px; }
+}
+body.touch-mode .city-modal .city-intro { display: none; }
+body.touch-mode .city-modal { padding: 9px 12px 8px; }
+body.touch-mode .city-stage { height: calc(96vh - 106px); }

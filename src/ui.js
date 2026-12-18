@@ -8,6 +8,7 @@ import {
 } from './const.js';
 import { BIKE_PALETTES } from './game.js';
 import { BIKE_MODEL_INFO } from './bikeModels.js';
+import { BarrioCity, routeAccent } from './citymap.js';
 
 const $ = (id) => document.getElementById(id);
 const hexCss = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0').slice(-6);
@@ -77,7 +78,10 @@ export class UI {
       menuChallenges: $('menuChallenges'), resultsChallenges: $('resultsChallenges'), progressWrap: $('progressWrap'),
       menuRank: $('menuRank'), resultsRank: $('resultsRank'), driftTag: $('driftTag'), driftTime: $('driftTime'),
       bikeModelRow: $('bikeModelRow'), bikeModelName: $('bikeModelName'), hudCoins: $('hudCoins'),
+      cityModal: $('cityModal'), cityCanvas: $('cityCanvas'), cityPanel: $('cityPanel'), cityModeTag: $('cityModeTag'),
+      cityHelp: $('cityHelp'), cityWalkBtn: $('cityWalkBtn'), cityRunBtn: $('cityRunBtn'), cityWalkPad: $('cityWalkPad'),
     };
+    this.city = null;
 
     this.bindEvents();
     if (audio?.voice) {
@@ -87,6 +91,13 @@ export class UI {
     game.applySettings();
     this.refreshMenu();
     this.syncMute();
+    this.syncTouchLayout();
+  }
+
+  syncTouchLayout() {
+    const touch = !!this.game.input?.touchDevice;
+    document.body.classList.toggle('touch-mode', touch);
+    document.body.classList.toggle('auto-accel', this.game.autoAccel === true);
   }
 
   bindEvents() {
@@ -120,6 +131,10 @@ export class UI {
     });
     click('helpBtn', () => this.openHelp());
     click('recordsBtn', () => this.openRecords());
+    click('cityBtn', () => this.openCityMap());
+    click('cityXBtn', () => { this.audio.ui(); this.closeCityMap(); });
+    click('cityWalkBtn', () => { this.audio.ui(); this.toggleCityWalk(); });
+    click('cityRunBtn', () => this.startFromCity());
     click('tallerBtn', () => this.openUpgrades());
     click('settingsBtn', () => this.openSettings());
     click('upgradeCloseBtn', () => this.el.upgradeModal.classList.add('hidden'));
@@ -173,10 +188,44 @@ export class UI {
     click('helpCloseBtn', () => this.el.helpModal.classList.add('hidden'));
     click('recordsCloseBtn', () => this.el.recordsModal.classList.add('hidden'));
 
+    // D-pad táctil para caminar por el Barrio 3D
+    if (this.el.cityWalkPad) {
+      this.el.cityWalkPad.querySelectorAll('[data-citymove]').forEach((btn) => {
+        const code = btn.dataset.citymove;
+        const down = (e) => {
+          e.preventDefault();
+          btn.classList.add('active');
+          this.city?.setVirtualKey(code, true);
+          try { btn.setPointerCapture?.(e.pointerId); } catch (err) { /* noop */ }
+        };
+        const up = (e) => {
+          e.preventDefault?.();
+          btn.classList.remove('active');
+          this.city?.setVirtualKey(code, false);
+        };
+        btn.addEventListener('pointerdown', down);
+        btn.addEventListener('pointerup', up);
+        btn.addEventListener('pointercancel', up);
+        btn.addEventListener('pointerleave', () => btn.classList.remove('active'));
+      });
+    }
+
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
-      const modalOpen = !this.el.helpModal.classList.contains('hidden') || !this.el.recordsModal.classList.contains('hidden') ||
+      const cityOpen = !!(this.el.cityModal && !this.el.cityModal.classList.contains('hidden'));
+      const modalOpen = cityOpen || !this.el.helpModal.classList.contains('hidden') || !this.el.recordsModal.classList.contains('hidden') ||
         !this.el.upgradeModal.classList.contains('hidden') || !this.el.settingsModal.classList.contains('hidden');
+      if (cityOpen) {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          this.closeCityMap();
+          this.audio.ui();
+        } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+          e.preventDefault();
+          this.startFromCity();
+        }
+        return;
+      }
       if (modalOpen) {
         // sliders y checkbox usan Enter/Espacio normal; solo cerramos con Escape o si no es control de formulario
         const tag = e.target && e.target.tagName;
@@ -398,6 +447,102 @@ export class UI {
       const best = rec.best?.[this.game.routeId];
       this.el.menuBest.textContent = best ? `MEJOR EN LA RUTA: ${formatTime(best.time)} · ${best.place}°` : 'SIN VUELTAS TODAVÍA';
     }
+    if (this.city && this.el.cityModal && !this.el.cityModal.classList.contains('hidden')) {
+      this.city.setRecords(rec);
+      this.city.setSelected(this.game.routeId);
+      this.updateCityPanel(this.game.routeId);
+    }
+  }
+
+  // ---------------------------------------------------------
+  //  Barrio 3D (mapa interactivo de las rutas)
+  // ---------------------------------------------------------
+  openCityMap() {
+    if (!this.el.cityModal) return;
+    const g = this.game;
+    this.el.cityModal.classList.remove('hidden');
+    if (!this.city) {
+      this.city = new BarrioCity({
+        canvas: this.el.cityCanvas,
+        routes: ROUTES,
+        lowQuality: !!g.lowQuality,
+        onSelect: (id) => this.onCityPick(id),
+        onHover: (id) => this.updateCityPanel(id || this.city?.selectedId || g.routeId),
+        onModeChange: (mode) => this.syncCityMode(mode),
+      });
+    }
+    this.city.setRecords(g.records);
+    this.city.setSelected(g.routeId);
+    this.syncCityMode(this.city.mode);
+    this.updateCityPanel(g.routeId);
+    this.city.open();
+    this.audio.ui();
+  }
+
+  closeCityMap() {
+    if (!this.el.cityModal || this.el.cityModal.classList.contains('hidden')) return;
+    this.city?.close();
+    this.el.cityModal.classList.add('hidden');
+    this.el.cityModal.classList.remove('walking');
+  }
+
+  toggleCityWalk() {
+    if (!this.city) return;
+    this.city.setMode(this.city.mode === 'walk' ? 'orbit' : 'walk');
+  }
+
+  syncCityMode(mode) {
+    const walking = mode === 'walk';
+    this.el.cityModal?.classList.toggle('walking', walking);
+    if (this.el.cityWalkBtn) this.el.cityWalkBtn.textContent = walking ? '🛰️ VISTA AÉREA' : '🚶 CAMINAR';
+    if (this.el.cityModeTag) this.el.cityModeTag.textContent = walking ? '🚶 A PIE · WASD / FLECHAS' : '🛰️ VISTA AÉREA';
+    if (this.el.cityHelp) this.el.cityHelp.textContent = walking
+      ? 'Caminá con WASD o flechas (Shift = correr). Arrastrá para mirar y hacé clic en una torre para elegir barrio.'
+      : 'Arrastrá para girar · rueda para zoom · clic en un barrio para elegirlo';
+  }
+
+  updateCityPanel(routeId) {
+    if (!this.el.cityPanel) return;
+    const g = this.game;
+    const r = ROUTES.find((x) => x.id === routeId) || g.route;
+    const best = g.records.best?.[r.id];
+    const weather = r.rain ? 'LLUVIA' : r.night ? 'NOCHE' : r.weather === 'sunset' ? 'ATARDECER' : 'DÍA';
+    const accent = '#' + (routeAccent(r) >>> 0).toString(16).padStart(6, '0').slice(-6);
+    const isSel = r.id === g.routeId;
+    const inCup = CUP_ROUTES.includes(r.id);
+    const pick = isSel
+      ? '<span class="pick">✔ ELEGIDA</span>'
+      : g.cupMode ? '<span class="pick lock">🔒 COPA: RUTA FIJA</span>' : '<span>Clic para elegir</span>';
+    this.el.cityPanel.innerHTML = `
+      <div class="city-panel-title"><span class="city-dot" style="background:${accent}"></span>${r.full}</div>
+      <div class="city-panel-sub">${r.sub} · ${(r.length / 1000).toFixed(1)} km · ${weather} · ${r.traffic} autos</div>
+      <div class="city-panel-desc">${r.desc}</div>
+      <div class="city-panel-meta">
+        <span>🏆 ${best ? `${formatTime(best.time)} · ${best.place}°` : 'SIN MARCA'}</span>
+        <span>🎯 ${DIFFICULTIES[g.difficulty].label}</span>
+        ${inCup ? '<span>🏆 COPA</span>' : ''}
+        ${pick}
+      </div>`;
+  }
+
+  onCityPick(id) {
+    const g = this.game;
+    if (g.cupMode) {
+      g.ui?.toast?.('COPA DEL BARRIO: la ruta está fija en esta fecha', 'info');
+      this.city?.setSelected(g.routeId);
+      this.updateCityPanel(g.routeId);
+      return;
+    }
+    if (id !== g.routeId) g.selectRoute(id);
+    this.city?.setSelected(g.routeId);
+    this.updateCityPanel(g.routeId);
+  }
+
+  startFromCity() {
+    const g = this.game;
+    this.closeCityMap();
+    g.audio.ui();
+    g.startRace();
   }
 
   openUpgrades() {
@@ -452,6 +597,7 @@ export class UI {
   onSettingChanged(key) {
     if (key === 'subtitles' && this.game.records.settings?.subtitles === false) this.clearSubtitle();
     if (key === 'muted') this.syncMute();
+    if (key === 'autoAccel') this.syncTouchLayout();
   }
 
   clearSubtitle() {
@@ -491,6 +637,7 @@ export class UI {
   //  Transiciones de estado
   // ---------------------------------------------------------
   onRaceStart() {
+    this.closeCityMap?.();
     this.isRacing = true;
     this.subQueue = [];
     this.subTimer = 0;
@@ -524,6 +671,7 @@ export class UI {
   }
 
   onMenu() {
+    this.closeCityMap?.();
     this.isRacing = false;
     this.subQueue = [];
     this.subTimer = 0;
@@ -703,6 +851,7 @@ export class UI {
       <div class="help-tip"><b>🔥 FURIA CALLEJERA:</b> si armás una racha de <b>x4</b>, entrás en FURIA durante 7 segundos: +35% de daño, +6% velocidad máxima, más recarga de nitro y llama dorada. Golpeá seguido para mantenerla.</div>
       <div class="help-tip"><b>🎯 RETOS DEL BARRIO:</b> cada carrera trae 3 retos (combate, habilidad y meta) con recompensa en monedas. Progresan en el HUD y se cobran al cruzar la meta; también los ves en el menú y en resultados.</div>
       <div class="help-tip"><b>🪙 MONEDAS, SPRINT Y NITRO:</b> juntá las <b>monedas doradas</b> en líneas y arcos sobre la ruta: cada una suma +2 🪙 al premio final y +2 de nitro (el HUD muestra el contador). Al 92% de la ruta se dispara el <b>🔥 SPRINT FINAL</b>: +25 de nitro, aviso en pantalla y los rivales aprietan el acelerador. En el Taller podés mejorar también el <b>🔥 Nitro</b> (+12% recarga y -5% gasto por nivel).</div>
+      <div class="help-tip"><b>🗺️ BARRIO 3D:</b> en el menú abrí <b>BARRIO 3D</b> para ver los 8 barrios como una ciudad: cada distrito tiene torres deterministas (más altas en las rutas más largas), calles con autos, árboles, río y montañas. Hacé clic en un barrio para elegirlo, arrastrá para girar y usá la rueda para zoom. Con <b>🚶 CAMINAR</b> podés recorrer las calles a pie con WASD o flechas (Shift para correr), arrastrando para mirar y con el D-pad en pantalla táctil.</div>
       <div class="help-tip"><b>👑 NÉMESIS Y GARAJE:</b> en cada carrera hay un <b>NÉMESIS</b> (el rival más fuerte, marcado con ★ en la pista): si lo tumbás o terminás delante de él ganás <b>+120 🪙 y +80 XP</b>. En el garaje podés elegir tu <b>modelo de moto</b> entre 5 modelos GLB + AUTO, y en Ajustes activar <b>auto-acelerar</b>.</div>
       <div class="help-tip"><b>🏎️ DERRAPE Y RANGO:</b> frená y doblá fuerte a más de 65 km/h para <b>derrapar</b>: mantenés mejor la velocidad, inclinás más la moto, sumás nitro y avanza el reto de derrape. Cada carrera te da <b>XP</b> para subir de rango (Novato → Callejero → Matón → Pistolero → Leyenda → Rey del Asfalto) con monedas extra por nivel.</div>
       <div class="help-tip" style="opacity:.78"><b>CRÉDITOS 3D:</b> motos de Poly by Google, Paul Spooner y jeremy vía Poly Pizza (CC BY 4.0); pilotos Quaternius (CC0).</div>
@@ -731,7 +880,7 @@ export class UI {
         <div class="res-stat"><b>${rec.kos || 0}</b><span>KOs TOTALES</span></div>
       </div>
       <div class="coins-row">${rank.icon} <b>${rank.rank.toUpperCase()} · NIVEL ${rank.level}</b> · ${rank.current}/${rank.need} XP · XP TOTAL ${rec.xp || 0}</div>
-      <div class="coins-row">🪙 <b>${rec.coins || 0}</b> MONEDAS EN EL BOLSILLO · 🏆 ${rec.cups || 0} COPA${(rec.cups || 0) === 1 ? '' : 'S'} GANADA${(rec.cups || 0) === 1 ? '' : 'S'} · 👑 ${rec.nemesisWins || 0} NÉMESIS VENCIDO${(rec.nemesisWins || 0) === 1 ? '' : 'S'} · ✅ ${rec.challengesDone || 0} RETO${(rec.challengesDone || 0) === 1 ? '' : 'S'} · mejoras: ⚙️ ${rec.upgrades?.engine || 0}/5 · 🛡️ ${rec.upgrades?.armor || 0}/5 · 💪 ${rec.upgrades?.weapon || 0}/5</div>
+      <div class="coins-row">🪙 <b>${rec.coins || 0}</b> MONEDAS EN EL BOLSILLO · 🏆 ${rec.cups || 0} COPA${(rec.cups || 0) === 1 ? '' : 'S'} GANADA${(rec.cups || 0) === 1 ? '' : 'S'} · 👑 ${rec.nemesisWins || 0} NÉMESIS VENCIDO${(rec.nemesisWins || 0) === 1 ? '' : 'S'} · ✅ ${rec.challengesDone || 0} RETO${(rec.challengesDone || 0) === 1 ? '' : 'S'} · mejoras: ⚙️ ${rec.upgrades?.engine || 0}/5 · 🛡️ ${rec.upgrades?.armor || 0}/5 · 💪 ${rec.upgrades?.weapon || 0}/5 · 🔥 ${rec.upgrades?.nitro || 0}/5</div>
       <h3 style="margin:4px 0 4px;color:#ffd23f;font-size:12px;letter-spacing:1px">MEJORES TIEMPOS</h3>${bestRows}
       <h3 style="margin:10px 0 4px;color:#ffd23f;font-size:12px;letter-spacing:1px">VICTORIAS POR PILOTO</h3>${riderRows}`;
     this.el.recordsModal.classList.remove('hidden');

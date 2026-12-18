@@ -309,7 +309,107 @@ const uiUx = await p.evaluate(() => {
   return { diffDuro, diffNormal, sOpen, defaults, music40, muted, subOff, sClosed, hintText, footer, tip, unMutedAfter, autoOn, autoOff };
 });
 check('UI/UX: ajustes de volumen, subtítulos, auto-acelerar y silencio persistentes', uiUx.sOpen && uiUx.defaults.music === '70' && uiUx.defaults.sfx === '85' && uiUx.defaults.voice === '95' && uiUx.defaults.subs === true && uiUx.defaults.auto === false && uiUx.music40.setting === 0.4 && uiUx.music40.label === '40' && uiUx.muted.audio && uiUx.muted.btn.includes('OFF') && uiUx.muted.pauseBtn.includes('OFF') && uiUx.muted.saved === true && uiUx.subOff === false && uiUx.sClosed && uiUx.unMutedAfter && uiUx.autoOn.flag && uiUx.autoOn.rec === true && uiUx.autoOn.saved === true && !uiUx.autoOff.flag && uiUx.autoOff.rec === false, JSON.stringify({ defaults: uiUx.defaults, music40: uiUx.music40, muted: uiUx.muted, subOff: uiUx.subOff, autoOn: uiUx.autoOn }));
-check('UI/UX: dificultad explicada, pistas de control y pie con ajustes', uiUx.diffDuro.includes('rapidísimos') && uiUx.diffNormal.includes('pareja') && uiUx.hintText.includes('W A S D') && uiUx.hintText.includes('nitro') && uiUx.footer.length === 5 && uiUx.footer.some((t) => t.includes('AYUDA')) && uiUx.footer.some((t) => t.includes('AJUSTES')) && uiUx.tip.trim().length > 5, JSON.stringify({ footer: uiUx.footer, tip: uiUx.tip }));
+check('UI/UX: dificultad explicada, pistas de control y pie con ajustes', uiUx.diffDuro.includes('rapidísimos') && uiUx.diffNormal.includes('pareja') && uiUx.hintText.includes('W A S D') && uiUx.hintText.includes('nitro') && uiUx.footer.length === 6 && uiUx.footer.some((t) => t.includes('AYUDA')) && uiUx.footer.some((t) => t.includes('BARRIO 3D')) && uiUx.footer.some((t) => t.includes('AJUSTES')) && uiUx.tip.trim().length > 5, JSON.stringify({ footer: uiUx.footer, tip: uiUx.tip }));
+
+// 3d) BARRIO 3D: mapa interactivo, determinista, con vista aérea y a pie
+const cityTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, ui = T.ui;
+  g.state = 'menu';
+  g.toMenu();
+  g.selectRoute('mercayork');
+  const layA = JSON.stringify(T.buildCityLayout(T.ROUTES));
+  const layB = JSON.stringify(T.buildCityLayout(T.ROUTES));
+  document.getElementById('cityBtn').click();
+  const city = ui.city;
+  const modalHidden = document.getElementById('cityModal').classList.contains('hidden');
+  const layout = city.layout;
+  const byId = Object.fromEntries(layout.districts.map((d) => [d.id, d]));
+  const summary = {
+    modalHidden, mode: city.mode, districts: layout.districts.length,
+    buildings: layout.buildings.length, roofs: layout.roofs.length,
+    trees: layout.trees.length, cars: layout.cars.length, labels: city._labels.size,
+    beacons: layout.beacons.length, deterministic: layA === layB,
+    matches: layA === JSON.stringify(layout),
+    tallest: byId.tuquerres.landmarkHeight, shortest: byId.pichinguillo.landmarkHeight,
+    panel: document.getElementById('cityPanel').textContent.replace(/\s+/g, ' ').trim(),
+    footerHas: [...document.querySelectorAll('.menu-footer .ghost-btn')].some((b) => b.textContent.includes('BARRIO 3D')),
+    visible: city.visible,
+    canvasW: city._w, canvasH: city._h,
+  };
+  // Arrastrar en vista aérea gira la cámara
+  const cv = document.getElementById('cityCanvas');
+  const theta0 = city.orbit.theta;
+  cv.dispatchEvent(new PointerEvent('pointerdown', { clientX: 300, clientY: 200, pointerId: 7, bubbles: true }));
+  cv.dispatchEvent(new PointerEvent('pointermove', { clientX: 420, clientY: 210, pointerId: 7, bubbles: true }));
+  cv.dispatchEvent(new PointerEvent('pointerup', { clientX: 420, clientY: 210, pointerId: 7, bubbles: true }));
+  summary.dragDelta = city.orbit.theta - theta0;
+  summary.dragMoved = city.drag.active;
+  return summary;
+});
+check('barrio 3d: mapa 3D determinista con 8 distritos, torres por ruta, autos y etiquetas', !cityTest.modalHidden && cityTest.visible && cityTest.districts === 8 && cityTest.buildings > 120 && cityTest.roofs > 120 && cityTest.trees > 60 && cityTest.cars >= 12 && cityTest.labels === 8 && cityTest.beacons === 8 && cityTest.deterministic && cityTest.matches && cityTest.tallest > cityTest.shortest && cityTest.panel.includes('MERCAYORK') && cityTest.panel.includes('44.1 km') && cityTest.panel.includes('ELEGIDA') && cityTest.footerHas && cityTest.canvasW > 300 && cityTest.canvasH > 180 && Math.abs(cityTest.dragDelta) > 0.2 && !cityTest.dragMoved, JSON.stringify(cityTest));
+
+const cityWalkTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, ui = T.ui, city = ui.city;
+  // Clic real sobre el distrito POPAYORK proyectado a pantalla
+  const d = city.getDistrict('popayork');
+  city.orbit.theta = 0; city.orbit.elev = 0.9; city.orbit.idle = 0;
+  city._syncCamera(0);
+  city.camera.updateMatrixWorld(true);
+  const pt = new T.THREE.Vector3(d.x, 1.2, d.z).project(city.camera);
+  const cv = document.getElementById('cityCanvas');
+  const rect = cv.getBoundingClientRect();
+  const sx = rect.left + (pt.x + 1) * 0.5 * rect.width;
+  const sy = rect.top + (1 - pt.y) * 0.5 * rect.height;
+  cv.dispatchEvent(new PointerEvent('pointerdown', { clientX: sx, clientY: sy, pointerId: 9, bubbles: true }));
+  cv.dispatchEvent(new PointerEvent('pointerup', { clientX: sx, clientY: sy, pointerId: 9, bubbles: true }));
+  const clicked = {
+    route: g.routeId, selected: city.selectedId,
+    panel: document.getElementById('cityPanel').textContent.replace(/\s+/g, ' ').trim(),
+    tab: document.querySelector('.route-tab.active')?.textContent.includes('POPAYORK'),
+  };
+  // Caminar a pie
+  document.getElementById('cityWalkBtn').click();
+  const before = { x: city.walk.x, z: city.walk.z, yaw: city.walk.yaw };
+  const modeInfo = {
+    mode: city.mode, btn: document.getElementById('cityWalkBtn').textContent,
+    tag: document.getElementById('cityModeTag').textContent,
+    modalClass: document.getElementById('cityModal').classList.contains('walking'),
+    pad: getComputedStyle(document.getElementById('cityWalkPad')).display,
+    camY: city.camera.position.y,
+  };
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+  for (let i = 0; i < 24; i++) city.update(0.05);
+  window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+  const after = { x: city.walk.x, z: city.walk.z, camY: city.camera.position.y };
+  // D-pad táctil: pointerdown mantiene la tecla virtual
+  const padBtn = document.querySelector('#cityWalkPad [data-citymove="KeyS"]');
+  padBtn.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 3, bubbles: true }));
+  const padDown = city.keys.has('KeyS');
+  for (let i = 0; i < 10; i++) city.update(0.05);
+  padBtn.dispatchEvent(new PointerEvent('pointerup', { pointerId: 3, bubbles: true }));
+  const padUp = city.keys.has('KeyS');
+  const backPos = { x: city.walk.x, z: city.walk.z };
+  // Volver a vista aérea
+  document.getElementById('cityWalkBtn').click();
+  const backOrbit = {
+    mode: city.mode, btn: document.getElementById('cityWalkBtn').textContent,
+    pad: getComputedStyle(document.getElementById('cityWalkPad')).display,
+    camY: city.camera.position.y,
+  };
+  // CORRER ACÁ cierra el mapa y arranca la carrera en la ruta elegida
+  document.getElementById('cityRunBtn').click();
+  const run = {
+    state: g.state, route: g.routeId,
+    modalHidden: document.getElementById('cityModal').classList.contains('hidden'),
+    cityVisible: city.visible,
+  };
+  g.toMenu();
+  g.selectRoute('mercayork');
+  g.selectRider(0); g.selectPalette(0);
+  T.ui.refreshMenu();
+  return { clicked, before, modeInfo, after, padDown, padUp, backPos, backOrbit, run, finalRoute: g.routeId, finalState: g.state };
+});
+check('barrio 3d: clic elige el barrio, se camina a pie con WASD/D-pad y se corre desde el mapa', cityWalkTest.clicked.route === 'popayork' && cityWalkTest.clicked.selected === 'popayork' && cityWalkTest.clicked.panel.includes('POPAYORK') && cityWalkTest.clicked.panel.includes('ELEGIDA') && cityWalkTest.clicked.tab && cityWalkTest.modeInfo.mode === 'walk' && cityWalkTest.modeInfo.btn.includes('VISTA AÉREA') && cityWalkTest.modeInfo.tag.includes('A PIE') && cityWalkTest.modeInfo.modalClass && cityWalkTest.modeInfo.pad === 'grid' && cityWalkTest.modeInfo.camY < 2 && Math.hypot(cityWalkTest.after.x - cityWalkTest.before.x, cityWalkTest.after.z - cityWalkTest.before.z) > 3 && cityWalkTest.after.camY < 2 && cityWalkTest.padDown && !cityWalkTest.padUp && Math.hypot(cityWalkTest.backPos.x - cityWalkTest.after.x, cityWalkTest.backPos.z - cityWalkTest.after.z) > 0.5 && cityWalkTest.backOrbit.mode === 'orbit' && cityWalkTest.backOrbit.btn.includes('CAMINAR') && cityWalkTest.backOrbit.pad === 'none' && cityWalkTest.backOrbit.camY > 20 && cityWalkTest.run.state !== 'menu' && cityWalkTest.run.route === 'popayork' && cityWalkTest.run.modalHidden && !cityWalkTest.run.cityVisible && cityWalkTest.finalRoute === 'mercayork' && cityWalkTest.finalState === 'menu', JSON.stringify(cityWalkTest));
 
 // 4) Carrera: cuenta regresiva, aceleración, velocidad y HUD
 const raceStart = await p.evaluate(() => {
@@ -672,9 +772,27 @@ const riderBikeTest = await p.evaluate(() => {
     gr.copy(pl.bike.fit.grips.right).applyMatrix4(pl.bike.lean.matrixWorld);
     return { dl: wl.distanceTo(gl), dr: wr.distanceTo(gr) };
   };
+  // Brazos flexionados en todos los pilotos/motos (alcance < 92% del brazo)
+  const armRatios = g.racers.map((r) => {
+    const rd = r.riderMount.userData.rider, arm = rd.ik.arms.left;
+    T.scene.updateMatrixWorld(true); r.group.updateMatrixWorld(true);
+    const S = new T.THREE.Vector3(), H = new T.THREE.Vector3();
+    arm.upper.getWorldPosition(S); arm.hand.getWorldPosition(H);
+    return H.distanceTo(S) / ((arm.L1 + arm.L2) * rd.scale);
+  });
+  const maxRatio = Math.max(...armRatios), minRatio = Math.min(...armRatios);
   pl.attackAnim = 0; pl.attackCharging = false;
+  const savedTime = g.time, savedSteer = pl.steer, savedSpeed = pl.speed;
+  g.time = 1.0; pl.steer = 0.7; pl.speed = 32;
   g.updateRacerVisual(pl, 0.016);
   const hold = getHandGrip();
+  const poseA = pl.riderMount.userData.rider.model.position.clone();
+  g.time = 1.42; pl.steer = -0.7;
+  g.updateRacerVisual(pl, 0.016);
+  const poseB = pl.riderMount.userData.rider.model.position.clone();
+  const holdB = getHandGrip();
+  const anim = { moveX: Math.abs(poseB.x - poseA.x), moveY: Math.abs(poseB.y - poseA.y), moveZ: Math.abs(poseB.z - poseA.z), holdB: Math.max(holdB.dl, holdB.dr) };
+  g.time = savedTime; pl.steer = savedSteer; pl.speed = savedSpeed;
   pl.attackAnim = 0.14; pl.attackSide = 1;
   g.updateRacerVisual(pl, 0.016);
   const punchR = getHandGrip();
@@ -698,7 +816,7 @@ const riderBikeTest = await p.evaluate(() => {
   g.updateRacerVisual(pl, 0.016);
   return {
     models, distinct: [...new Set(models)], armsOk,
-    hold: { dl: hold.dl, dr: hold.dr },
+    hold: { dl: hold.dl, dr: hold.dr }, armMax: maxRatio, armMin: minRatio, anim,
     punchR: { rightMove: punchR.dr - hold.dr, leftStay: Math.abs(punchR.dl - hold.dl) },
     punchL: { leftMove: punchL.dl - hold.dl, rightStay: Math.abs(punchL.dr - hold.dr) },
     weapon,
@@ -706,6 +824,7 @@ const riderBikeTest = await p.evaluate(() => {
 });
 check('motos GLB bonitas y variadas en la carrera', riderBikeTest.models.every((m) => m && m !== 'procedural') && riderBikeTest.distinct.length >= 3 && riderBikeTest.armsOk, JSON.stringify({ models: riderBikeTest.models, distinct: riderBikeTest.distinct }));
 check('el piloto sujeta el manubrio con ambas manos', riderBikeTest.hold.dl <= 0.16 && riderBikeTest.hold.dr <= 0.16, JSON.stringify(riderBikeTest.hold));
+check('brazos flexionados con codo y cuerpo animado sin soltar el manubrio', riderBikeTest.armMax <= 0.92 && riderBikeTest.armMin >= 0.4 && riderBikeTest.anim.moveX > 0.008 && riderBikeTest.anim.holdB <= 0.16, JSON.stringify({ max: +riderBikeTest.armMax.toFixed(3), min: +riderBikeTest.armMin.toFixed(3), anim: riderBikeTest.anim }));
 check('los brazos se separan al pegar con puño o con objeto, izquierda o derecha', riderBikeTest.punchR.rightMove > 0.25 && riderBikeTest.punchR.leftStay < 0.16 && riderBikeTest.punchL.leftMove > 0.25 && riderBikeTest.punchL.rightStay < 0.16 && riderBikeTest.weapon.charging && riderBikeTest.weapon.held && riderBikeTest.weapon.weaponSide === -1 && riderBikeTest.weapon.weaponHand === 'hand_l', JSON.stringify(riderBikeTest));
 // 7e) Retos del Barrio, FURIA CALLEJERA y tramos de la ruta larga
 const designTest = await p.evaluate(() => {
@@ -954,6 +1073,21 @@ check('entrada de golpe: mantener carga y soltar/tocar rápido dispara el golpe'
 // 8) Bonche con auto de tráfico y frases en español (originales)
 const trafficHit = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game, pl = g.player;
+  const dirs = { oncoming: g.traffic.filter((c) => c.dir === -1).length, same: g.traffic.filter((c) => c.dir === 1).length };
+  const onc = g.traffic.find((c) => c.dir === -1);
+  const same = g.traffic.find((c) => c.dir === 1);
+  const backupDist = g.racers.map((r) => r.distance);
+  for (const r of g.racers) r.distance = 100;
+  onc.active = true; onc.group.visible = true; same.active = true; same.group.visible = true;
+  onc.distance = 2000; same.distance = 2000; onc.x = -5; same.x = 5; onc.speed = 14; same.speed = 18;
+  const dOnc0 = onc.distance, dSame0 = same.distance;
+  g.updateTraffic(0.5);
+  const dirMove = { oncDelta: onc.distance - dOnc0, sameDelta: same.distance - dSame0 };
+  onc.distance = 2000; same.distance = 2000;
+  g.updateTraffic(0);
+  const rotDiff = Math.atan2(Math.sin(onc.group.rotation.y - same.group.rotation.y), Math.cos(onc.group.rotation.y - same.group.rotation.y));
+  g.racers.forEach((r, i) => { r.distance = backupDist[i]; });
+  const detailsOk = g.traffic.every((c) => c.group.children.length >= 25 && c.group.userData.carInfo);
   const car = g.traffic.find((c) => c.active) || g.traffic[0];
   car.active = true; car.group.visible = true;
   car.distance = pl.distance = 700; car.x = pl.x = 0; car.speed = 18;
@@ -964,11 +1098,14 @@ const trafficHit = await p.evaluate(() => {
     cars: g.traffic.length,
     styles: [...new Set(g.traffic.map((c) => c.style))],
     carInfoOk: g.traffic.every((c) => c.group.userData.carInfo && c.halfL > 1.8 && c.halfW > 0.85),
+    detailsOk,
     moved: g.traffic.some((c) => c.group.position.z < 0),
     speedDrop: pl.speed < sp0, hpDrop: pl.hp < hp0,
+    dirs, dirMove, rotFlip: Math.abs(rotDiff),
   };
 });
-check('tráfico pesado, variado y realista: más autos y choque con auto', trafficHit.cars >= 14 && trafficHit.styles.length >= 2 && trafficHit.carInfoOk && trafficHit.speedDrop && trafficHit.hpDrop && trafficHit.moved, JSON.stringify(trafficHit));
+check('tráfico pesado, variado y realista: más autos y choque con auto', trafficHit.cars >= 14 && trafficHit.styles.length >= 2 && trafficHit.carInfoOk && trafficHit.detailsOk && trafficHit.speedDrop && trafficHit.hpDrop && trafficHit.moved, JSON.stringify({ cars: trafficHit.cars, styles: trafficHit.styles, speedDrop: trafficHit.speedDrop, hpDrop: trafficHit.hpDrop }));
+check('tráfico en vía contraria: ~40% de autos vienen de frente, mirando al revés', trafficHit.dirs.oncoming >= 3 && trafficHit.dirs.same >= 3 && trafficHit.dirs.oncoming >= trafficHit.cars * 0.3 && trafficHit.dirMove.oncDelta < -1 && trafficHit.dirMove.sameDelta > 1 && trafficHit.rotFlip > 3, JSON.stringify({ dirs: trafficHit.dirs, dirMove: trafficHit.dirMove, rotFlip: trafficHit.rotFlip }));
 
 // 8b) Baches: los superficiales merman velocidad, los hondos tiran de la moto
 const potholeTest = await p.evaluate(() => {
@@ -980,7 +1117,11 @@ const potholeTest = await p.evaluate(() => {
   g.state = 'race';
   revive(pl); pl.hp = pl.maxHp; pl.shield = 0; pl.x = 0; pl.distance = 800; pl.speed = 30; pl.carCd = 1;
   g.clearPotholes(); g.spawnPotholes();
-  const info = { count: g.potholes.length, deep: g.potholes.filter((p) => p.deep).length, shallow: g.potholes.filter((p) => !p.deep).length };
+  const info = {
+    count: g.potholes.length, deep: g.potholes.filter((p) => p.deep).length, shallow: g.potholes.filter((p) => !p.deep).length,
+    width: g.potholes[0]?.mesh.children[0]?.geometry?.parameters?.width || 0,
+    radius: g.potholes[0]?.radius || 0,
+  };
   const shallow = g.potholes.find((p) => !p.deep);
   const deep = g.potholes.find((p) => p.deep);
   revive(pl);
@@ -1000,7 +1141,7 @@ const potholeTest = await p.evaluate(() => {
   revive(pl); pl.hp = pl.maxHp; pl.shield = 0; pl.attackCharging = false; pl.attackCharge = 0; pl.chargeSide = 0;
   return { info, slow, fall, back };
 });
-check('baches: los superficiales merman la velocidad y los hondos te tiran de la moto', potholeTest.info.count >= 12 && potholeTest.info.deep >= 1 && potholeTest.info.shallow >= 1 && potholeTest.slow.after < potholeTest.slow.before * 0.7 && !potholeTest.slow.crashed && potholeTest.slow.hp === potholeTest.slow.hp0 && potholeTest.fall.crashed && !potholeTest.fall.dead && potholeTest.fall.hpKept && potholeTest.fall.detached && potholeTest.back.respawnedFlag && !potholeTest.back.crashed && !potholeTest.back.dead && potholeTest.back.hp >= 55, JSON.stringify(potholeTest));
+check('baches: los superficiales merman la velocidad y los hondos te tiran de la moto', potholeTest.info.count >= 8 && potholeTest.info.count <= 12 && potholeTest.info.width >= 2.2 && potholeTest.info.radius >= 0.78 && potholeTest.info.deep >= 1 && potholeTest.info.shallow >= 1 && potholeTest.slow.after < potholeTest.slow.before * 0.7 && !potholeTest.slow.crashed && potholeTest.slow.hp === potholeTest.slow.hp0 && potholeTest.fall.crashed && !potholeTest.fall.dead && potholeTest.fall.hpKept && potholeTest.fall.detached && potholeTest.back.respawnedFlag && !potholeTest.back.crashed && !potholeTest.back.dead && potholeTest.back.hp >= 55, JSON.stringify(potholeTest));
 
 const weaponsTest = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game, pl = g.player, W = T.WEAPONS;
@@ -1484,15 +1625,20 @@ const deathTest = await p.evaluate(() => {
 });
 check('si matan al jugador queda eliminado, no se levanta y termina la carrera', deathTest.down.dead && deathTest.down.crashed && deathTest.down.hp === 0 && deathTest.out.eliminated && deathTest.out.resultDead && deathTest.out.dead && deathTest.out.crashed && deathTest.out.hp === 0 && deathTest.out.state === 'finished', JSON.stringify(deathTest));
 
-// 12b) Modo táctil: controles visibles y funcionando
+// 12b) Modo táctil: auto-acelerar, golpes a la izquierda sobre flechas y nitro/freno a la derecha
 const pTouch = await openPage('?low=1&touch=1&t=' + Date.now());
 await pTouch.setViewport({ width: 844, height: 390 });
+// Empezar con guardado limpio (como instalación nueva en Android)
+await pTouch.evaluate(() => { try { localStorage.removeItem('motor_tolo_save_v1'); } catch (e) { /* noop */ } });
+await pTouch.reload({ waitUntil: 'domcontentloaded' });
+await pTouch.waitForFunction("document.getElementById('loading').classList.contains('hidden')", { timeout: 60000 });
 await sleep(160);
 const touch = await pTouch.evaluate(() => {
   const T = window.__TOLO__, g = T.game;
   T.renderer.setAnimationLoop(null);
   T.step(0.05);
   const bodyTouch = document.body.classList.contains('touch-mode');
+  const autoDefault = { flag: g.autoAccel, rec: g.records.settings.autoAccel, touched: g.records.settings.autoAccelTouched, body: document.body.classList.contains('auto-accel') };
   g.debugControls = null;
   g.startRace();
   T.step(3.7);
@@ -1500,25 +1646,37 @@ const touch = await pTouch.evaluate(() => {
   const visible = getComputedStyle(tc).display !== 'none' && document.body.classList.contains('racing');
   const btnCount = document.querySelectorAll('#touchControls [data-touch]').length;
   const accel = document.querySelector('[data-touch="accel"]');
-  accel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, pointerType: 'touch' }));
-  const held = !!T.input.touchHeld.accel;
+  const accelHidden = getComputedStyle(accel).display === 'none';
   T.step(0.8);
-  const moved = g.player.speed > 2;
-  accel.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, pointerType: 'touch' }));
-  const released = !T.input.touchHeld.accel;
+  const moved = g.player.speed > 2; // acelera solo, sin tocar nada
   const rect = (sel) => {
     const r = document.querySelector(sel)?.getBoundingClientRect();
     return r ? { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height } : null;
   };
-  const labels = [...document.querySelectorAll('#touchControls .tbtn small')].map((e) => e.textContent);
+  const visBtns = [...document.querySelectorAll('#touchControls .tbtn')].filter((b) => b.offsetParent !== null);
+  const labels = visBtns.map((b) => b.querySelector('small').textContent);
+  const actLabels = [...document.querySelectorAll('.touch-act .tbtn')].filter((b) => b.offsetParent !== null).map((b) => b.querySelector('small').textContent);
+  const driveLabels = [...document.querySelectorAll('.touch-drive .tbtn')].filter((b) => b.offsetParent !== null).map((b) => b.querySelector('small').textContent);
   const pr = rect('#progressWrap'), hb = rect('#hudBottom'), tl = rect('#toastLayer');
-  const stR = rect('.touch-steer'), drR = rect('.touch-drive');
-  const layout = pr && hb && tl && stR && drR && pr.b <= hb.t + 2 && tl.l >= stR.r - 2 && tl.r <= drR.l + 2;
+  const stR = rect('.touch-steer'), drR = rect('.touch-drive'), actR = rect('.touch-act');
+  const layout = pr && hb && tl && stR && drR && actR && pr.b <= hb.t + 2 && tl.l >= stR.r - 2 && tl.r <= drR.l + 2 &&
+    actR.l < 120 && actR.r <= 844 / 2 && actR.b <= stR.t && stR.b > 300 && drR.l >= 844 / 2 && drR.b > 300;
+  // Si se apaga auto-acelerar, vuelve a aparecer el botón de acelerar
+  g.setSetting('autoAccel', false);
+  const accelBack = getComputedStyle(accel).display !== 'none' && !document.body.classList.contains('auto-accel');
+  g.setSetting('autoAccel', true);
+  const accelGoneAgain = getComputedStyle(accel).display === 'none' && document.body.classList.contains('auto-accel');
+  // Flechas táctiles siguen respondiendo
+  const left = document.querySelector('[data-touch="left"]');
+  left.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, pointerType: 'touch' }));
+  const heldLeft = !!T.input.touchHeld.left;
+  left.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, pointerType: 'touch' }));
+  const releasedLeft = !T.input.touchHeld.left;
   T.ui.updateHUD(g);
   T.render();
-  return { bodyTouch, visible, btnCount, held, moved, released, state: g.state, labels, layout, rects: { pr, hb, tl, stR, drR } };
+  return { bodyTouch, autoDefault, visible, btnCount, accelHidden, moved, state: g.state, labels, actLabels, driveLabels, layout, rects: { pr, hb, tl, stR, drR, actR }, accelBack, accelGoneAgain, heldLeft, releasedLeft };
 });
-check('modo táctil con botones etiquetados, sin solapes y aceleración al tocar', touch.bodyTouch && touch.visible && touch.btnCount === 8 && touch.held && touch.moved && touch.released && touch.state === 'race' && touch.labels.length === 8 && touch.labels.every((t) => t && t.length >= 3) && touch.labels.includes('ACELERAR') && touch.labels.includes('NITRO') && touch.layout, JSON.stringify({ labels: touch.labels, layout: touch.layout, rects: touch.rects }));
+check('modo táctil: auto-acelerar por defecto, golpes a la izquierda sobre flechas y nitro/freno a la derecha', touch.bodyTouch && touch.autoDefault.flag && touch.autoDefault.rec === true && touch.autoDefault.touched === false && touch.autoDefault.body && touch.visible && touch.btnCount === 8 && touch.accelHidden && touch.moved && touch.state === 'race' && touch.labels.length === 7 && touch.labels.every((t) => t && t.length >= 3) && !touch.labels.includes('ACELERAR') && touch.labels.includes('NITRO') && touch.labels.includes('FRENO') && touch.actLabels.length === 3 && touch.actLabels.filter((t) => t === 'GOLPE').length === 2 && touch.actLabels.includes('BOCINA') && touch.driveLabels.length === 2 && touch.driveLabels.includes('NITRO') && touch.driveLabels.includes('FRENO') && touch.layout && touch.accelBack && touch.accelGoneAgain && touch.heldLeft && touch.releasedLeft, JSON.stringify({ labels: touch.labels, actLabels: touch.actLabels, driveLabels: touch.driveLabels, layout: touch.layout, auto: touch.autoDefault, rects: touch.rects }));
 await pTouch.close();
 
 // 12c) Calidad alta de escritorio: compositor con bloom, entorno PMREM y sombras reales
