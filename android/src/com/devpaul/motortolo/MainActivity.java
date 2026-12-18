@@ -20,6 +20,7 @@ import java.util.Locale;
 
 public class MainActivity extends Activity {
     private WebView gameView;
+    private NetBridge netBridge;
     private long lastBackAt = 0L;
 
     private TextToSpeech tts;
@@ -76,6 +77,8 @@ public class MainActivity extends Activity {
         }
 
         gameView.addJavascriptInterface(new TtsBridge(), "AndroidTTS");
+        netBridge = new NetBridge(this, gameView);
+        gameView.addJavascriptInterface(netBridge, "AndroidNet");
         gameView.setWebViewClient(new WebViewClient());
         gameView.setWebChromeClient(new WebChromeClient());
         setContentView(gameView);
@@ -210,6 +213,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (netBridge != null) {
+            netBridge.shutdown();
+            netBridge = null;
+        }
         if (tts != null) {
             tts.stop();
             tts.shutdown();

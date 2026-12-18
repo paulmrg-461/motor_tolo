@@ -443,7 +443,7 @@ const uiUx = await p.evaluate(() => {
   return { diffDuro, diffNormal, sOpen, defaults, music40, muted, subOff, sClosed, hintText, footer, tip, unMutedAfter, autoOn, autoOff };
 });
 check('UI/UX: ajustes de volumen, subtítulos, auto-acelerar y silencio persistentes', uiUx.sOpen && uiUx.defaults.music === '70' && uiUx.defaults.sfx === '85' && uiUx.defaults.voice === '95' && uiUx.defaults.subs === true && uiUx.defaults.auto === false && uiUx.music40.setting === 0.4 && uiUx.music40.label === '40' && uiUx.muted.audio && uiUx.muted.btn.includes('OFF') && uiUx.muted.pauseBtn.includes('OFF') && uiUx.muted.saved === true && uiUx.subOff === false && uiUx.sClosed && uiUx.unMutedAfter && uiUx.autoOn.flag && uiUx.autoOn.rec === true && uiUx.autoOn.saved === true && !uiUx.autoOff.flag && uiUx.autoOff.rec === false, JSON.stringify({ defaults: uiUx.defaults, music40: uiUx.music40, muted: uiUx.muted, subOff: uiUx.subOff, autoOn: uiUx.autoOn }));
-check('UI/UX: dificultad explicada, pistas de control y pie con ajustes', uiUx.diffDuro.includes('rapidísimos') && uiUx.diffNormal.includes('pareja') && uiUx.hintText.includes('W A S D') && uiUx.hintText.includes('nitro') && uiUx.footer.length === 6 && uiUx.footer.some((t) => t.includes('AYUDA')) && uiUx.footer.some((t) => t.includes('BARRIO 3D')) && uiUx.footer.some((t) => t.includes('AJUSTES')) && uiUx.tip.trim().length > 5, JSON.stringify({ footer: uiUx.footer, tip: uiUx.tip }));
+check('UI/UX: dificultad explicada, pistas de control y pie con ajustes', uiUx.diffDuro.includes('rapidísimos') && uiUx.diffNormal.includes('pareja') && uiUx.hintText.includes('W A S D') && uiUx.hintText.includes('nitro') && uiUx.footer.length === 7 && uiUx.footer.some((t) => t.includes('EN RED')) && uiUx.footer.some((t) => t.includes('AYUDA')) && uiUx.footer.some((t) => t.includes('BARRIO 3D')) && uiUx.footer.some((t) => t.includes('AJUSTES')) && uiUx.tip.trim().length > 5, JSON.stringify({ footer: uiUx.footer, tip: uiUx.tip }));
 
 // 3d) BARRIO 3D: mapa interactivo, determinista, con vista aérea y a pie
 const cityTest = await p.evaluate(() => {
@@ -2333,6 +2333,188 @@ const splitFury = await p.evaluate(() => {
   return { after, alert, furyCls, flame, expired };
 });
 check('furia y racha también para P2..P4 en pantalla dividida: combo x4 activa FURIA, HUD y llama dorada', splitFury.after.hit && splitFury.after.combo >= 4 && splitFury.after.fury > 6.5 && splitFury.after.hasFury && !splitFury.after.p1Fury && splitFury.after.hpDrop > 0 && splitFury.alert.includes('FURIA') && splitFury.furyCls && splitFury.flame.visible && splitFury.flame.color === 0xff9a3c && splitFury.expired.combo === 0 && splitFury.expired.timer === 0 && splitFury.expired.furyStill, JSON.stringify(splitFury));
+
+// 12a4) Multijugador Android: EN RED, sala WiFi, Bluetooth y carrera con anfitrión
+const netHost = await p.evaluate(async () => {
+  const T = window.__TOLO__, g = T.game, ui = T.ui, net = T.net;
+  const wait = () => new Promise((r) => setTimeout(r, 0));
+  g.toMenu(); g.debugControls = null; g.debugControlsLocal = null; ui.refreshMenu();
+  // Sin puente nativo (PC/escritorio) el modal avisa que es exclusivo de Android
+  document.getElementById('netBtn').click();
+  const modalOpen = !document.getElementById('netModal').classList.contains('hidden');
+  const desktopWarn = document.querySelector('#netBody .net-warn')?.textContent || '';
+  const hostDisabledDesktop = document.querySelector('#netBody [data-net="host"]')?.disabled === true;
+  // Instalamos un puente AndroidNet de prueba
+  const log = [];
+  window.AndroidNet = {
+    isNative: () => true,
+    getLocalIp: () => '192.168.1.50',
+    hasBluetoothPermission: () => true,
+    requestBluetoothPermission: () => true,
+    isBluetoothEnabled: () => true,
+    getBluetoothName: () => 'MotoTolo Host',
+    listBluetoothDevices: () => JSON.stringify({ devices: [{ name: 'Moto Amigo', address: 'AA:BB:CC:DD:EE:FF' }] }),
+    startWifiHost: (p) => { log.push({ fn: 'startWifiHost', p }); setTimeout(() => window.__TOLO_NET__.onEvent(JSON.stringify({ type: 'listening', transport: 'wifi', ip: '192.168.1.50', port: p })), 0); },
+    joinWifi: (ip, p) => { log.push({ fn: 'joinWifi', ip, p }); setTimeout(() => window.__TOLO_NET__.onEvent(JSON.stringify({ type: 'connected', conn: 0 })), 0); },
+    startBluetoothHost: () => { log.push({ fn: 'startBluetoothHost' }); setTimeout(() => window.__TOLO_NET__.onEvent(JSON.stringify({ type: 'listening', transport: 'bluetooth', ip: '', port: 0 })), 0); },
+    joinBluetooth: (a) => { log.push({ fn: 'joinBluetooth', a }); },
+    sendTo: (conn, line) => { log.push({ fn: 'sendTo', conn, line }); },
+    broadcast: (line) => { log.push({ fn: 'broadcast', line }); },
+    stop: () => { log.push({ fn: 'stop' }); },
+  };
+  ui.renderNet();
+  const nativeReady = !document.querySelector('#netBody .net-warn') && !document.querySelector('#netBody [data-net="host"]')?.disabled;
+  // Solapa Bluetooth: lista dispositivos emparejados y permite unirse
+  document.querySelector('#netBody [data-net="transport"][data-value="bluetooth"]').click();
+  document.querySelector('#netBody [data-net="bt-refresh"]').click();
+  const btBody = document.getElementById('netBody').textContent;
+  const btBtn = document.querySelector('#netBody [data-net="join-bt"]');
+  btBtn?.click();
+  const btJoinLog = log.find((x) => x.fn === 'joinBluetooth');
+  net.leave(); ui.renderNet();
+  // Sala WiFi: crear, conectarse 4 clientes (el 4° rebota por sala llena)
+  document.querySelector('#netBody [data-net="transport"][data-value="wifi"]').click();
+  document.querySelector('#netBody [data-net="host"]').click();
+  await wait();
+  const listening = { role: net.role, phase: net.phase, ip: net.ip, port: net.port, body: document.getElementById('netBody').textContent };
+  const sendJoin = (conn, riderId, bikeChoice, style, neon) => window.__TOLO_NET__.onEvent(JSON.stringify({
+    type: 'message', conn, line: JSON.stringify({ t: 'join', riderId, bikeChoice, style, neon }),
+  }));
+  window.__TOLO_NET__.onEvent(JSON.stringify({ type: 'connected', conn: 7 }));
+  sendJoin(7, 'jorge', 'sport_red', 'speed', 'cyan');
+  await wait();
+  sendJoin(8, 'juanca', 'naked_blue', 'brawler', 'red');
+  sendJoin(9, 'lola', 'sport_futuristic', 'acrobat', 'pink');
+  sendJoin(10, 'andres', 'cruiser_blue', 'balanced', 'gold');
+  await wait();
+  const fullError = log.find((x) => x.fn === 'sendTo' && x.conn === 10 && x.line.includes('Sala llena'));
+  const joinedUi = document.getElementById('netBody').textContent;
+  const players = net.players.map((pl) => ({ slot: pl.slot, name: pl.profile.name, id: pl.profile.riderId }));
+  const canStart = net.canStartHost();
+  const lobbyBroadcast = log.filter((x) => x.fn === 'broadcast' && x.line.includes('"lobby"')).length;
+  // Iniciar carrera
+  const startBtn = document.querySelector('#netBody [data-net="start"]');
+  startBtn.click();
+  await wait();
+  const startMsg = log.find((x) => x.fn === 'sendTo' && x.conn === 7 && x.line.includes('"start"'));
+  const startRace = {
+    state: g.state, netMode: g.netMode, localSlot: g.player.netSlot, localId: g.player.cfg.id,
+    modalHidden: document.getElementById('netModal').classList.contains('hidden'),
+    racers: g.racers.map((r) => ({ slot: r.netSlot, id: r.cfg.id, local: r.isLocal, ctrl: r.netControlled, model: r.bike.modelId, style: r.styleId })),
+    startMsg: startMsg ? JSON.parse(startMsg.line) : null,
+  };
+  T.step(3.6);
+  const stateRace = g.state;
+  const remote = g.racers.find((r) => r.netSlot === 1);
+  const beforeInput = { speed: remote.speed, dist: remote.distance, x: remote.x };
+  window.__TOLO_NET__.onEvent(JSON.stringify({ type: 'message', conn: 7, line: JSON.stringify({ t: 'input', s: 1, a: 1, b: 0, n: 0, pl: 0, pr: 0, plh: 0, prh: 0, horn: 0 }) }));
+  T.step(0.8);
+  const afterInput = { speed: remote.speed, dist: remote.distance, x: remote.x, steer: remote.steer };
+  const snapshots = log.filter((x) => x.fn === 'broadcast' && x.line.includes('"snapshot"')).length;
+  const snapMsg = log.filter((x) => x.fn === 'broadcast' && x.line.includes('"snapshot"')).slice(-1)[0];
+  const snapParsed = snapMsg ? JSON.parse(snapMsg.line) : null;
+  // Desconectar cliente en carrera: la IA toma su moto y la sala sigue
+  window.__TOLO_NET__.onEvent(JSON.stringify({ type: 'disconnected', conn: 7 }));
+  const afterDisc = { ctrl: remote.netControlled, players: net.players.length };
+  g.toMenu();
+  T.step(0.05);
+  const afterMenu = { state: g.state, netMode: g.netMode, phase: net.phase, modalHidden: document.getElementById('netModal').classList.contains('hidden') };
+  return {
+    modalOpen, desktopWarn, hostDisabledDesktop, nativeReady, btBody, btJoined: btJoinLog?.a || '',
+    listening, fullError: !!fullError, joinedUi, players, canStart, lobbyBroadcast,
+    startRace, stateRace, beforeInput, afterInput, snapshots, snapPhase: snapParsed?.st, snapRows: snapParsed?.r?.length || 0,
+    afterDisc, afterMenu, stopCalled: log.some((x) => x.fn === 'stop'),
+  };
+});
+check('multijugador Android: EN RED avisa en PC y habilita WiFi/Bluetooth con puente nativo', netHost.modalOpen && netHost.desktopWarn.includes('Android') && netHost.hostDisabledDesktop && netHost.nativeReady && netHost.btBody.includes('Moto Amigo') && netHost.btBody.includes('AA:BB:CC:DD:EE:FF') && netHost.btJoined === 'AA:BB:CC:DD:EE:FF' && netHost.stopCalled, JSON.stringify({ modal: netHost.modalOpen, warn: netHost.desktopWarn.slice(0, 40), native: netHost.nativeReady, bt: netHost.btJoined }));
+check('multijugador Android: sala WiFi crea lobby de hasta 4 humanos, rebota al 4° cliente y muestra la IP', netHost.listening.role === 'host' && netHost.listening.phase === 'lobby' && netHost.listening.ip === '192.168.1.50' && netHost.listening.body.includes('192.168.1.50:45873') && netHost.players.length === 4 && netHost.players.map((x) => x.name).join('|').includes('VITOR TOLO') && netHost.players.map((x) => x.name).join('|').includes('JORGE NITALES') && netHost.joinedUi.includes('4/4') && netHost.fullError && netHost.canStart && netHost.lobbyBroadcast >= 3, JSON.stringify({ listening: netHost.listening.ip, players: netHost.players, error: netHost.fullError }));
+check('multijugador Android: anfitrión corre con perfiles remotos, recibe controles, envía snapshots y pasa a IA al desconectarse', netHost.startRace.state === 'countdown' && netHost.startRace.netMode === 'host' && netHost.startRace.localSlot === 0 && netHost.startRace.modalHidden && netHost.startRace.racers.length === 6 && netHost.startRace.racers.find((r) => r.slot === 1)?.id === 'jorge' && netHost.startRace.racers.find((r) => r.slot === 1)?.ctrl === true && netHost.startRace.racers.find((r) => r.slot === 1)?.model === 'sport_red' && netHost.startRace.racers.find((r) => r.slot === 1)?.style === 'speed' && netHost.startRace.racers.find((r) => r.slot === 0)?.local === true && netHost.startRace.startMsg?.yourSlot === 1 && netHost.startRace.startMsg?.roster?.length === 6 && netHost.startRace.startMsg.roster.filter((r) => !r.ai).length === 4 && netHost.stateRace === 'race' && netHost.afterInput.speed > 5 && netHost.afterInput.dist > 2 && netHost.afterInput.steer > 0.5 && netHost.afterInput.dist > netHost.beforeInput.dist && netHost.snapshots >= 10 && netHost.snapPhase === 'r' && netHost.snapRows === 6 && netHost.afterDisc.ctrl === false && netHost.afterDisc.players === 3 && netHost.afterMenu.state === 'menu' && netHost.afterMenu.netMode === null && netHost.afterMenu.phase === 'idle' && netHost.afterMenu.modalHidden, JSON.stringify({ start: netHost.startRace.state, racers: netHost.startRace.racers.map((r) => [r.slot, r.id, r.local, r.ctrl]), input: netHost.afterInput, snaps: netHost.snapshots, disc: netHost.afterDisc }));
+
+// 12a5) Multijugador Android: cliente se une por WiFi, manda controles, aplica snapshots y termina al cruzar meta
+const netClient = await p.evaluate(async () => {
+  const T = window.__TOLO__, g = T.game, ui = T.ui, net = T.net;
+  const wait = () => new Promise((r) => setTimeout(r, 0));
+  g.toMenu(); ui.refreshMenu();
+  const log = [];
+  window.AndroidNet = {
+    isNative: () => true, getLocalIp: () => '192.168.1.77',
+    hasBluetoothPermission: () => true, requestBluetoothPermission: () => true, isBluetoothEnabled: () => true, getBluetoothName: () => 'Cliente',
+    listBluetoothDevices: () => JSON.stringify({ devices: [] }),
+    startWifiHost: () => {}, joinWifi: (ip, p) => { log.push({ fn: 'joinWifi', ip, p }); setTimeout(() => window.__TOLO_NET__.onEvent(JSON.stringify({ type: 'connected', conn: 0 })), 0); },
+    startBluetoothHost: () => {}, joinBluetooth: () => {}, sendTo: (conn, line) => { log.push({ fn: 'sendTo', conn, line }); },
+    broadcast: () => {}, stop: () => { log.push({ fn: 'stop' }); },
+  };
+  ui.netTransport = 'wifi';
+  document.getElementById('netBtn').click();
+  const ipEl = document.getElementById('netIpInput');
+  ipEl.value = '192.168.1.50';
+  document.querySelector('#netBody [data-net="join-wifi"]').click();
+  await wait();
+  const joinMsg = log.find((x) => x.fn === 'sendTo' && x.line.includes('"join"'));
+  const joinParsed = joinMsg ? JSON.parse(joinMsg.line) : null;
+  window.__TOLO_NET__.onEvent(JSON.stringify({ type: 'message', conn: 0, line: JSON.stringify({ t: 'welcome', slot: 1, hostSlot: 0, hostName: 'VITOR TOLO' }) }));
+  window.__TOLO_NET__.onEvent(JSON.stringify({ type: 'message', conn: 0, line: JSON.stringify({ t: 'lobby', hostName: 'VITOR TOLO', routeId: 'mercayork', difficulty: 'normal', players: [
+    { slot: 0, isHost: true, name: 'VITOR TOLO', full: 'Vitor Tolo', riderId: 'vitor' },
+    { slot: 1, name: 'JORGE NITALES', full: 'Jorge Nitales', riderId: 'jorge' },
+  ] }) }));
+  const lobbyText = document.getElementById('netBody').textContent;
+  const localRider = T.RIDERS[g.riderIndex];
+  const otherRider = T.RIDERS.find((r) => r.id !== localRider.id);
+  const roster = [
+    { slot: 0, riderId: otherRider.id, bikeChoice: 'auto', style: 'balanced', neon: 'off', ai: false, host: true },
+    { slot: 1, riderId: localRider.id, bikeChoice: 'sport_red', style: 'speed', neon: 'cyan', ai: false },
+    { slot: 2, riderId: T.RIDERS[(g.riderIndex + 1) % T.RIDERS.length].id, bikeChoice: 'auto', style: 'balanced', neon: 'off', ai: true },
+    { slot: 3, riderId: T.RIDERS[(g.riderIndex + 2) % T.RIDERS.length].id, bikeChoice: 'auto', style: 'balanced', neon: 'off', ai: true },
+    { slot: 4, riderId: T.RIDERS[(g.riderIndex + 3) % T.RIDERS.length].id, bikeChoice: 'auto', style: 'balanced', neon: 'off', ai: true },
+    { slot: 5, riderId: T.RIDERS[(g.riderIndex + 4) % T.RIDERS.length].id, bikeChoice: 'auto', style: 'balanced', neon: 'off', ai: true },
+  ];
+  window.__TOLO_NET__.onEvent(JSON.stringify({ type: 'message', conn: 0, line: JSON.stringify({ t: 'start', routeId: 'mercayork', difficulty: 'normal', hostSlot: 0, yourSlot: 1, roster, seed: 123 }) }));
+  await wait();
+  const startInfo = {
+    state: g.state, netMode: g.netMode, mySlot: net.mySlot, localSlot: g.player.netSlot, localId: g.player.cfg.id,
+    localModel: g.player.bike.modelId, localStyle: g.player.styleId, modalHidden: document.getElementById('netModal').classList.contains('hidden'),
+    racers: g.racers.map((r) => ({ slot: r.netSlot, local: r.isLocal, ctrl: r.netControlled })),
+  };
+  T.step(3.7);
+  const inRace = g.state;
+  const ownSlot = 1;
+  const makeRows = (ownDist, ownHp, ownFlags, hostDist) => g.racers.map((r) => {
+    const own = r.netSlot === ownSlot;
+    const host = r.netSlot === 0;
+    return [r.netSlot, own ? ownDist : (host ? hostDist : 50), own ? 0.5 : 0, own ? 30 : 28, own ? ownHp : 100, own ? 60 : 40, own ? ownFlags : 0, own && ownFlags & 8 ? 1 : 0, own && ownFlags & 8 ? 123.4 : 0, 0, 0, 'fists', own ? 2 : (host ? 1 : 3)];
+  });
+  window.__TOLO_NET__.onEvent(JSON.stringify({ type: 'message', conn: 0, line: JSON.stringify({ t: 'snapshot', st: 'r', cd: 0, tm: 5.5, r: makeRows(120, 77, 0, 150) }) }));
+  const afterSnap = { ownHp: g.player.hp, ownBoost: g.player.boost, ownDist: g.player.distance, ownRank: g.player.rank, hostTarget: g.racers.find((r) => r.netSlot === 0)._netTargetDist };
+  window.__TOLO_NET__.onEvent(JSON.stringify({ type: 'message', conn: 0, line: JSON.stringify({ t: 'snapshot', st: 'r', cd: 0, tm: 5.7, r: makeRows(121, 1, 2, 152) }) }));
+  const crashedSync = { crashed: g.player.crashed, hp: g.player.hp };
+  window.__TOLO_NET__.onEvent(JSON.stringify({ type: 'message', conn: 0, line: JSON.stringify({ t: 'snapshot', st: 'r', cd: 0, tm: 5.9, r: makeRows(122, 77, 0, 154) }) }));
+  const revivedSync = { crashed: g.player.crashed };
+  T.step(0.6);
+  const hostRacer = g.racers.find((r) => r.netSlot === 0);
+  const hostDistAfterStep = hostRacer.distance;
+  const inputsSent = log.filter((x) => x.fn === 'sendTo' && x.line.includes('"input"')).length;
+  window.__TOLO_NET__.onEvent(JSON.stringify({ type: 'message', conn: 0, line: JSON.stringify({ t: 'snapshot', st: 'f', cd: 0, tm: 123.4, r: makeRows(1000, 77, 8, 800) }) }));
+  T.step(1.2);
+  const finish = {
+    state: g.state, results: g.results ? { place: g.results.place, time: g.results.time, net: g.results.net, transport: g.results.netTransport } : null,
+    resultsVisible: !document.getElementById('resultsModal').classList.contains('hidden'),
+    retry: document.getElementById('retryBtn').textContent,
+    kicker: document.getElementById('resultsKicker').textContent,
+    hudNet: document.getElementById('hudNet').textContent,
+    hudNetHidden: document.getElementById('hudNet').classList.contains('hidden'),
+  };
+  document.getElementById('retryBtn').click();
+  await wait();
+  const afterRetry = { state: g.state, netMode: g.netMode, resultsHidden: document.getElementById('resultsModal').classList.contains('hidden'), menuVisible: !document.getElementById('menu').classList.contains('hidden'), stop: log.some((x) => x.fn === 'stop') };
+  delete window.AndroidNet;
+  return {
+    joinSent: !!joinParsed, joinRider: joinParsed?.riderId, localRiderId: localRider.id,
+    joinWifiLog: log.find((x) => x.fn === 'joinWifi'),
+    lobbyText, startInfo, inRace, afterSnap, crashedSync, revivedSync, hostDist: hostDistAfterStep, inputsSent, finish, afterRetry,
+  };
+});
+check('multijugador Android: cliente se une por WiFi, muestra la sala y arranca con su piloto en el slot asignado', netClient.joinSent && netClient.joinRider === netClient.localRiderId && netClient.joinWifiLog?.ip === '192.168.1.50' && netClient.joinWifiLog?.p === 45873 && netClient.lobbyText.includes('VITOR TOLO') && netClient.lobbyText.includes('VOS') && netClient.startInfo.state === 'countdown' && netClient.startInfo.netMode === 'client' && netClient.startInfo.mySlot === 1 && netClient.startInfo.localSlot === 1 && netClient.startInfo.localId === netClient.localRiderId && netClient.startInfo.localModel === 'sport_red' && netClient.startInfo.localStyle === 'speed' && netClient.startInfo.modalHidden && netClient.startInfo.racers.length === 6 && netClient.startInfo.racers.filter((r) => r.local).length === 1 && netClient.startInfo.racers.every((r) => r.ctrl === false), JSON.stringify({ join: netClient.joinRider, local: netClient.localRiderId, start: netClient.startInfo, wifi: netClient.joinWifiLog }));
+check('multijugador Android: cliente envía controles a 20 Hz, aplica snapshots (vida, choque, meta) y vuelve al garaje', netClient.inRace === 'race' && netClient.afterSnap.ownHp === 77 && netClient.afterSnap.ownBoost === 60 && Math.abs(netClient.afterSnap.ownDist - 120) < 3 && netClient.afterSnap.ownRank === 2 && netClient.afterSnap.hostTarget === 150 && netClient.crashedSync.crashed === true && netClient.crashedSync.hp === 1 && netClient.revivedSync.crashed === false && netClient.hostDist > 154 && netClient.inputsSent >= 5 && netClient.finish.state === 'finished' && netClient.finish.results?.place === 1 && Math.abs(netClient.finish.results.time - 123.4) < 0.05 && netClient.finish.results.net === true && netClient.finish.results.transport === 'wifi' && netClient.finish.resultsVisible && netClient.finish.retry.includes('VOLVER AL GARAJE') && netClient.finish.kicker.includes('RED') && netClient.finish.kicker.includes('WIFI') && netClient.finish.hudNet.includes('WiFi') && !netClient.finish.hudNetHidden && netClient.afterRetry.state === 'menu' && netClient.afterRetry.netMode === null && netClient.afterRetry.resultsHidden && netClient.afterRetry.menuVisible && netClient.afterRetry.stop, JSON.stringify({ snap: netClient.afterSnap, crash: netClient.crashedSync, revived: netClient.revivedSync, host: netClient.hostDist, inputs: netClient.inputsSent, finish: netClient.finish, retry: netClient.afterRetry }));
 
 // 12b) Modo táctil: auto-acelerar, golpes a la izquierda sobre flechas y nitro/freno a la derecha
 const pTouch = await openPage('?low=1&touch=1&t=' + Date.now());

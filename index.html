@@ -34,6 +34,7 @@
     <div id="hudTop">
       <div class="hud-chip" id="hudBrand">MOTOR TOLO 3D</div>
       <div class="hud-chip route" id="hudRoute">MERCAYORK</div>
+      <div class="hud-chip net hidden" id="hudNet">📡 RED</div>
       <div class="hud-chip pos" id="hudPos">1°/6</div>
       <div class="hud-chip heat hidden" id="hudHeat">🚨 TOMBA</div>
       <div class="hud-chip time" id="hudTime">0:00.0</div>
@@ -187,6 +188,7 @@
         <span class="hint-touch">Tocá los botones en pantalla: flechas para manejar, golpes y bocina arriba a la izquierda, nitro y freno a la derecha. La moto acelera sola (se cambia en Ajustes) y la pausa está arriba a la derecha.</span>
       </div>
       <div class="menu-footer">
+        <button id="netBtn" class="ghost-btn" title="Multijugador Android por WiFi o Bluetooth">📡 EN RED</button>
         <button id="helpBtn" class="ghost-btn">📖 AYUDA</button>
         <button id="recordsBtn" class="ghost-btn">🏆 RÉCORDS</button>
         <button id="cityBtn" class="ghost-btn">🗺️ BARRIO 3D</button>
@@ -311,6 +313,19 @@
       </div>
       <div class="modal-actions">
         <button id="settingsCloseBtn" class="big-btn">LISTO</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Carrera en red (Android: WiFi / LAN y Bluetooth) -->
+  <div id="netModal" class="overlay hidden">
+    <div class="modal net-modal">
+      <button class="modal-x" id="netXBtn" aria-label="Cerrar carrera en red">✕</button>
+      <h2>📡 CARRERA EN RED</h2>
+      <p class="net-intro">Jugá con amigos en Android por la misma red WiFi o por Bluetooth. Hasta 4 pilotos en la carrera; las demás motos son rivales del barrio.</p>
+      <div id="netBody"></div>
+      <div class="modal-actions">
+        <button id="netCloseBtn" class="ghost-btn">CERRAR</button>
       </div>
     </div>
   </div>

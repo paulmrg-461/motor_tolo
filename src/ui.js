@@ -10,9 +10,11 @@ import { BIKE_PALETTES } from './game.js';
 import { BIKE_MODEL_INFO } from './bikeModels.js';
 import { BarrioCity, routeAccent } from './citymap.js';
 import { getSplitLayout, LOCAL_CONTROLS, LOCAL_PLAYER_COLORS } from './splitscreen.js';
+import { NET_PORT_DEFAULT } from './net.js';
 
 const $ = (id) => document.getElementById(id);
 const hexCss = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0').slice(-6);
+const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function formatTime(sec) {
   sec = Math.max(0, sec || 0);
@@ -30,6 +32,8 @@ export class UI {
   constructor(game, audio) {
     this.game = game;
     this.audio = audio;
+    this.net = null;
+    this.netTransport = 'wifi';
     this.hudState = null;
     this.lastToast = null;
     this.lastSubtitle = '';
@@ -84,6 +88,7 @@ export class UI {
       splitRow: $('splitRow'), splitBtns: $('splitBtns'), splitInfo: $('splitInfo'), splitHud: $('splitHud'),
       cityModal: $('cityModal'), cityCanvas: $('cityCanvas'), cityPanel: $('cityPanel'), cityModeTag: $('cityModeTag'),
       cityHelp: $('cityHelp'), cityWalkBtn: $('cityWalkBtn'), cityRunBtn: $('cityRunBtn'), cityWalkPad: $('cityWalkPad'),
+      hudNet: $('hudNet'), netModal: $('netModal'), netBody: $('netBody'),
     };
     this.city = null;
     this._splitCells = [];
@@ -172,6 +177,22 @@ export class UI {
     click('recordsXBtn', () => this.el.recordsModal.classList.add('hidden'));
     click('settingsCloseBtn', () => this.el.settingsModal.classList.add('hidden'));
     click('settingsXBtn', () => this.el.settingsModal.classList.add('hidden'));
+    click('netBtn', () => this.openNet());
+    click('netXBtn', () => this.closeNet());
+    click('netCloseBtn', () => this.closeNet());
+    this.el.netBody?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-net]');
+      if (!btn || btn.disabled) return;
+      g.audio.unlock();
+      g.audio.ui();
+      this.handleNetAction(btn.dataset.net, btn.dataset);
+    });
+    this.el.netBody?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target?.id === 'netIpInput') {
+        e.preventDefault();
+        this.handleNetAction('join-wifi');
+      }
+    });
     click('muteBtn', () => this.toggleMute());
     click('pauseMuteBtn', () => this.toggleMute());
     const bindSlider = (id, valId, key) => {
@@ -210,7 +231,7 @@ export class UI {
     });
     click('pauseBtn', () => g.togglePause());
     click('resumeBtn', () => g.togglePause());
-    click('pauseRestartBtn', () => { this.setPaused(false); g.restartRace(); });
+    click('pauseRestartBtn', () => { this.setPaused(false); if (g.netMode) g.toMenu(); else g.restartRace(); });
     click('pauseMenuBtn', () => { this.setPaused(false); g.toMenu(); });
     click('retryBtn', () => { g.audio.ui(); this.resultsAction(); });
     click('resultsMenuBtn', () => { g.audio.ui(); g.toMenu(); });
@@ -242,7 +263,8 @@ export class UI {
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       const cityOpen = !!(this.el.cityModal && !this.el.cityModal.classList.contains('hidden'));
-      const modalOpen = cityOpen || !this.el.helpModal.classList.contains('hidden') || !this.el.recordsModal.classList.contains('hidden') ||
+      const netOpen = !!(this.el.netModal && !this.el.netModal.classList.contains('hidden'));
+      const modalOpen = cityOpen || netOpen || !this.el.helpModal.classList.contains('hidden') || !this.el.recordsModal.classList.contains('hidden') ||
         !this.el.upgradeModal.classList.contains('hidden') || !this.el.settingsModal.classList.contains('hidden');
       if (cityOpen) {
         if (e.code === 'Escape') {
@@ -256,6 +278,13 @@ export class UI {
         return;
       }
       if (modalOpen) {
+        if (netOpen) {
+          if (e.code === 'Escape') {
+            e.preventDefault();
+            this.closeNet();
+          }
+          return;
+        }
         // sliders y checkbox usan Enter/Espacio normal; solo cerramos con Escape o si no es control de formulario
         const tag = e.target && e.target.tagName;
         const isField = tag === 'INPUT' || tag === 'SELECT';
@@ -824,6 +853,241 @@ export class UI {
   }
 
   // ---------------------------------------------------------
+  //  Carrera en red (Android: WiFi / LAN y Bluetooth)
+  // ---------------------------------------------------------
+  openNet() {
+    if (this.game.state !== 'menu') return;
+    const net = this.net || this.game.net;
+    if (!net) return;
+    this.net = net;
+    if (net.transport) this.netTransport = net.transport;
+    this.el.netModal?.classList.remove('hidden');
+    this.renderNet();
+    this.audio.ui();
+  }
+
+  closeNet() {
+    const net = this.net || this.game.net;
+    if (net && net.role && ['starting', 'listening', 'connecting', 'joining', 'lobby'].includes(net.phase)) {
+      net.leave();
+    }
+    this.el.netModal?.classList.add('hidden');
+    this.audio.ui();
+  }
+
+  handleNetAction(action, data = {}) {
+    const net = this.net || this.game.net;
+    if (!net) return;
+    if (action === 'transport') {
+      this.netTransport = data.value === 'bluetooth' ? 'bluetooth' : 'wifi';
+      this.audio.ui();
+      this.renderNet();
+      return;
+    }
+    if (action === 'host') {
+      if (this.netTransport === 'bluetooth') net.startBluetoothHost();
+      else net.startWifiHost($('netHostPort')?.value);
+      this.renderNet();
+      return;
+    }
+    if (action === 'join-wifi') {
+      const ip = $('netIpInput')?.value || '';
+      const port = $('netJoinPort')?.value || $('netHostPort')?.value;
+      net.joinWifi(ip, port);
+      this.renderNet();
+      return;
+    }
+    if (action === 'bt-perm') {
+      net.requestBluetoothPermission();
+      this.renderNet();
+      return;
+    }
+    if (action === 'bt-refresh') {
+      net.refreshBluetoothDevices();
+      return;
+    }
+    if (action === 'join-bt') {
+      net.joinBluetooth(data.address || '');
+      this.renderNet();
+      return;
+    }
+    if (action === 'start') {
+      net.startHostRace();
+      this.renderNet();
+      return;
+    }
+    if (action === 'leave') {
+      net.leave();
+      this.renderNet();
+      return;
+    }
+  }
+
+  _netPlayersHtml(players, mySlot = -1) {
+    if (!players || !players.length) return '<div class="net-empty">Sin jugadores todavía.</div>';
+    return `<div class="net-players">${players.slice().sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0)).map((p) => {
+      const prof = p.profile || p;
+      const isHost = !!p.isHost || p.slot === 0;
+      const isMe = p.slot === mySlot;
+      const meta = isHost ? 'ANFITRIÓN' : isMe ? 'VOS' : 'LISTO';
+      return `<div class="net-player${isHost ? ' host' : ''}${isMe ? ' me' : ''}"><span class="slot">${(p.slot ?? 0) + 1}</span><span>${escHtml(prof.full || prof.name || 'Piloto')}</span><span class="meta${isHost ? ' host' : isMe ? ' me' : ''}">${meta}</span></div>`;
+    }).join('')}</div>`;
+  }
+
+  _netStatusHtml(net) {
+    if (!net || !net.status) return '';
+    return `<div class="net-status${net.error ? ' error' : ''}">${escHtml(net.status)}</div>`;
+  }
+
+  renderNet() {
+    const net = this.net || this.game.net;
+    const body = this.el.netBody;
+    if (!net || !body) return;
+    const g = this.game;
+    const native = net.hasNative();
+    const phase = net.phase || 'idle';
+    const role = net.role;
+    const transport = net.transport === 'bluetooth' ? 'bluetooth' : 'wifi';
+    const trLabel = transport === 'bluetooth' ? 'BLUETOOTH' : 'WIFI / LAN';
+    const statusHtml = this._netStatusHtml(net);
+
+    // --- Sala como anfitrión ---
+    if (role === 'host' && ['starting', 'listening', 'lobby', 'racing'].includes(phase)) {
+      const players = net.players || [];
+      const joined = net.joinedClients ? net.joinedClients() : Math.max(0, players.length - 1);
+      let infoHtml = '';
+      if (transport === 'wifi') {
+        const addr = net.ip ? `${net.ip}:${net.port}` : 'Abriendo sala…';
+        infoHtml = `
+          <div class="net-ip">${escHtml(addr)}</div>
+          <div class="net-hint">En el otro teléfono (misma WiFi): <b>EN RED → 📶 WiFi → UNIRSE</b> y escribí esta IP y puerto ${net.port}.</div>`;
+      } else {
+        const bt = net.bluetoothInfo();
+        infoHtml = `
+          <div class="net-ip">📱 ${escHtml(bt.name || 'Sala Bluetooth abierta')}</div>
+          <div class="net-hint">Emparejá los equipos en Ajustes Bluetooth. En el otro teléfono: <b>EN RED → 🔵 Bluetooth → elegir este dispositivo</b>.</div>`;
+      }
+      const route = g.route;
+      const blocked = !!(g.cupMode || g.eliminationMode);
+      const canStart = net.canStartHost ? net.canStartHost() : joined >= 1;
+      const startLabel = blocked
+        ? 'SALÍ DE COPA / ELIMINACIÓN PARA CORRER EN RED'
+        : joined < 1 ? 'ESPERANDO JUGADORES…' : `🏁 INICIAR CARRERA EN RED (${joined + 1} HUMANOS)`;
+      body.innerHTML = `
+        ${statusHtml}
+        <div class="net-card">
+          <h3>📡 SALA ${trLabel} ABIERTA</h3>
+          ${infoHtml}
+          <div class="net-route">${escHtml(route.name)} · ${escHtml(DIFFICULTIES[g.difficulty]?.label || g.difficulty)} · ${Math.max(0, 5 - joined)} rivales del barrio</div>
+        </div>
+        <div class="net-card">
+          <h3>JUGADORES EN LA SALA (${players.length}/4)</h3>
+          ${this._netPlayersHtml(players, -1)}
+          ${joined < 1 ? '<div class="net-empty">Compartí tu IP o emparejá el Bluetooth y esperá que se una al menos 1 jugador.</div>' : ''}
+          ${blocked ? '<div class="net-warn">En red solo se corre Carrera Rápida: salí de Copa del Barrio o Eliminación para iniciar.</div>' : ''}
+          <div class="net-host-actions">
+            <button class="big-btn" data-net="start" ${canStart ? '' : 'disabled'}>${startLabel}</button>
+            <button class="net-btn ghost" data-net="leave">🚪 CERRAR SALA</button>
+          </div>
+          <div class="net-hint">La ruta y dificultad elegidas en el garaje se usan para esta carrera. En red se corre sin mejoras del taller y sin La Tomba.</div>
+        </div>`;
+      return;
+    }
+
+    // --- Conectándose / sala como cliente ---
+    if (role === 'client' && ['connecting', 'joining', 'lobby', 'racing'].includes(phase)) {
+      const lobby = net.lobby;
+      const players = lobby?.players || [];
+      let routeLine = '';
+      if (lobby) {
+        const r = ROUTES.find((x) => x.id === lobby.routeId);
+        const diff = DIFFICULTIES[lobby.difficulty]?.label || lobby.difficulty || '';
+        routeLine = `<div class="net-route">${escHtml(r ? r.name : (lobby.routeId || ''))} · ${escHtml(diff)}</div>`;
+      }
+      const lobbyHtml = lobby ? `
+        <div class="net-card">
+          <h3>SALA DE ${escHtml(net.hostName || lobby.hostName || 'ANFITRIÓN')}</h3>
+          ${routeLine}
+          ${this._netPlayersHtml(players, net.mySlot)}
+          <div class="net-hint">Esperando que el anfitrión inicie la carrera… El anfitrión elige ruta y dificultad en su garaje.</div>
+        </div>` : '';
+      body.innerHTML = `
+        ${statusHtml}
+        ${phase === 'racing' ? '<div class="net-card"><h3>🏁 CARRERA EN CURSO</h3><div class="net-hint">Cerrá esta ventana para volver a la pista.</div></div>' : lobbyHtml}
+        <div class="net-host-actions">
+          <button class="net-btn ghost" data-net="leave">🚪 SALIR DE LA SALA</button>
+        </div>`;
+      return;
+    }
+
+    // --- Pantalla inicial: elegir transporte / crear / unirse ---
+    const t = this.netTransport === 'bluetooth' ? 'bluetooth' : 'wifi';
+    let content = '';
+    if (!native) {
+      content += `<div class="net-warn">📵 En <b>PC / Linux / Windows</b> el multijugador por WiFi/Bluetooth está disponible en la <b>app de Android</b>. En PC podés jugar de a 2–4 jugadores en <b>PANTALLA DIVIDIDA</b> local. En Android, tocá <b>EN RED</b> para abrir una sala por la misma WiFi o por Bluetooth.</div>`;
+    }
+    content += statusHtml;
+    content += `
+      <div class="net-tabs">
+        <button class="net-tab${t === 'wifi' ? ' active' : ''}" data-net="transport" data-value="wifi">📶 WIFI / LAN</button>
+        <button class="net-tab${t === 'bluetooth' ? ' active' : ''}" data-net="transport" data-value="bluetooth">🔵 BLUETOOTH</button>
+      </div>`;
+
+    if (t === 'wifi') {
+      content += `
+        <div class="net-card">
+          <h3>📡 CREAR SALA (ANFITRIÓN)</h3>
+          <p>Tu teléfono abre la sala y corre la carrera. Los demás se conectan con la IP que aparece en pantalla, en la misma red WiFi.</p>
+          <div class="net-row">
+            <input id="netHostPort" class="net-input port" type="number" min="1024" max="65535" value="${Number(net.port) || NET_PORT_DEFAULT}" aria-label="Puerto WiFi" ${native ? '' : 'disabled'}>
+            <button class="net-btn cyan" data-net="host" ${native ? '' : 'disabled'}>📡 ABRIR SALA WIFI</button>
+          </div>
+          <div class="net-hint">Si la red bloquea la conexión, probá con Bluetooth o con la zona WiFi del celular.</div>
+        </div>
+        <div class="net-card">
+          <h3>🔗 UNIRSE A UNA SALA</h3>
+          <p>Escribí la IP y el puerto que muestra el anfitrión en su pantalla.</p>
+          <div class="net-row">
+            <input id="netIpInput" class="net-input" type="text" inputmode="decimal" placeholder="192.168.1.50" aria-label="IP del anfitrión" ${native ? '' : 'disabled'}>
+            <input id="netJoinPort" class="net-input port" type="number" min="1024" max="65535" value="${NET_PORT_DEFAULT}" aria-label="Puerto" ${native ? '' : 'disabled'}>
+          </div>
+          <div class="net-row" style="margin-top:7px">
+            <button class="net-btn" data-net="join-wifi" ${native ? '' : 'disabled'}>🔗 UNIRSE A LA SALA</button>
+          </div>
+        </div>`;
+    } else {
+      const bt = net.bluetoothInfo();
+      let btExtra = '';
+      if (bt.native && !bt.hasPerm) {
+        btExtra += `<div class="net-warn">🔐 Falta el permiso de Bluetooth. Tocá el botón para pedirlo y aceptá el diálogo de Android.</div>
+          <button class="net-btn cyan" data-net="bt-perm" style="margin-bottom:7px">🔐 PEDIR PERMISO BLUETOOTH</button>`;
+      } else if (bt.native && !bt.enabled) {
+        btExtra += `<div class="net-warn">🔵 Bluetooth está apagado. Activalo en Ajustes del teléfono y tocá Actualizar.</div>`;
+      }
+      const devHtml = net.btDevices?.length
+        ? net.btDevices.map((d) => `<div class="net-device"><div><b>${escHtml(d.name || 'Dispositivo')}</b><small>${escHtml(d.address || '')}</small></div><button class="net-btn" data-net="join-bt" data-address="${escHtml(d.address || '')}" ${bt.hasPerm && bt.enabled ? '' : 'disabled'}>UNIRSE</button></div>`).join('')
+        : `<div class="net-empty">${escHtml(net.btDevicesError || 'Tocá ACTUALIZAR para ver los dispositivos Bluetooth emparejados.')}</div>`;
+      content += `
+        <div class="net-card">
+          <h3>🔵 CREAR SALA (ANFITRIÓN)</h3>
+          <p>Emparejá los teléfonos en <b>Ajustes → Bluetooth</b>. El otro equipo se une desde su lista de dispositivos emparejados.</p>
+          ${btExtra}
+          <div class="net-row">
+            <button class="net-btn cyan" data-net="host" ${native && bt.hasPerm && bt.enabled ? '' : 'disabled'}>🔵 ABRIR SALA BLUETOOTH</button>
+            <button class="net-btn ghost" data-net="bt-refresh" ${native ? '' : 'disabled'}>🔄 ACTUALIZAR DISPOSITIVOS</button>
+          </div>
+        </div>
+        <div class="net-card">
+          <h3>🔗 UNIRSE POR BLUETOOTH</h3>
+          <p>Dispositivos emparejados cerca. El anfitrión debe tener la sala Bluetooth abierta.</p>
+          ${devHtml}
+        </div>`;
+    }
+    content += `<div class="net-hint">Hasta 4 pilotos humanos en la carrera (anfitrión + 3 invitados). Los demás son rivales del barrio.</div>`;
+    body.innerHTML = content;
+  }
+
+  // ---------------------------------------------------------
   //  Transiciones de estado
   // ---------------------------------------------------------
   onRaceStart() {
@@ -839,6 +1103,7 @@ export class UI {
     this.el.helpModal.classList.add('hidden');
     this.el.recordsModal.classList.add('hidden');
     this.el.settingsModal.classList.add('hidden');
+    this.el.netModal?.classList.add('hidden');
     this.el.hud.classList.remove('hidden');
     this.el.crashBanner.classList.add('hidden');
     this.el.subtitle.classList.add('hidden');
@@ -877,6 +1142,7 @@ export class UI {
     this.el.helpModal.classList.add('hidden');
     this.el.recordsModal.classList.add('hidden');
     this.el.settingsModal.classList.add('hidden');
+    this.el.netModal?.classList.add('hidden');
     this.el.countdown.classList.add('hidden');
     this.el.crashBanner.classList.add('hidden');
     this.el.subtitle.classList.add('hidden');
@@ -993,6 +1259,7 @@ export class UI {
     } else if (res.elimination && res.eliminated) {
       kicker = 'ELIMINACIÓN CALLEJERA · QUEDASTE FUERA';
     }
+    if (res.net) kicker = `${kicker} · 📡 RED ${res.netTransport === 'bluetooth' ? 'BLUETOOTH' : 'WIFI'}`;
     $('resultsTitle').textContent = title;
     $('resultsKicker').textContent = kicker;
     $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙${res.rutaCoins ? ` <span style="color:#ffe28a">(incluye +${res.rutaCoins} 🪙 de ${res.coinPickups || 0} monedas en ruta)</span>` : ''}` : ''}${res.comboMax || res.nearMisses || res.jumps || res.nitroPads || res.rams || res.perfectStarts ? `<br><span style="color:#9fe7ff">RACHA MÁX x${res.comboMax || 0} · ROCES ${res.nearMisses || 0}${res.furyCount ? ` · 🔥 FURIA x${res.furyCount}` : ''}${res.jumps ? ` · 🛫 SALTOS ${res.jumps} · MEJOR AIRE ${(res.bestAir || 0).toFixed(1)} m` : ''}${res.nitroPads ? ` · ⚡ PLACAS ${res.nitroPads}` : ''}${res.rams ? ` · 💥 EMBESTIDAS ${res.rams}` : ''}${res.perfectStarts ? ' · 🟢 LARGADA PERFECTA' : ''}</span>` : ''}${res.elimination ? `<br><span style="color:#ffb37a">💀 ELIMINACIÓN CALLEJERA · ${res.eliminated ? 'QUEDASTE FUERA' : 'ÚLTIMO EN PIE'} · ${res.elimCount || 0} ELIMINADOS</span>` : ''}${res.nemesis ? `<br><span style="color:${res.nemesis.beaten ? '#ffe28a' : '#ff9d8b'}">👑 ${res.nemesis.beaten ? `NÉMESIS VENCIDO: ${res.nemesis.name} · +${res.nemesisBonus} 🪙 · +${res.nemesisXp} XP` : `EL NÉMESIS ${res.nemesis.name} TE GANÓ`}</span>` : ''}`;
@@ -1052,9 +1319,11 @@ export class UI {
     }
     const retry = $('retryBtn');
     if (retry) {
-      retry.innerHTML = cup
-        ? (cup.complete ? '🔄 NUEVA COPA <small>ENTER</small>' : '➡ SIGUIENTE FECHA <small>ENTER</small>')
-        : '🔁 CORRER OTRA VEZ <small>ENTER</small>';
+      retry.innerHTML = res.net
+        ? '🏁 VOLVER AL GARAJE <small>ENTER</small>'
+        : cup
+          ? (cup.complete ? '🔄 NUEVA COPA <small>ENTER</small>' : '➡ SIGUIENTE FECHA <small>ENTER</small>')
+          : '🔁 CORRER OTRA VEZ <small>ENTER</small>';
     }
   }
 
@@ -1083,6 +1352,7 @@ export class UI {
       <div class="help-tip"><b>🟢 LARGADA PERFECTA Y 💥 EMBESTIDA:</b> en la cuenta regresiva esperá y acelerá en el <b>último ~0.7 s</b> antes del ¡YA! (cuando se encienden las tres luces rojas): si no aceleraste antes, arrancás con <b>+30 de nitro y turbo automático</b>. Si acelerás desde el principio, largada normal. Además, si chocás a un rival <b>con el nitro encendido</b> y le sacás más de ~6 m/s, lo <b>embestís</b>: daño extra, tambaque, chispas y avance del reto de embestidas.</div>
       <div class="help-tip"><b>⚡ PLACAS DE NITRO:</b> las almohadillas azules con flechas que brillan sobre el carril te dan un <b>impulso automático de nitro</b> durante ~1 segundo, +34 de nitro y un empujón de velocidad. Sirven para encadenar con rampas, adelantar o escapar de La Tomba; también avanza el reto de placas de nitro.</div>
       <div class="help-tip"><b>🛫 RAMPA, SALTO Y TRUCO AÉREO:</b> en la ruta aparecen <b>rampas amarillas con flechas</b> y balizas. Pasá por encima a buena velocidad para <b>volar</b>: mientras estás en el aire <b>saltás baches y autos</b>, tenés menos control y al aterrizar limpio ganás <b>+NITRO</b>, XP extra y avanza el reto de saltos. Mientras volás, <b>mantené NITRO</b> para girar 360°: si completás el <b>truco aéreo</b> antes de aterrizar ganás <b>+18 de nitro extra</b> y avanza el reto de trucos aéreos. El HUD muestra 🛫 ¡EN EL AIRE! con el tiempo y el progreso 🎪 %.</div>
+      <div class="help-tip"><b>📡 CARRERA EN RED (ANDROID):</b> en el menú tocá <b>EN RED</b>. Podés crear una sala por <b>WiFi/LAN</b> (el anfitrión muestra su IP y puerto; los demás se unen desde la misma red) o por <b>Bluetooth</b> (emparejá los teléfonos en Ajustes Bluetooth y unite al dispositivo del anfitrión). Hasta <b>4 pilotos humanos</b> en la carrera; el resto son rivales del barrio. En red se corre Carrera Rápida sin mejoras del taller ni La Tomba, y el anfitrión simula la carrera y envía el estado a los invitados.</div>
       <div class="help-tip"><b>🗺️ BARRIO 3D:</b> en el menú abrí <b>BARRIO 3D</b> para ver los 8 barrios como una ciudad: cada distrito tiene torres deterministas (más altas en las rutas más largas), calles con autos, árboles, río y montañas. Hacé clic en un barrio para elegirlo, arrastrá para girar y usá la rueda para zoom. Con <b>🚶 CAMINAR</b> podés recorrer las calles a pie con WASD o flechas (Shift para correr), arrastrando para mirar y con el D-pad en pantalla táctil.</div>
       <div class="help-tip"><b>👑 NÉMESIS Y GARAJE:</b> en cada carrera hay un <b>NÉMESIS</b> (el rival más fuerte, marcado con ★ en la pista): si lo tumbás o terminás delante de él ganás <b>+120 🪙 y +80 XP</b>. En el garaje podés elegir tu <b>modelo de moto</b> entre 5 modelos GLB + AUTO, y en Ajustes activar <b>auto-acelerar</b>.</div>
       <div class="help-tip"><b>🏎️ DERRAPE Y RANGO:</b> frená y doblá fuerte a más de 65 km/h para <b>derrapar</b>: mantenés mejor la velocidad, inclinás más la moto, sumás nitro y avanza el reto de derrape. Cada carrera te da <b>XP</b> para subir de rango (Novato → Callejero → Matón → Pistolero → Leyenda → Rey del Asfalto) con monedas extra por nivel.</div>
@@ -1292,6 +1562,14 @@ export class UI {
       if (showElim) this.el.hudElim.textContent = `💀 ELIMINA ${Math.max(0, h.elimTimer || 0).toFixed(0)}s`;
     }
     this.el.hudRoute.textContent = `${h.route.name} · ${DIFFICULTIES[game.difficulty].label} · T${h.tramo || 1}/4${h.finalSprint ? ' · 🔥 SPRINT' : ''}`;
+    if (this.el.hudNet) {
+      const showNet = !!game.netMode && (h.state === 'race' || h.state === 'countdown' || h.state === 'finished');
+      this.el.hudNet.classList.toggle('hidden', !showNet);
+      if (showNet) {
+        const tr = game.net?.transport === 'bluetooth' ? 'BT' : 'WiFi';
+        this.el.hudNet.textContent = `📡 ${tr}${game.netMode === 'host' ? ' · HOST' : ''}`;
+      }
+    }
     if (this.el.hudCoins) this.el.hudCoins.textContent = `🪙 ${h.rutaCoins || 0}`;
     document.body.classList.toggle('final-sprint', h.state === 'race' && !!h.finalSprint);
     const hpRatio = Math.max(0, Math.min(1, h.hp / h.maxHp));

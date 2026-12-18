@@ -1130,3 +1130,87 @@ body.split-race #hud { display: none !important; }
 .menu-wrap.elim-mode .split-row, .menu-wrap.elim-mode .menu-hint { display: none; }
 .menu-wrap.elim-mode .cup-info { margin-top: 4px; padding: 6px 8px; }
 .menu-wrap.elim-mode .cup-note { display: none; }
+
+/* ---------- Carrera en red (Android WiFi / Bluetooth) ---------- */
+.menu-footer { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.hud-chip.net { color: #9fe7ff; border-color: rgba(56,232,255,0.45); background: rgba(8,32,48,0.82); font-size: 10px; letter-spacing: 0.4px; }
+.net-modal { width: min(640px, 95vw); }
+.net-modal .net-intro { font-size: 12px; color: #9fb1d2; line-height: 1.45; margin: 0 auto 8px; max-width: 540px; }
+#netBody { text-align: left; }
+.net-tabs { display: flex; gap: 8px; margin: 8px 0; }
+.net-tab {
+  flex: 1; padding: 10px 8px; border-radius: 11px; border: 1px solid rgba(255,255,255,0.16);
+  background: rgba(255,255,255,0.05); color: #cfdcf3; font: 900 12px Arial, sans-serif; cursor: pointer;
+}
+.net-tab.active { background: rgba(56,232,255,0.16); border-color: #38e8ff; color: #fff; box-shadow: 0 0 16px rgba(56,232,255,0.16); }
+.net-tab:hover { border-color: #ffd23f; }
+.net-status {
+  font-size: 11px; font-weight: 800; line-height: 1.4; color: #cfe6ff; background: rgba(56,232,255,0.08);
+  border: 1px solid rgba(56,232,255,0.24); border-radius: 10px; padding: 8px 10px; margin: 6px 0 8px; text-align: center;
+}
+.net-status.error { color: #ffc2b8; background: rgba(255,75,66,0.12); border-color: rgba(255,75,66,0.42); }
+.net-warn {
+  font-size: 11px; font-weight: 800; line-height: 1.45; color: #ffe0a6; background: rgba(255,176,60,0.1);
+  border: 1px solid rgba(255,176,60,0.35); border-radius: 10px; padding: 9px 10px; margin: 6px 0 8px;
+}
+.net-card {
+  background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px;
+  padding: 10px 11px; margin-top: 8px;
+}
+.net-card h3 { margin: 0 0 5px; font: 900 11px 'Arial Black', Impact, sans-serif; letter-spacing: 1px; color: #ffd23f; }
+.net-card p { margin: 0 0 7px; font-size: 11px; color: #aebedb; line-height: 1.4; }
+.net-row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+.net-input {
+  flex: 1; min-width: 120px; padding: 9px 10px; border-radius: 9px; background: rgba(5,8,16,0.75);
+  color: #e9f0ff; border: 1px solid rgba(255,255,255,0.22); font: 800 12px Arial, sans-serif; outline: none;
+}
+.net-input:focus { border-color: #ffd23f; box-shadow: 0 0 0 2px rgba(255,210,63,0.18); }
+.net-input.port { flex: 0 0 92px; min-width: 80px; }
+.net-btn {
+  padding: 9px 12px; border-radius: 9px; border: 1px solid rgba(255,210,63,0.45); background: rgba(255,210,63,0.16);
+  color: #ffd98a; font: 900 11px Arial, sans-serif; cursor: pointer; letter-spacing: 0.3px;
+}
+.net-btn:hover:not(:disabled) { background: rgba(255,210,63,0.28); color: #fff; }
+.net-btn.cyan { border-color: rgba(56,232,255,0.45); background: rgba(56,232,255,0.14); color: #bfefff; }
+.net-btn.cyan:hover:not(:disabled) { background: rgba(56,232,255,0.26); color: #fff; }
+.net-btn.ghost { border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.05); color: #cfdcf3; }
+.net-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.net-ip {
+  display: block; margin: 6px 0 4px; padding: 8px 10px; border-radius: 10px; text-align: center;
+  font: 900 19px 'Courier New', monospace; letter-spacing: 1px; color: #ffd23f;
+  background: rgba(5,8,16,0.65); border: 1px dashed rgba(255,210,63,0.45);
+}
+.net-players { display: flex; flex-direction: column; gap: 5px; margin: 8px 0; }
+.net-player {
+  display: flex; align-items: center; gap: 8px; padding: 6px 9px; border-radius: 9px;
+  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); font-size: 11px; font-weight: 800; color: #dbe6fa;
+}
+.net-player.host { border-color: rgba(255,210,63,0.35); }
+.net-player.me { border-color: rgba(56,232,255,0.45); background: rgba(56,232,255,0.08); }
+.net-player .slot {
+  width: 22px; height: 22px; flex: 0 0 22px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(255,210,63,0.18); color: #ffd23f; font-size: 10px; font-weight: 900;
+}
+.net-player .meta { margin-left: auto; font-size: 9px; font-weight: 900; color: #9fb1d2; letter-spacing: 0.4px; }
+.net-player .meta.host { color: #ffd23f; }
+.net-player .meta.me { color: #7fe6ff; }
+.net-device { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 9px; border-radius: 9px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); font-size: 11px; font-weight: 800; color: #dbe6fa; margin-top: 5px; }
+.net-device small { display: block; color: #8fa3c4; font-size: 9px; font-weight: 700; }
+.net-empty { font-size: 11px; color: #9fb1d2; padding: 4px 0; }
+.net-route { font-size: 10px; font-weight: 900; letter-spacing: 0.5px; color: #9fe7ff; text-align: center; margin: 5px 0 2px; }
+.net-host-actions { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+.net-host-actions .big-btn { padding: 11px; font-size: 17px; }
+.net-hint { font-size: 10px; color: #9fb1d2; line-height: 1.4; margin-top: 5px; text-align: center; }
+body.touch-mode .hud-chip.net { font-size: 8px; padding: 4px 6px; }
+body.touch-mode .net-modal { padding: 12px 14px 10px; }
+body.touch-mode .net-modal .net-intro { display: none; }
+body.touch-mode .net-modal h2 { font-size: 23px; margin-bottom: 4px; }
+body.touch-mode .net-tab { padding: 8px 6px; font-size: 11px; }
+body.touch-mode .net-card { padding: 8px 9px; margin-top: 6px; }
+body.touch-mode .net-ip { font-size: 16px; padding: 6px 8px; }
+body.touch-mode .net-modal .modal-actions { margin-top: 8px; }
+@media (max-width: 520px) {
+  .net-row { gap: 5px; }
+  .net-btn { flex: 1; padding: 8px 8px; }
+  .net-input.port { flex: 0 0 78px; }
+}

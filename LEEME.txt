@@ -3,6 +3,7 @@ Carrera callejera de motos a golpes — creado por DevPaul
 
 COMO JUGAR
 - Abri index.html en Chrome/Edge/Firefox actualizado (o JUGAR.sh / JUGAR.bat).
+- En Android podes correr solo contra la IA o en RED con amigos por WiFi o Bluetooth.
 - Si tu navegador bloquea archivos locales, levanta un servidor:
     python3 -m http.server 8099 --bind 127.0.0.1
   y entra a http://127.0.0.1:8099/index.html
@@ -31,8 +32,9 @@ CONTROLES
   aparece si apagas Auto-acelerar en Ajustes.
 
 PANTALLA DIVIDIDA (PC / LINUX / WINDOWS, HASTA 4 JUGADORES)
-  En el menu elegi PANTALLA DIVIDIDA: 1, 2, 3 o 4 jugadores. Es solo
-  para PC / Linux / Windows (en Android se juega de a 1).
+  En el menu elegi PANTALLA DIVIDIDA: 1, 2, 3 o 4 jugadores. Es local,
+  para PC / Linux / Windows (en Android se juega de a 1 en local y hay
+  carrera en red por WiFi o Bluetooth, ver abajo).
   - 2 jugadores: dos vistas apiladas (arriba P1, abajo P2).
   - 3 jugadores: P1 y P2 arriba, P3 abajo a lo ancho.
   - 4 jugadores: grilla 2x2.
@@ -49,6 +51,28 @@ PANTALLA DIVIDIDA (PC / LINUX / WINDOWS, HASTA 4 JUGADORES)
         0 nitro, + bocina.
   MANDOS: cada mando conectado maneja un jugador en orden (1o = P1,
   2o = P2, 3o = P3, 4o = P4). Se puede mezclar teclado y mandos.
+
+CARRERA EN RED (ANDROID: WIFI / LAN Y BLUETOOTH)
+  En el menu toca EN RED y elegi la pestana WIFI / LAN o BLUETOOTH.
+  - ANFITRION: Abri una sala desde tu telefono. En WiFi la pantalla muestra
+    tu IP y el puerto (por defecto 45873); los demas, en la misma red WiFi,
+    tocan EN RED -> WIFI -> UNIRSE y escriben esa IP y puerto. Si la WiFi
+    bloquea la conexion, proba con la zona WiFi del celular o con Bluetooth.
+  - BLUETOOTH: Primero empareja ambos telefonos en Ajustes -> Bluetooth.
+    En Android 12+ acepta el permiso de Bluetooth cuando lo pida la app.
+    Uno abre la SALA BLUETOOTH y el otro toca ACTUALIZAR DISPOSITIVOS y se
+    une a ese dispositivo desde la lista.
+  - Hasta 4 pilotos humanos en la carrera (anfitrion + 3 invitados); los
+    puestos libres son rivales del barrio. Cada uno lleva su piloto, moto,
+    estilo y neon. El anfitrion simula la carrera y manda el estado por red
+    (controles 20 veces por segundo, instantaneas 15 veces por segundo).
+  - En red se corre Carrera Rapida: sin mejoras del taller y sin La Tomba.
+    Si un invitado se desconecta, la IA maneja su moto; si se corta el
+    anfitrion, seguis en modo local. Al cruzar la meta salen los resultados
+    con etiqueta RED y el boton vuelve al garaje.
+  - En PC / Linux / Windows el boton EN RED avisa que la red es exclusiva
+    de Android; en PC se juega con pantalla dividida local de hasta 4.
+  - La red es local: WiFi o Bluetooth no necesitan internet ni datos.
 
 ARMAS Y OBJETOS (21)
   Palo Grueso, Cadena, Martillo, Casco (escudo), Chancla, Pepino Cohombro,
@@ -320,7 +344,9 @@ GRAFICOS DE CALIDAD ALTA (ESCRITORIO)
 ANDROID
   APK firmado: apk/MOTOR-TOLO-3D.apk (Android 7+).
   Usa WebView a pantalla completa horizontal, controles tactiles, TTS nativo
-  en espanol y funciona sin internet. Se regenera con: npm run build:apk
+  en espanol y funciona sin internet. Incluye multijugador en red local por
+  WiFi/LAN (puente TCP) y Bluetooth (RFCOMM) con hasta 4 pilotos humanos.
+  Se regenera con: npm run build:apk
 
 RENDIMIENTO
   En movil usa ?low=1 para calidad liviana (sin lluvia de particulas pesada).

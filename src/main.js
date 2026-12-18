@@ -8,6 +8,7 @@ import { InputManager, detectTouch } from './input.js';
 import { FX } from './fx.js';
 import { Game } from './game.js';
 import { UI } from './ui.js';
+import { NetManager } from './net.js';
 import { loadRiggedAssets } from './rigged.js';
 import { loadBikeModels } from './bikeModels.js';
 import { roadCenter, roadSlope } from './world.js';
@@ -57,6 +58,7 @@ const LOADING_TIPS = [
   'En el taller mejorás motor, carrocería, mano dura y nitro con monedas.',
   'Si subís el calor con KOs, La Tomba sale a perseguirte.',
   'La Presa de Pavo te devuelve vida; el Pepino pega fuerte.',
+  'En Android podés correr en red por WiFi o Bluetooth: creá una sala y hasta 4 pilotos en la misma carrera.',
 ];
 
 async function boot() {
@@ -214,6 +216,9 @@ async function boot() {
   game.envHook = (route) => updateEnvironment(route);
   const ui = new UI(game, audio);
   game.ui = ui;
+  const net = new NetManager(game, ui);
+  game.net = net;
+  ui.net = net;
   game.init(lowQuality);
 
   input.onFirstInput(() => {
@@ -440,7 +445,7 @@ async function boot() {
 
   // API de depuración y pruebas
   window.__TOLO__ = {
-    game, ui, audio, input, fx, scene, renderer, camera, THREE, lowQuality, RIDERS, WEAPONS, ROUTES, buildCityLayout, composer, bloomPass, updateEnvironment,
+    game, ui, net, audio, input, fx, scene, renderer, camera, THREE, lowQuality, RIDERS, WEAPONS, ROUTES, buildCityLayout, composer, bloomPass, updateEnvironment,
     splitCameras, getSplitLayout, renderSplitFrame,
     step(seconds = 0.1, dt = 1 / 60) {
       const n = Math.max(1, Math.ceil(seconds / dt));

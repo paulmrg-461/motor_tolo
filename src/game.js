@@ -187,6 +187,11 @@ export class Game {
     this.elimCount = 0;
     this.localPlayers = [];
     this.debugControlsLocal = null;
+    this.net = null;
+    this.netMode = null; // 'host' | 'client' durante una carrera en red
+    this.netMySlot = 0;
+    this.netHostSlot = 0;
+    this.netRoster = null;
     const savedRoute = ROUTES.find((r) => r.id === this.records.lastRoute);
     this.cupMode = !!this.records.cupMode;
     this.cup = this.records.cup || null;
@@ -380,6 +385,258 @@ export class Game {
     if (this.state === 'menu') this.setMenuVisibility();
   }
 
+  // ---------------------------------------------------------
+  //  Carrera en red (anfitrión y clientes)
+  // ---------------------------------------------------------
+  setupNetRacers(roster, mySlot = 0) {
+    this.clearRacers();
+    const route = this.route;
+    const lanes = this.laneCenters();
+    const grid = [
+      { x: lanes[0], d: 0 }, { x: lanes[1], d: 0 }, { x: lanes[2], d: 0 }, { x: lanes[3], d: 0 },
+      { x: (lanes[0] + lanes[1]) / 2, d: -4.4 }, { x: (lanes[2] + lanes[3]) / 2, d: -4.4 },
+    ];
+    // Posición en la grilla por número de slot de red (0 = anfitrión).
+    const netGridSlots = [4, 0, 1, 2, 3, 5];
+    const ordered = roster.slice().sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0));
+    for (let i = 0; i < ordered.length && i < 6; i++) {
+      const entry = ordered[i];
+      const slot = entry.slot != null ? entry.slot : i;
+      const cfg = RIDERS.find((r) => r.id === entry.riderId) || RIDERS[i % RIDERS.length];
+      const isMe = slot === mySlot;
+      const gslot = netGridSlots[slot] != null ? netGridSlots[slot] : i;
+      const isHostControlledRemote = this.netMode === 'host' && !entry.ai && slot !== this.netHostSlot;
+      const racer = this.createRacer(cfg, isMe, i, grid[Math.min(gslot, grid.length - 1)], route, this.raceDistance, {
+        localIdx: isMe ? 0 : -1,
+        gridSlot: gslot,
+        netSlot: slot,
+        netProfile: {
+          bikeChoice: entry.bikeChoice || 'auto',
+          style: entry.style || 'balanced',
+          neon: entry.neon || 'off',
+        },
+        netControlled: isHostControlledRemote,
+      });
+      racer.netSlot = slot;
+      racer.netInput = null;
+      this.racers.push(racer);
+    }
+    this.racers.forEach((r, i) => { r.id = i; });
+    this.localPlayers = this.racers.filter((r) => r.isLocal).sort((a, b) => a.localIdx - b.localIdx);
+    this.player = this.localPlayers[0] || null;
+    this.racers.forEach((r) => { r.isNemesis = false; });
+    this.nemesis = null;
+    this.placeRacersAtStart();
+    this.updateRanks();
+    if (this.state === 'menu') this.setMenuVisibility();
+  }
+
+  startNetRace(config) {
+    if (!config || !Array.isArray(config.roster) || !config.roster.length) return false;
+    const role = config.role === 'client' ? 'client' : 'host';
+    this.netMode = role;
+    this.netMySlot = Number(config.mySlot) || 1;
+    if (role === 'host') this.netMySlot = Number(config.mySlot) || 0;
+    this.netHostSlot = Number(config.hostSlot) || 0;
+    this.netRoster = config.roster;
+    this.cupMode = false;
+    this.eliminationMode = false;
+    if (config.routeId && this.routeId !== config.routeId) {
+      const route = ROUTES.find((r) => r.id === config.routeId);
+      if (route) {
+        this.route = route;
+        this.routeId = route.id;
+        this.raceDistance = route.length;
+        this.buildWorld();
+      }
+    }
+    if (config.difficulty && DIFFICULTIES[config.difficulty]) this.difficulty = config.difficulty;
+    this.results = null;
+    this.resetRaceState();
+    this.setupNetRacers(config.roster, this.netMySlot);
+    this.placeRacersOnGrid(true);
+    this.resetRaceEntities();
+    this.state = 'countdown';
+    this.ui?.onRaceStart?.();
+    this.ui?.setCountdown?.(3);
+    this.ui?.toast?.('¡Abrance la carrera!', 'info');
+    this.audio.setVenueAmbience?.(this.route.id);
+    this.audio.voice?.venue?.(this.route.id);
+    return true;
+  }
+
+  netExtrapolate(r, dt) {
+    r._netSnapAge = Math.min(0.45, (r._netSnapAge || 0) + dt);
+    if (r._netTargetDist != null) {
+      r.distance = Math.min(this.raceDistance + 40, r._netTargetDist + (r._netSpeed || 0) * r._netSnapAge);
+    }
+    if (r._netTargetX != null) {
+      r.x += (r._netTargetX - r.x) * Math.min(1, dt * 14);
+    }
+  }
+
+  netUpdateRemote(r, dt) {
+    this.netExtrapolate(r, dt);
+    if (r.crashed) this.updateCrashVisual(r, dt);
+    else this.updateRacerVisual(r, dt);
+  }
+
+  netSyncOwnCrash(r, crashed, dead) {
+    if (crashed && !r.crashed) {
+      this.beginCrashFall(r, null, { heavy: false, lethal: dead });
+    } else if (!crashed && r.crashed) {
+      r.crashed = false;
+      r.crashTimer = 0;
+      r.dead = !!dead;
+      r.eliminated = false;
+      r.deadT = 0;
+      r._deadFinished = false;
+      r.crashT = 0;
+      r.crashSpeed = 0;
+      r.crashYaw = 0;
+      r.crashYawVel = 0;
+      r.crashDriftX = 0;
+      r.airborne = false;
+      r.airY = 0;
+      r.airVy = 0;
+      r.airTime = 0;
+      r.airMax = 0;
+      r.crashRiderDetached = false;
+      this.resetRacerRider(r);
+    } else if (crashed && dead) {
+      r.dead = true;
+    }
+  }
+
+  applyNetSnapshot(snap) {
+    if (this.netMode !== 'client' || !snap || !Array.isArray(snap.r)) return;
+    const now = this.time;
+    this._netLastSnapAt = now;
+    // Estado de carrera: el anfitrión manda.
+    if (snap.st === 'c' && this.state === 'countdown' && typeof snap.cd === 'number') {
+      if (Math.abs(this.countdown - snap.cd) > 0.35) this.countdown = Math.max(0, snap.cd);
+    } else if (snap.st === 'r' && this.state === 'countdown' && this.countdown > 0.45) {
+      // el anfitrión ya largó: adelantamos el final de la cuenta local
+      this.countdown = Math.min(this.countdown, 0.35);
+    }
+    if ((snap.st === 'r' || snap.st === 'f') && this.state === 'race' && typeof snap.tm === 'number') {
+      this.raceTime = Math.max(this.raceTime * 0.7 + snap.tm * 0.3, this.raceTime);
+    }
+    for (const row of snap.r) {
+      if (!Array.isArray(row)) continue;
+      const slot = row[0];
+      const r = this.racers.find((rc) => rc.netSlot === slot);
+      if (!r) continue;
+      const dist = Number(row[1]) || 0;
+      const x = Number(row[2]) || 0;
+      const speed = Number(row[3]) || 0;
+      const hp = Number(row[4]);
+      const boost = Number(row[5]);
+      const flags = Number(row[6]) || 0;
+      const finishPlace = Number(row[7]) || 0;
+      const finishTime = Number(row[8]) || 0;
+      const airY = Number(row[9]) || 0;
+      const shield = Number(row[10]) || 0;
+      const weapon = row[11] || 'fists';
+      const rank = Number(row[12]) || r.rank || 1;
+      const boosting = !!(flags & 1);
+      const crashed = !!(flags & 2);
+      const dead = !!(flags & 4);
+      const finished = !!(flags & 8);
+      const airborne = !!(flags & 16);
+      const drifting = !!(flags & 32);
+      const stunned = !!(flags & 64);
+      const slowed = !!(flags & 128);
+      const eliminated = !!(flags & 1024);
+
+      if (r.isLocal && r.isPlayer) {
+        // Jugador local del cliente: predicción local + correcciones del anfitrión.
+        if (this.state === 'finished' && r.eliminated) continue;
+        this.netSyncOwnCrash(r, crashed, dead);
+        if (Number.isFinite(hp)) r.hp = Math.max(0, hp);
+        if (Number.isFinite(boost)) r.boost = boost;
+        r.shield = shield;
+        if (weapon !== r.weapon) {
+          r.weapon = weapon;
+          r.uses = Infinity;
+          this.attachWeapon(r);
+        }
+        r.eliminated = eliminated;
+        r.finished = finished;
+        if (finishPlace) r.finishPlace = finishPlace;
+        if (finished) {
+          if (finishTime) r.finishTime = finishTime;
+          r.distance = Math.max(r.distance, dist);
+          r.x = x;
+          r.speed = 0;
+          if (this.state === 'race') {
+            if (finishTime) this.raceTime = finishTime;
+            this.finishRace(r, { eliminated: dead });
+          }
+        } else if (!crashed) {
+          const err = dist - r.distance;
+          if (Math.abs(err) > 11) {
+            r.distance = dist;
+            r.x = x;
+          } else if (err > 2.2) {
+            r.distance += err * 0.16;
+            r.x += (x - r.x) * 0.22;
+          }
+          if (dead) {
+            r.dead = true;
+            r.eliminated = true;
+          }
+        } else if (!r.crashed) {
+          r.distance = dist;
+          r.x = x;
+        }
+        continue;
+      }
+
+      // Rivales / otros humanos: el anfitrión manda y el cliente interpola.
+      r._netTargetDist = dist;
+      r._netTargetX = x;
+      r._netSpeed = crashed || finished ? Math.max(0, speed) : speed;
+      r._netSnapAge = 0;
+      r.distance = dist;
+      r.speed = speed;
+      if (Number.isFinite(hp)) r.hp = Math.max(0, hp);
+      if (Number.isFinite(boost)) r.boost = boost;
+      r.shield = shield;
+      r.boosting = boosting;
+      r.airborne = airborne;
+      if (airborne) { r.airY = airY; r.airTime = Math.max(r.airTime || 0.01, 0.05); }
+      else { r.airY = 0; }
+      r.drifting = drifting;
+      r.stunTimer = stunned ? Math.max(r.stunTimer || 0, 0.25) : 0;
+      r.slowTimer = slowed ? Math.max(r.slowTimer || 0, 0.25) : 0;
+      r.eliminated = eliminated;
+      const wasCrashed = r.crashed;
+      this.netSyncOwnCrash(r, crashed, dead);
+      if (!crashed) { r.dead = dead; r.crashed = false; }
+      if (crashed && !wasCrashed) {
+        r.crashTimer = 9;
+        r.crashT = 0;
+        r.crashSpeed = Math.max(4, speed * 0.7);
+      }
+      if (crashed) {
+        r.crashSpeed = Math.max(0, r.crashSpeed || 0);
+        r.dead = dead;
+        r.hp = Math.max(0, Number.isFinite(hp) ? hp : r.hp);
+      }
+      if (weapon !== r.weapon) {
+        r.weapon = weapon;
+        r.uses = Infinity;
+        this.attachWeapon(r);
+      }
+      r.finished = finished;
+      if (finishPlace) r.finishPlace = finishPlace;
+      if (finishTime) r.finishTime = finishTime;
+      if (rank) r.rank = rank;
+    }
+    this.updateRanks();
+  }
+
   laneCenters() {
     const n = this.route.lanes;
     const usable = (this.route.roadHalf - 1.85) * 2;
@@ -397,15 +654,20 @@ export class Game {
     const isLocal = localIdx >= 0;
     const palIdx = opts.paletteIdx != null ? opts.paletteIdx : (isPlayer && this.bikePalette > 0 ? this.bikePalette : 0);
     const palette = palIdx > 0 ? BIKE_PALETTES[palIdx] : null;
+    const netProf = opts.netProfile || null;
+    const profBike = netProf?.bikeChoice || 'auto';
+    const bikeChoiceUsed = netProf ? profBike : (isLocal ? (this.bikeChoice || 'auto') : 'auto');
+    const bikeModel = (isLocal || netProf) && bikeChoiceUsed !== 'auto' ? bikeChoiceUsed : cfg.bikeModel;
     const bikeCfg = {
       ...cfg,
       bikeColor: palette && !palette.auto ? palette.color : cfg.bikeColor,
       bikeAccent: palette && !palette.auto ? palette.accent : cfg.bikeAccent,
-      bikeModel: isLocal ? (this.bikeChoice && this.bikeChoice !== 'auto' ? this.bikeChoice : cfg.bikeModel) : cfg.bikeModel,
+      bikeModel,
     };
     const group = opts.cop ? makeCopBike(bikeCfg) : makeBike(bikeCfg);
     const bikeInfo = group.userData.bike;
-    if (isLocal) setBikeNeon(bikeInfo, NEON_BY_ID[this.neonChoice]?.color ?? null);
+    const neonId = netProf ? (netProf.neon || 'off') : (isLocal ? this.neonChoice : 'off');
+    if (isLocal || netProf) setBikeNeon(bikeInfo, NEON_BY_ID[neonId]?.color ?? null);
     const riderMount = createRider(cfg, bikeInfo.fit);
     bikeInfo.lean.add(riderMount);
     riderMount.userData.homePos = riderMount.position.clone();
@@ -428,12 +690,18 @@ export class Game {
     }
     this.scene.add(group);
     const up = this.records?.upgrades || { engine: 0, armor: 0, weapon: 0, nitro: 0 };
-    const engineLv = isLocal ? clamp(up.engine || 0, 0, MAX_UPGRADE_LEVEL) : 0;
-    const armorLv = isLocal ? clamp(up.armor || 0, 0, MAX_UPGRADE_LEVEL) : 0;
-    const weaponLv = isLocal ? clamp(up.weapon || 0, 0, MAX_UPGRADE_LEVEL) : 0;
-    const nitroLv = isLocal ? clamp(up.nitro || 0, 0, MAX_UPGRADE_LEVEL) : 0;
-    const styleId = isLocal && PLAYER_STYLES[this.playerStyle] ? this.playerStyle : 'balanced';
-    const bikeDef = isLocal ? (BIKE_MODEL_INFO.find((b) => b.id === (this.bikeChoice || 'auto')) || BIKE_MODEL_INFO[0]) : null;
+    // En carreras en red todos corren con stats base (sin mejoras del taller) para que
+    // anfitrión y clientes simulen exactamente la misma moto.
+    const allowUpgrades = isLocal && !this.netMode;
+    const engineLv = allowUpgrades ? clamp(up.engine || 0, 0, MAX_UPGRADE_LEVEL) : 0;
+    const armorLv = allowUpgrades ? clamp(up.armor || 0, 0, MAX_UPGRADE_LEVEL) : 0;
+    const weaponLv = allowUpgrades ? clamp(up.weapon || 0, 0, MAX_UPGRADE_LEVEL) : 0;
+    const nitroLv = allowUpgrades ? clamp(up.nitro || 0, 0, MAX_UPGRADE_LEVEL) : 0;
+    const styleRaw = netProf ? netProf.style : (isLocal ? this.playerStyle : 'balanced');
+    const styleId = PLAYER_STYLES[styleRaw] ? styleRaw : 'balanced';
+    const bikeDef = (isLocal || netProf)
+      ? (BIKE_MODEL_INFO.find((b) => b.id === bikeChoiceUsed) || BIKE_MODEL_INFO[0])
+      : null;
     const bmods = bikeDef?.mods || {};
     const maxHp = Math.round((size.hp + body.hp) * (isPlayer ? 1 : 1)) + armorLv * 8 + (bmods.hp || 0);
     const baseMax = 52 * size.speed * body.speed * (1 + engineLv * 0.025) * (bmods.speed || 1);
@@ -444,6 +712,9 @@ export class Game {
       (cfg.bodyType === 'fat' ? -0.3 : cfg.bodyType === 'thin' ? 0.25 : 0)) * (bmods.accel || 1);
     const racer = {
       id: idx, cfg, full: cfg.full, name: cfg.name, isPlayer, isLocal, localIdx,
+      netSlot: opts.netSlot != null ? opts.netSlot : null,
+      netControlled: !!opts.netControlled,
+      netInput: null,
       gridSlot: opts.gridSlot ?? idx,
       size: cfg.size, bodyType: cfg.bodyType,
       group, bike: group.userData.bike,
@@ -635,6 +906,10 @@ export class Game {
   }
 
   updateCop(dt) {
+    if (this.netMode) {
+      if (this.cop && this.cop.active) this.deactivateCop();
+      return;
+    }
     if (this.copCooldown > 0) this.copCooldown -= dt;
     if (!this.cop || !this.cop.active) {
       if (this.state === 'race' && this.player && !this.player.finished &&
@@ -1344,6 +1619,11 @@ export class Game {
 
   startRace() {
     this.audio.unlock();
+    if (this.netMode) {
+      this.netMode = null;
+      this.netRoster = null;
+      this.net?.onRaceLeft?.();
+    }
     if (this.state === 'paused') this.state = 'race';
     if (this.cupMode && (!this.cup || !this.cup.active)) this.beginCup();
     else if (this.cup?.active) {
@@ -1483,6 +1763,13 @@ export class Game {
   }
 
   toMenu() {
+    const hadNet = !!this.netMode;
+    this.netMode = null;
+    this.netMySlot = 0;
+    this.netHostSlot = 0;
+    this.netRoster = null;
+    if (hadNet || this.net?.inRace) this.net?.onRaceLeft?.();
+    if (hadNet) this.ui?.renderNet?.();
     this.state = 'menu';
     this.pausedFrom = null;
     this.results = null;
@@ -1618,6 +1905,7 @@ export class Game {
   }
 
   autoActionAfterResults() {
+    if (this.netMode) return this.toMenu();
     const cupInfo = this.results?.cup;
     if (this.cupMode && cupInfo) {
       if (cupInfo.complete) return this.newCup();
@@ -1787,6 +2075,7 @@ export class Game {
   update(dt) {
     dt = Math.min(dt, 0.05);
     this.time += dt;
+    this.net?.tick?.(dt);
     const localN = Math.max(1, this.localPlayers?.length || 1);
     let ctrls;
     if (this.debugControlsLocal) {
@@ -1801,6 +2090,7 @@ export class Game {
     const ctrl = ctrls[0];
     const pausePressed = ctrls.some((c) => c && c.pause);
     if (this.autoAccel && !this.debugControls && !this.debugControlsLocal && this.state === 'race' && !ctrl.brake) ctrl.accel = true;
+    if (this.netMode === 'client' && this.net) this.net.sendLocalControl?.(ctrl);
     if (ctrl.mute) {
       this.audio.toggleMute();
       this.ui?.syncMute?.();
@@ -1928,8 +2218,25 @@ export class Game {
     const locals = this.localPlayers && this.localPlayers.length ? this.localPlayers : (this.player ? [this.player] : []);
     for (const r of locals) {
       const c = Array.isArray(ctrls) ? (ctrlList[r.localIdx] || NO_INPUT) : ctrls;
+      if (this.netMode && r.finished) continue;
       this.updatePlayerAttack(dt, c, r);
       if (c.horn) this.hornBlast(r);
+    }
+    // En el anfitrión, los jugadores remotos usan los controles recibidos por red.
+    if (this.netMode === 'host') {
+      for (const r of this.racers) {
+        if (!r.netControlled) continue;
+        const ni = r.netInput || NO_INPUT;
+        const c = r.finished ? { ...NO_INPUT, brake: true } : { ...NO_INPUT, ...ni };
+        r._netAppliedCtrl = c;
+        if (!r.crashed && !r.finished) {
+          this.updatePlayerAttack(dt, c, r);
+          if (c.horn) this.hornBlast(r);
+        }
+        if (r.netInput) {
+          r.netInput = { ...r.netInput, punchLeft: false, punchRight: false, horn: false };
+        }
+      }
     }
     this._hornCd = Math.max(0, this._hornCd - dt);
     // rampas de salto y placas de nitro
@@ -1947,14 +2254,27 @@ export class Game {
       r.stagger = Math.max(0, (r.stagger || 0) - dt * 0.1);
       if (r.attackAnim > 0) r.attackAnim = Math.max(0, r.attackAnim - dt);
 
+      const clientNetRemote = this.netMode === 'client' && !r.isLocal;
       if (r.crashed) {
+        if (clientNetRemote) {
+          this.netExtrapolate(r, dt);
+          this.updateCrashVisual(r, dt);
+          continue;
+        }
         this.updateCrashedState(r, dt);
         continue;
       }
 
       let c;
-      if (r.isLocal) {
+      if (clientNetRemote) {
+        // En el cliente, todos los rivales se mueven con las instantáneas del anfitrión.
+        this.netExtrapolate(r, dt);
+        this.updateRacerVisual(r, dt);
+        continue;
+      } else if (r.isLocal) {
         c = r.finished ? { ...NO_INPUT, brake: true } : ctrlFor(r);
+      } else if (this.netMode === 'host' && r.netControlled) {
+        c = r._netAppliedCtrl || NO_INPUT;
       } else {
         c = this.updateAI(r, dt);
       }
@@ -3418,6 +3738,7 @@ export class Game {
   }
 
   checkFinish() {
+    if (this.netMode === 'client') return;
     for (const r of this.racers) {
       if (r.finished || r.crashed) continue;
       if (r.distance >= this.raceDistance) {
@@ -3564,6 +3885,10 @@ export class Game {
       localCount: this.localPlayers?.length || 1,
       elimination: !!this.eliminationMode,
       elimCount: this.elimCount || 0,
+      net: !!this.netMode,
+      netRole: this.netMode || null,
+      netTransport: this.net?.transport || null,
+      netPlayers: this.netRoster ? this.netRoster.filter((r) => !r.ai).length : 0,
     };
     // Copa del Barrio: puntos por fecha y tabla general
     if (this.cupMode && this.cup?.active) {
@@ -3617,6 +3942,35 @@ export class Game {
   }
 
   updateFinished(dt, ctrl) {
+    if (this.netMode === 'host') {
+      // El anfitrión sigue simulando la carrera para los demás aunque ya haya llegado.
+      this.updateRace(dt, ctrl || { ...NO_INPUT });
+      this._resultTimer -= dt;
+      if (this._resultTimer <= 0 && !this._resultShown && this.results) {
+        this._resultShown = true;
+        this.ui?.showResults?.(this.results);
+      }
+      const p = this.player;
+      this.audio.setEngine(clamp((p?.speed || 0) / 50, 0, 1), false, true);
+      return;
+    }
+    if (this.netMode === 'client') {
+      for (const r of this.racers) {
+        const ownLocal = r === this.player;
+        if (!ownLocal) this.netExtrapolate(r, dt);
+        if (r.crashed) this.updateCrashVisual(r, dt);
+        else this.updateRacerVisual(r, dt);
+      }
+      this.updateRanks();
+      this._resultTimer -= dt;
+      if (this._resultTimer <= 0 && !this._resultShown && this.results) {
+        this._resultShown = true;
+        this.ui?.showResults?.(this.results);
+      }
+      const p = this.player;
+      this.audio.setEngine(clamp((p?.speed || 0) / 50, 0, 1), false, true);
+      return;
+    }
     // Los demás siguen llegando mientras se muestra el resultado.
     this.raceTime += dt;
     for (const r of this.racers) {
