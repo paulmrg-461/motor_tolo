@@ -1221,6 +1221,52 @@ const rampTest = await p.evaluate(() => {
 });
 check('rampas de salto: despegue con física aérea, HUD EN EL AIRE y aterrizaje con nitro', rampTest.info.count >= 5 && rampTest.info.count <= 7 && rampTest.info.visible && rampTest.info.beacons && rampTest.info.children >= 8 && rampTest.air.tookOff && rampTest.air.airborne && rampTest.air.airY > 0.6 && rampTest.air.maxY > 0.7 && rampTest.air.hudDuring && !rampTest.air.hudDuring.hidden && rampTest.air.hudDuring.text.includes('EN EL AIRE') && rampTest.air.hudDuring.groupY > 0.6 && rampTest.air.hudDuring.leanX > 0.01 && rampTest.air.toast.includes('RAMPA') && rampTest.land.landed && rampTest.land.jumps === 1 && rampTest.land.bestAir > 1.5 && rampTest.land.boostGain >= 10 && rampTest.land.hudHidden && rampTest.land.toast.includes('SALTO LIMPIO') && rampTest.land.groupY < 0.15 && rampTest.skip.crashed === false && rampTest.skip.hit === false, JSON.stringify(rampTest));
 
+// 8b3) Placas de nitro: impulso automático, reto y reciclaje
+const nitroPadTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.deadT = 0; r._deadFinished = false; r.carCd = 1;
+  };
+  g.state = 'race'; g.debugControls = null; g.debugControlsLocal = null;
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  g.clearNitroPads(); g.spawnNitroPads();
+  const info = {
+    count: g.nitroPads.length,
+    visible: g.nitroPads.every((p) => p.mesh.visible),
+    beacons: g.nitroPads.every((p) => (p.mesh.userData.beacons || []).length === 4),
+    children: g.nitroPads[0].mesh.children.length,
+  };
+  const pad = g.nitroPads[0];
+  for (const r of g.racers) if (!r.isPlayer) { revive(r); r.distance = 1200; }
+  revive(pl);
+  pl.hp = pl.maxHp; pl.shield = 0; pl.distance = pad.distance; pl.x = pad.x; pl.speed = 30; pl.boost = 40;
+  pl.padTurbo = 0; pl.boosting = false; pl.steer = 0; pl.drifting = false; pl.driftTime = 0;
+  g.furyTimer = 0; g.combo = 0; g.comboTimer = 0; g.stats.nitroPads = 0; g.prepareChallenges();
+  pl._worldPos.set(0, 1, -pl.distance);
+  g.updateNitroPads(0.016);
+  const got = {
+    active: pad.active, hidden: !pad.mesh.visible, boost: pl.boost, padTurbo: pl.padTurbo,
+    speed: pl.speed, stat: g.stats.nitroPads, toast: T.ui.lastToast?.text || '',
+  };
+  const sp0 = pl.speed;
+  const ctrl = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  g.integrateRacer(pl, ctrl, 0.1);
+  const boostOn = { boosting: pl.boosting, padTurbo: pl.padTurbo, speed: pl.speed, boost: pl.boost };
+  // Reaparece delante del jugador
+  pl.distance = pad.distance + 300; pl.x = 0; pl.speed = 26; revive(pl);
+  pad.respawnIn = 0.01;
+  g.updateNitroPads(0.05);
+  const respawn = { active: pad.active, visible: pad.mesh.visible, ahead: pad.distance > pl.distance + 90, dist: +pad.distance.toFixed(0) };
+  // Limpiar para las pruebas de armas
+  g.clearNitroPads(); g.spawnNitroPads();
+  pl.padTurbo = 0; pl.boosting = false; pl.speed = 26; pl.boost = 60; pl.x = 0; pl.distance = 320; pl.hp = pl.maxHp;
+  revive(pl); g.debugControls = null; g.furyTimer = 0; g.combo = 0; g.comboTimer = 0; g.prepareChallenges(); T.ui.updateHUD(g);
+  return { info, got, sp0, boostOn, respawn, countAfter: g.nitroPads.length };
+});
+check('placas de nitro: impulso automático, +34 nitro, reto/estadística y reciclaje delante', nitroPadTest.info.count >= 4 && nitroPadTest.info.count <= 6 && nitroPadTest.info.visible && nitroPadTest.info.beacons && nitroPadTest.info.children >= 8 && !nitroPadTest.got.active && nitroPadTest.got.hidden && nitroPadTest.got.boost === 74 && nitroPadTest.got.padTurbo >= 0.99 && nitroPadTest.got.stat === 1 && nitroPadTest.got.toast.includes('PLACA DE NITRO') && nitroPadTest.boostOn.boosting && nitroPadTest.boostOn.padTurbo < 1 && nitroPadTest.boostOn.speed > nitroPadTest.sp0 && nitroPadTest.respawn.active && nitroPadTest.respawn.visible && nitroPadTest.respawn.ahead && nitroPadTest.countAfter >= 4, JSON.stringify(nitroPadTest));
+
 const weaponsTest = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game, pl = g.player, W = T.WEAPONS;
   const revive = (r) => {

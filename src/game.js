@@ -13,7 +13,7 @@ import { clamp, damp, rand, randInt, chance, pick, dist2 } from './utils.js';
 import {
   buildWorld, roadCenter, roadSlope, roadYaw,
 } from './world.js';
-import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makeTrafficCar, makeCopBike, makePotholeMesh, makeCoinMesh, makeRampMesh } from './bikes.js';
+import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makeTrafficCar, makeCopBike, makePotholeMesh, makeCoinMesh, makeRampMesh, makeNitroPadMesh } from './bikes.js';
 import { BIKE_MODEL_INFO } from './bikeModels.js';
 import { LOCAL_PLAYER_COLORS, localPlayerPaletteIndex } from './splitscreen.js';
 import { createRider, updateRiderPose, mountWeaponOnRider } from './rider.js';
@@ -67,6 +67,7 @@ const CHALLENGE_SKILL = [
   (m) => ({ id: 'topSpeed', icon: '🏎️', label: `Llegá a ${150 + m * 20} km/h`, target: 150 + m * 20, reward: 40 + m * 10 }),
   (m) => ({ id: 'drift', icon: '💫', label: `Derrapá ${3 + m * 2} segundos`, target: 3 + m * 2, reward: 50 + m * 10 }),
   (m) => ({ id: 'jumps', icon: '🛫', label: `Saltá ${1 + m} rampa${m ? 's' : ''}`, target: 1 + m, reward: 55 + m * 10 }),
+  (m) => ({ id: 'nitroPads', icon: '⚡', label: `Agarrá ${1 + m} placa${m ? 's' : ''} de nitro`, target: 1 + m, reward: 50 + m * 10 }),
 ];
 const CHALLENGE_META = [
   (m) => ({ id: 'finishTop', icon: '🏁', label: `Terminá entre los ${m === 2 ? 2 : 3} primeros`, target: m === 2 ? 2 : 3, reward: 80 + m * 15 }),
@@ -164,6 +165,7 @@ export class Game {
     this.traffic = [];
     this.potholes = [];
     this.ramps = [];
+    this.nitroPads = [];
     this.coinLines = [];
     this.world = null;
     this.records = loadRecords(!!this.input?.touchDevice);
@@ -197,7 +199,7 @@ export class Game {
     this._ambientCd = rand(5, 9);
     this.stats = {
       hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0, nearMisses: 0, comboMax: 0,
-      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0, driftTime: 0, drifts: 0, coinPickups: 0, rutaCoins: 0, jumps: 0, airTime: 0, bestAir: 0,
+      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0, driftTime: 0, drifts: 0, coinPickups: 0, rutaCoins: 0, jumps: 0, airTime: 0, bestAir: 0, nitroPads: 0,
     };
     this.drafting = false;
     this.draftTime = 0;
@@ -452,6 +454,7 @@ export class Game {
       slowTimer: 0, stunTimer: 0, drifting: false, driftTime: 0, _driftSndCd: 0,
       stagger: 0, dead: false, eliminated: false, deadT: 0, _deadFinished: false, potholeCd: 0,
       airborne: false, airY: 0, airVy: 0, airTime: 0, airMax: 0,
+      padTurbo: 0,
       pitch: 0,
       hitFlash: 0, bumperCd: 0, carCd: 0,
       finished: false, finishPlace: 0, finishTime: 0,
@@ -540,11 +543,13 @@ export class Game {
     this.clearPotholes();
     this.clearCoins();
     this.clearRamps();
+    this.clearNitroPads();
     this.spawnPickups();
     this.spawnTraffic();
     this.spawnPotholes();
     this.spawnCoins();
     this.spawnRamps();
+    this.spawnNitroPads();
     this.prepareChallenges();
   }
 
@@ -909,6 +914,112 @@ export class Game {
     }
   }
 
+  clearNitroPads() {
+    for (const p of this.nitroPads) {
+      if (p.mesh?.parent) p.mesh.parent.remove(p.mesh);
+    }
+    this.nitroPads = [];
+  }
+
+  randomNitroPadX() {
+    const route = this.route;
+    const lanes = this.laneCenters();
+    const lane = lanes[randInt(0, lanes.length - 1)];
+    return clamp(lane + rand(-0.35, 0.35), -(route.roadHalf - 1.9), route.roadHalf - 1.9);
+  }
+
+  spawnNitroPads() {
+    const route = this.route;
+    const count = this.lowQuality ? 4 : 6;
+    let s = 220;
+    for (let i = 0; i < count; i++) {
+      const x = this.randomNitroPadX();
+      const mesh = makeNitroPadMesh();
+      mesh.position.set(roadCenter(route, s) + x, 0, -s);
+      mesh.rotation.y = roadYaw(route, s);
+      mesh.visible = true;
+      this.scene.add(mesh);
+      this.nitroPads.push({ x, distance: s, mesh, active: true, respawnIn: 0 });
+      s += rand(420, 650);
+    }
+  }
+
+  collectNitroPad(racer, pad) {
+    if (!racer || racer.crashed || racer.finished || racer.dead) return;
+    pad.active = false;
+    pad.mesh.visible = false;
+    pad.respawnIn = 2.2;
+    racer.boost = Math.min(100, (racer.boost || 0) + 34);
+    racer.speed = Math.min((racer.speed || 0) + 4.5, (racer.baseMaxSpeed || 52) * 1.12);
+    racer.padTurbo = Math.max(racer.padTurbo || 0, 1.0);
+    const px = racer._worldPos?.x ?? (roadCenter(this.route, racer.distance) + racer.x);
+    const py = racer._worldPos?.y ?? 1.0;
+    const pz = racer._worldPos?.z ?? -racer.distance;
+    this.fx.sparks({ x: px, y: 0.35, z: pz + 0.3 }, 0x38e8ff, 14, 8);
+    this.fx.sparks({ x: px, y: py, z: pz }, 0xbff7ff, 6, 5);
+    this.audio.whoosh?.(0.8);
+    if (racer.isLocal) {
+      this.audio.boost?.();
+      this.fx.boost?.({ x: px, y: 0.28, z: pz + 0.7 });
+    }
+    if (racer.isPlayer) {
+      this.stats.nitroPads = (this.stats.nitroPads || 0) + 1;
+      this.advanceChallenge('nitroPads', 1);
+      this.ui?.toast?.('⚡ ¡PLACA DE NITRO! +34 NITRO', 'pickup');
+    }
+  }
+
+  updateNitroPads(dt) {
+    const route = this.route;
+    const refs = this.localDistances();
+    const racing = this.state === 'race';
+    for (const pad of this.nitroPads) {
+      const beacons = pad.mesh?.userData?.beacons || [];
+      for (let i = 0; i < beacons.length; i++) {
+        beacons[i].scale.setScalar(0.8 + 0.35 * Math.sin(this.time * 7 + i * 1.7 + pad.distance * 0.02));
+      }
+      if (!pad.active) {
+        if (pad.respawnIn > 0) pad.respawnIn = Math.max(0, pad.respawnIn - dt);
+        if (pad.respawnIn <= 0 && racing && refs.front < this.raceDistance - 220) {
+          const ns = Math.min(this.raceDistance - 100, refs.front + rand(300, 620));
+          const clash = this.nitroPads.some((o) => o !== pad && o.active && Math.abs(o.distance - ns) < 55);
+          if (ns > refs.front + 130 && !clash) {
+            pad.distance = ns;
+            pad.x = this.randomNitroPadX();
+            pad.mesh.position.set(roadCenter(route, ns) + pad.x, 0, -ns);
+            pad.mesh.rotation.y = roadYaw(route, ns);
+            pad.active = true;
+            pad.mesh.visible = true;
+          }
+        }
+        continue;
+      }
+      if (racing && pad.distance < refs.back - 80) {
+        if (refs.front < this.raceDistance - 220) {
+          const ns = Math.min(this.raceDistance - 100, refs.front + rand(300, 620));
+          const clash = this.nitroPads.some((o) => o !== pad && o.active && Math.abs(o.distance - ns) < 55);
+          if (ns > refs.front + 130 && !clash) {
+            pad.distance = ns;
+            pad.x = this.randomNitroPadX();
+            pad.mesh.position.set(roadCenter(route, ns) + pad.x, 0, -ns);
+            pad.mesh.rotation.y = roadYaw(route, ns);
+          }
+        } else if (pad.distance < refs.back - 170) {
+          pad.active = false;
+          pad.mesh.visible = false;
+        }
+      }
+      if (!racing) continue;
+      for (const r of this.racers) {
+        if (r.crashed || r.finished || r.dead) continue;
+        if (Math.abs(r.distance - pad.distance) <= 1.9 && Math.abs(r.x - pad.x) <= 1.45) {
+          this.collectNitroPad(r, pad);
+          break;
+        }
+      }
+    }
+  }
+
   clearCoins() {
     for (const line of this.coinLines) {
       for (const c of line.coins) {
@@ -1156,7 +1267,7 @@ export class Game {
     this._ambientCd = rand(5, 9);
     this.stats = {
       hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0, nearMisses: 0, comboMax: 0,
-      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0, driftTime: 0, drifts: 0, coinPickups: 0, rutaCoins: 0, jumps: 0, airTime: 0, bestAir: 0,
+      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0, driftTime: 0, drifts: 0, coinPickups: 0, rutaCoins: 0, jumps: 0, airTime: 0, bestAir: 0, nitroPads: 0,
     };
     this.drafting = false;
     this.draftTime = 0;
@@ -1228,6 +1339,7 @@ export class Game {
     for (const car of this.traffic) if (car.group) car.group.visible = !menu;
     for (const p of this.potholes) if (p.mesh) p.mesh.visible = !menu;
     for (const r of this.ramps) if (r.mesh) r.mesh.visible = !menu && r.active;
+    for (const p of this.nitroPads) if (p.mesh) p.mesh.visible = !menu && p.active;
     for (const line of this.coinLines) for (const c of line.coins) if (c.mesh) c.mesh.visible = !menu && c.active;
   }
 
@@ -1278,7 +1390,7 @@ export class Game {
     this.racers.forEach((r, i) => {
       const g = grid[r.gridSlot != null ? r.gridSlot : (r.isPlayer ? 4 : i > 4 ? 5 : i)] || grid[i];
       r.x = g.x; r.distance = g.d;
-      r.airborne = false; r.airY = 0; r.airVy = 0; r.airTime = 0; r.airMax = 0;
+      r.airborne = false; r.airY = 0; r.airVy = 0; r.airTime = 0; r.airMax = 0; r.padTurbo = 0;
       r.speed = 0; r.steer = 0; r.lean = 0;
       r.hp = r.maxHp; r.shield = 0; r.boost = 100; r.boosting = false;
       if (r.heldWeapon) { mountWeaponOnRider(r.riderMount, null); r.heldWeapon = null; }
@@ -1680,8 +1792,9 @@ export class Game {
       if (c.horn) this.hornBlast(r);
     }
     this._hornCd = Math.max(0, this._hornCd - dt);
-    // rampas de salto
+    // rampas de salto y placas de nitro
     this.updateRamps(dt);
+    this.updateNitroPads(dt);
 
     for (const r of this.racers) {
       r.attackCd = Math.max(0, r.attackCd - dt);
@@ -1775,7 +1888,9 @@ export class Game {
     const capSpeed = targetMax * (sling ? 1.085 : 1) * statusMul * (fury ? 1.06 : 1);
     let maxSpeed = capSpeed * (r.boosting ? BOOST_MULT : 1);
 
-    if (c.boost && r.boost > 3 && r.speed > 7 && !stunned) {
+    const padBoost = (r.padTurbo || 0) > 0;
+    if (r.padTurbo > 0) r.padTurbo = Math.max(0, r.padTurbo - dt);
+    if ((c.boost || padBoost) && r.boost > 3 && r.speed > 7 && !stunned) {
       if (!r.boosting) {
         r.boosting = true;
         if (r.isLocal) {
@@ -2886,7 +3001,7 @@ export class Game {
 
   crashRacer(target, attacker, opts = {}) {
     if (!target || target.crashed) return;
-    target.airborne = false; target.airY = 0; target.airVy = 0; target.airTime = 0; target.airMax = 0;
+    target.airborne = false; target.airY = 0; target.airVy = 0; target.airTime = 0; target.airMax = 0; target.padTurbo = 0;
     this.beginCrashFall(target, attacker, opts);
     if (attacker && attacker !== target) {
       attacker.kos++;
@@ -2930,7 +3045,7 @@ export class Game {
     r.crashTimer = 0;
     r.dead = false; r.eliminated = false; r.deadT = 0; r._deadFinished = false;
     r.stagger = 0; r.potholeCd = 0;
-    r.airborne = false; r.airY = 0; r.airVy = 0; r.airTime = 0; r.airMax = 0;
+    r.airborne = false; r.airY = 0; r.airVy = 0; r.airTime = 0; r.airMax = 0; r.padTurbo = 0;
     r.crashT = 0; r.crashSpeed = 0; r.crashYaw = 0; r.crashYawVel = 0; r.crashDriftX = 0;
     r.hp = Math.max(55, Math.round(r.maxHp * 0.55));
     r.shield = 0;
@@ -3140,7 +3255,7 @@ export class Game {
       (eliminated ? 25 : 60) + placeXp + (this.stats.kos || 0) * 22 +
       (this.stats.challengesDone || 0) * 35 + (this.stats.nearMisses || 0) * 4 +
       (this.stats.tramos || 0) * 15 + (this.stats.furyCount || 0) * 12 +
-      Math.floor(this.stats.driftTime || 0) * 3 + (this.stats.jumps || 0) * 6 + nemesisXp + (newRecord ? 30 : 0)
+      Math.floor(this.stats.driftTime || 0) * 3 + (this.stats.jumps || 0) * 6 + (this.stats.nitroPads || 0) * 4 + nemesisXp + (newRecord ? 30 : 0)
     ));
     const xpAfter = xpBefore + xpGained;
     const infoAfter = this.getRankInfo(xpAfter);
@@ -3169,6 +3284,7 @@ export class Game {
       furyCount: this.stats.furyCount || 0, furyActiveTime: 0,
       driftTime: this.stats.driftTime || 0, drifts: this.stats.drifts || 0,
       jumps: this.stats.jumps || 0, bestAir: +(this.stats.bestAir || 0).toFixed(2), airTime: +(this.stats.airTime || 0).toFixed(1),
+      nitroPads: this.stats.nitroPads || 0,
       nemesis: nem ? { name: nem.cfg.name, beaten: nemesisBeaten, bonusCoins: nemesisBonus, bonusXp: nemesisXp, dead: !!nem.dead } : null,
       nemesisBeaten, nemesisBonus, nemesisXp,
       xpGained, xpBefore, xpAfter, levelBefore: infoBefore.level, levelAfter: infoAfter.level,

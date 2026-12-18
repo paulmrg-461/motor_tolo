@@ -148,6 +148,13 @@ BARRIO 3D (MAPA INTERACTIVO)
   (Shift = correr), arrastrar para mirar, D-pad en pantalla tactil y
   colisiones con los edificios.
 
+PLACAS DE NITRO
+  En los carriles hay almohadillas azules con flechas chevron y balizas que
+  laten. Al pasar por encima te dan +34 de nitro y un impulso automatico de
+  ~1 segundo (llama de nitro y mas velocidad), con chispas y aviso. Se
+  reciclan delante tuyo, tambien las aprovechan los rivales, suman XP extra
+  y avanzan el reto de placas de nitro.
+
 RAMPAS Y SALTOS
   En la ruta hay rampas amarillas con flechas y balizas. Si las agarras
   con velocidad, la moto despega: en el aire saltas baches y autos, tenes

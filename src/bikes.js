@@ -1313,3 +1313,88 @@ export function makeRampMesh() {
   g.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
   return g;
 }
+
+
+// ------------------------------------------------------------
+//  Placas de nitro: almohadilla luminosa sobre el asfalto con
+//  flechas chevron, marco neón y balizas que laten.
+// ------------------------------------------------------------
+let _padGeo = null, _padMat = null, _padGlowMat = null, _padEdgeMat = null, _padBeaconGeo = null;
+function nitroPadTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 192;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 128, 192);
+  const g = ctx.createLinearGradient(0, 0, 0, 192);
+  g.addColorStop(0, 'rgba(20,90,130,0.82)');
+  g.addColorStop(0.5, 'rgba(8,34,64,0.78)');
+  g.addColorStop(1, 'rgba(20,90,130,0.82)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(4, 4, 120, 184, 18) : ctx.rect(4, 4, 120, 184);
+  ctx.fill();
+  ctx.strokeStyle = '#4de8ff';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(4, 4, 120, 184, 18) : ctx.rect(4, 4, 120, 184);
+  ctx.stroke();
+  // chevrones hacia adelante
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let k = 0; k < 3; k++) {
+    const cy = 138 - k * 42;
+    ctx.strokeStyle = k === 0 ? '#e8fdff' : k === 1 ? '#7df2ff' : '#38c8ff';
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.moveTo(34, cy + 16);
+    ctx.lineTo(64, cy - 14);
+    ctx.lineTo(94, cy + 16);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#bff7ff';
+  ctx.font = '900 20px "Arial Black", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('NITRO', 64, 176);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+export function makeNitroPadMesh() {
+  if (!_padGeo) {
+    _padGeo = {
+      plate: new THREE.PlaneGeometry(2.75, 4.05),
+      glow: new THREE.PlaneGeometry(3.4, 4.8),
+      edge: new THREE.BoxGeometry(0.15, 0.05, 4.05),
+      beacon: new THREE.SphereGeometry(0.11, 8, 6),
+    };
+    _padMat = new THREE.MeshBasicMaterial({
+      map: nitroPadTexture(), transparent: true, opacity: 0.95, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5,
+    });
+    _padGlowMat = new THREE.MeshBasicMaterial({
+      color: 0x38e8ff, transparent: true, opacity: 0.2, depthWrite: false,
+      blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    });
+    _padEdgeMat = new THREE.MeshBasicMaterial({ color: 0x7df2ff });
+    _padBeaconGeo = _padGeo.beacon;
+  }
+  const g = new THREE.Group();
+  const glow = new THREE.Mesh(_padGeo.glow, _padGlowMat);
+  glow.rotation.x = -Math.PI / 2; glow.position.y = 0.045; g.add(glow);
+  const plate = new THREE.Mesh(_padGeo.plate, _padMat);
+  plate.rotation.x = -Math.PI / 2; plate.position.y = 0.062; g.add(plate);
+  for (const side of [-1, 1]) {
+    const edge = new THREE.Mesh(_padGeo.edge, _padEdgeMat);
+    edge.position.set(side * 1.38, 0.075, 0); g.add(edge);
+    const beacon = new THREE.Mesh(_padBeaconGeo, _padEdgeMat.clone());
+    beacon.position.set(side * 1.38, 0.16, 1.98); g.add(beacon);
+    const beacon2 = new THREE.Mesh(_padBeaconGeo, beacon.material);
+    beacon2.position.set(side * 1.38, 0.16, -1.98); g.add(beacon2);
+  }
+  g.userData.nitroPad = true;
+  g.userData.beacons = g.children.filter((o) => o.isMesh && o.geometry === _padGeo.beacon);
+  g.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+  return g;
+}
