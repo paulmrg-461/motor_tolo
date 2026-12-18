@@ -517,6 +517,10 @@ export class GameAudio {
     return this.voice ? this.voice.cop(now) : false;
   }
 
+  commentCopDown(now) {
+    return this.voice ? this.voice.copDown(now) : false;
+  }
+
   commentDraft(now) {
     return this.voice ? this.voice.draft(now) : false;
   }

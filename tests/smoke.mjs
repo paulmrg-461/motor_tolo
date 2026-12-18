@@ -1741,6 +1741,15 @@ const voiceCheck = await p.evaluate(() => {
   v.lastHit = -99;
   v.hit(100, null, 'Vitor Tolo', 'Jorge Nitales');
   out.hitPool = hitPool;
+  let copDownPool = [];
+  v._pick = (arr) => { if (Array.isArray(arr) && arr.some((x) => String(x).includes('Tomson'))) copDownPool = arr.slice(); return arr[0]; };
+  v.lastCopDown = -99;
+  v.lastKill = -99;
+  const killBeforeCopDown = line(() => { v.kill('Jorge Nitales', 'Vitor Tolo', 100); });
+  out.copDown = line(() => { v.lastCopDown = -99; v.copDown(100); });
+  out.copDownPool = copDownPool;
+  out.copDownWrapper = typeof g.audio.commentCopDown === 'function';
+  out.copDownBeforeKill = killBeforeCopDown;
   const methods = ['possession', 'hit', 'pickup', 'kill', 'save', 'bird', 'streaker', 'venue', 'nurse', 'lightning', 'dribble', 'lowHealth', 'fatPossession', 'carryWing', 'carryGoal', 'counter', 'pared', 'momentum', 'mood', 'goal', 'fart', 'dog', 'sponsor'];
   out.allMethods = methods.every((m) => typeof v[m] === 'function');
   out.wrappers = ['commentRaceStart', 'commentRaceFinish', 'commentFatPossession', 'commentCarryWing', 'commentCarryGoal', 'commentCounter', 'commentPared', 'commentMomentum', 'commentMood', 'commentHit', 'commentKill', 'commentPickup', 'commentNurse', 'commentSave', 'commentCop', 'commentDraft'].every((m) => typeof g.audio[m] === 'function');
@@ -1752,6 +1761,9 @@ check('frases originales de carrera, golpes y comentarista', voiceCheck.orilla.i
 const newHitPhrases = ['Me desfrangullaste el Anuel doble A', 'Me mataste gonorrea', 'No me vas a dejar tan desfrangullao', 'Me florecieron el Anastasio', 'Me dejaste desfrangullao', 'Me desfrangullaste el sin esquinas'];
 const missingHitPhrases = newHitPhrases.filter((ph) => !(voiceCheck.hitPool || []).some((line) => String(line).toLowerCase().includes(ph.toLowerCase())));
 check('frases nuevas de impacto: Anuel doble A, gonorrea, desfrangullao, Anastasio y sin esquinas', voiceCheck.hitPool.length > 20 && missingHitPhrases.length === 0, JSON.stringify({ pool: voiceCheck.hitPool.length, missing: missingHitPhrases }));
+const copDownNeedles = ['Tomson', 'aguacates', 'Tombos desgraciados infelices'];
+const missingCopDown = copDownNeedles.filter((ph) => !(voiceCheck.copDownPool || []).some((line) => String(line).toLowerCase().includes(ph.toLowerCase())));
+check('frases cuando caen los tombos: Pilas que nos cayeron los Tomson, Duro con los aguacates y Tombos desgraciados infelices', voiceCheck.copDown.includes('Tomson') && voiceCheck.copDownWrapper && voiceCheck.copDownBeforeKill.includes('hospital') && voiceCheck.copDownPool.length >= 3 && missingCopDown.length === 0, JSON.stringify({ copDown: voiceCheck.copDown, pool: voiceCheck.copDownPool.length, missing: missingCopDown }));
 
 // Subtítulos en pantalla al hablar el comentarista
 const subtitle = await p.evaluate(() => {

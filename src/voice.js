@@ -135,6 +135,15 @@ const COP_LINES = [
   '¡Bajate de esa moto ya mismo!',
 ];
 
+const COP_DOWN_LINES = [
+  '¡Pilas que nos cayeron los Tomson!',
+  '¡Duro con los aguacates!',
+  '¡Tombos desgraciados infelices!',
+  '¡Se cayó La Tomba! ¡Pilas que nos cayeron los Tomson!',
+  '¡Duro con los aguacates, que cayó la tomba!',
+  '¡Tombos desgraciados infelices, se les acabó la fiesta!',
+];
+
 const FAT_POSSESSION_LINES = [
   'No le encuentran el rotico del culo al gordo',
   'Maten a ese hijueputa',
@@ -339,6 +348,7 @@ export class Commentator {
     this.lastCarryAny = -99;
     this.lastFatPossession = -99;
     this.lastCop = -99;
+    this.lastCopDown = -99;
     this.lastDraft = -99;
     this.lastHit = -99;
     this.lastGoal = -99;
@@ -574,6 +584,7 @@ export class Commentator {
     this.lastCarryAny = -99;
     this.lastFatPossession = -99;
     this.lastCop = -99;
+    this.lastCopDown = -99;
     this.lastDraft = -99;
     this.lastHit = -99;
     this.lastGoal = -99;
@@ -850,6 +861,13 @@ export class Commentator {
     if (now - this.lastCop < 4.5) return false;
     const ok = this.say(this._pick(COP_LINES), { priority: 2, rate: 1.1, pitch: 0.76 });
     if (ok) this.lastCop = now;
+    return ok;
+  }
+
+  copDown(now) {
+    if (now - this.lastCopDown < 3.0) return false;
+    const ok = this.say(this._pick(COP_DOWN_LINES), { priority: 3, rate: 1.12, pitch: 0.86 });
+    if (ok) this.lastCopDown = now;
     return ok;
   }
 

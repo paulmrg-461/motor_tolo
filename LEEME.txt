@@ -106,6 +106,8 @@ FRASES DEL COMENTARISTA
   - Orilla: "Por la orilla, por la orilla, que se recupere Portilla".
   - Meta: "Por el medio, por el medio que Portilla ya no tiene remedio".
   - Palo, pavo, pepino, bocina, chancla, enfermera, golpes, KOs y mas.
+  - Cuando cae La Tomba: "¡Pilas que nos cayeron los Tomson!",
+    "¡Duro con los aguacates!", "¡Tombos desgraciados infelices!" y mas.
 
 FUGA CALLEJERA (MODO 1 JUGADOR)
   En el menu elegi el modo FUGA. La Tomba te persigue desde la largada

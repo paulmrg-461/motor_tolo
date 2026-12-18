@@ -1046,11 +1046,11 @@ export class Game {
       this.stats.cops = (this.stats.cops || 0) + 1;
       this.advanceChallenge('kos', 1);
       this.heat = this.fugaMode ? Math.max(3, (this.heat || 0) - 1) : Math.max(0, this.heat - 1);
-      this.audio.commentKill?.('La Tomba', attacker.cfg.full, this.time);
+      this.audio.commentCopDown?.(this.time);
       this.audio.commentMomentum?.(attacker.cfg.name, this.time);
       this.ui?.toast?.('🚨 ¡TOMBA AL PISO!', 'ko');
     } else {
-      this.audio.commentKill?.('La Tomba', 'La carretera', this.time);
+      this.audio.commentCopDown?.(this.time);
     }
     if (cop.nameTag) this.updateRacerTag(cop);
   }
