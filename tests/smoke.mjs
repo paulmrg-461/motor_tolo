@@ -719,6 +719,60 @@ check('retos del barrio: 3 retos por carrera con recompensa, progreso en HUD y m
 check('FURIA CALLEJERA: racha x4 activa furia, sube el daño, se ve en el HUD y se apaga', designTest.fury.active && designTest.fury.timer >= 6.5 && designTest.fury.count >= 1 && designTest.fury.lastEvent.includes('FURIA') && !designTest.furyHud.hidden && designTest.furyHud.time.includes('s') && designTest.furyHud.body && /FURIA/i.test(designTest.furyHud.combo) && designTest.dmgRatios.boosted && designTest.furyAfter.timer === 0 && designTest.furyAfter.hud && !designTest.furyAfter.body, JSON.stringify({ fury: designTest.fury, hud: designTest.furyHud, dmg: designTest.dmgRatios, after: designTest.furyAfter }));
 check('tramos largos: 4 tramos con split, +10 monedas y nitro en cada uno', designTest.cp0.tramo === 0 && designTest.cp0.times === 0 && designTest.cp1.tramo === 1 && designTest.cp1.times.length === 1 && designTest.cp1.times[0] > 149 && designTest.cp1.splitBonus === 10 && designTest.cp1.boost === 20 && designTest.cp1.event.includes('TRAMO 1/4') && designTest.cp3.tramo === 3 && designTest.cp3.times === 3 && designTest.cp3.splitBonus === 30 && designTest.cp1.splitTicks === 3, JSON.stringify(designTest));
 
+// 7f) Derrape y rango callejero (XP)
+const driftTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.deadT = 0; r._deadFinished = false;
+    r.slowTimer = 0; r.stunTimer = 0; r.attackCharging = false;
+  };
+  g.state = 'race';
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+  g.prepareChallenges();
+  revive(pl);
+  pl.distance = 320; pl.x = 0; pl.speed = 35; pl.boost = 40; pl.steer = 0.85; pl.hp = pl.maxHp;
+  pl.drifting = false; pl.driftTime = 0;
+  g.stats.driftTime = 0; g.stats.drifts = 0;
+  const x0 = pl.x, sp0 = pl.speed, b0 = pl.boost;
+  const driftCtrl = { accel: false, brake: true, steer: 0.85, boost: false, punchLeft: false, punchRight: false, horn: false };
+  g.integrateRacer(pl, driftCtrl, 0.25);
+  const during = {
+    drifting: pl.drifting, driftTime: pl.driftTime, speed: pl.speed, speedDrop: sp0 - pl.speed,
+    xMove: pl.x - x0, boost: pl.boost, hud: g.hudState.drifting, hudTime: g.hudState.driftTime,
+  };
+  T.ui.updateHUD(g);
+  const hud = {
+    hidden: document.getElementById('driftTag').classList.contains('hidden'),
+    text: document.getElementById('driftTime').textContent,
+  };
+  g.integrateRacer(pl, driftCtrl, 0.85);
+  const boostBeforeEnd = pl.boost;
+  g.integrateRacer(pl, { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false }, 0.1);
+  const after = {
+    drifting: pl.drifting, driftTime: pl.driftTime, boost: pl.boost,
+    boostBonus: pl.boost - boostBeforeEnd, drifts: g.stats.drifts, driftStat: g.stats.driftTime,
+  };
+  T.ui.updateHUD(g);
+  const hudAfterHidden = document.getElementById('driftTag').classList.contains('hidden');
+  revive(pl);
+  pl.distance = 320; pl.x = 0; pl.speed = 35; pl.boost = 40; pl.steer = 0; pl.drifting = false; pl.driftTime = 0;
+  g.integrateRacer(pl, { accel: false, brake: true, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false }, 0.25);
+  const normalBrake = { speed: pl.speed, drifting: pl.drifting };
+  const ranks = [0, 200, 1200, 5000].map((xp) => g.getRankInfo(xp));
+  // dejar todo limpio
+  revive(pl);
+  pl.distance = 320; pl.x = 0; pl.speed = 26; pl.steer = 0; pl.boost = 60;
+  pl.drifting = false; pl.driftTime = 0; pl.hp = pl.maxHp;
+  g.stats.driftTime = 0; g.stats.drifts = 0;
+  g.furyTimer = 0; g.combo = 0; g.comboTimer = 0; g.prepareChallenges(); g.state = 'race';
+  T.ui.updateHUD(g);
+  return { during, hud, after, hudAfterHidden, normalBrake, ranks };
+});
+check('derrape: frena menos y desliza más al doblar, da nitro y se ve en el HUD', driftTest.during.drifting && driftTest.during.driftTime > 0.2 && driftTest.during.speedDrop > 0 && driftTest.during.speedDrop < 5 && driftTest.during.xMove > 0.3 && driftTest.during.boost > 40 && driftTest.during.hud && driftTest.during.hudTime > 0.2 && !driftTest.hud.hidden && driftTest.hud.text.includes('s') && driftTest.after.drifts === 1 && driftTest.after.driftStat > 1.0 && driftTest.after.boostBonus >= 1 && driftTest.hudAfterHidden && !driftTest.normalBrake.drifting && driftTest.normalBrake.speed < 27, JSON.stringify(driftTest));
+check('rango callejero: la XP sube de nivel y de nombre de rango', driftTest.ranks[0].level === 1 && driftTest.ranks[1].level === 2 && driftTest.ranks[2].level > driftTest.ranks[1].level && driftTest.ranks[3].level > driftTest.ranks[2].level && driftTest.ranks[0].rank !== driftTest.ranks[3].rank && driftTest.ranks.every((r) => r.need > 0 && r.icon), JSON.stringify(driftTest.ranks.map((r) => ({ lvl: r.level, rank: r.rank, cur: r.current, need: r.need }))));
+
 check('entrada de golpe: mantener carga y soltar/tocar rápido dispara el golpe', heavyTest.inputFlow.press1 && heavyTest.inputFlow.hold2 && heavyTest.inputFlow.release3 && heavyTest.inputFlow.tap4, JSON.stringify(heavyTest.inputFlow));
 
 // 8) Bonche con auto de tráfico y frases en español (originales)
@@ -1086,7 +1140,15 @@ const finish = await p.evaluate(() => {
   res.challengeRows = document.querySelectorAll('#resultsChallenges .res-ch').length;
   res.challengeCoins = g.results?.challengeCoins || 0;
   res.challengesCount = g.results?.challenges?.length || 0;
+  res.rankText = document.getElementById('resultsRank').textContent;
+  res.rankHidden = document.getElementById('resultsRank').classList.contains('hidden');
+  res.xpGained = g.results?.xpGained || 0;
+  res.xpAfter = g.results?.xpAfter || 0;
+  res.levelAfter = g.results?.levelAfter || 0;
+  res.rankName = g.results?.rankName || '';
+  res.levelBonus = g.results?.levelBonus || 0;
   const savedRec = JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}');
+  res.xpSaved = savedRec.xp || 0;
   res.savedHasBest = savedRec.best?.mercayork?.time > 0;
   res.coinsEarned = g.results?.coinsEarned || 0;
   res.coinsTotal = savedRec.coins || 0;
@@ -1105,9 +1167,10 @@ const finish = await p.evaluate(() => {
   res.rivalsHidden = g.racers.filter((r) => !r.isPlayer).every((r) => !r.group.visible);
   res.menuRider = g.player?.cfg.full;
   res.menuPalette = g.bikePalette;
+  res.menuRank = document.getElementById('menuRank').textContent;
   return res;
 });
-check('llegada a la meta, resultados, récords y vuelta al menú', finish.state === 'finished' && finish.finished && finish.place >= 1 && finish.hasResults && finish.racesDelta === 1 && finish.saved && finish.modalOpen && finish.podium && finish.title.length > 3 && finish.statsText.includes('TIEMPO') && finish.boardRows === 6 && finish.challengeRows === 3 && finish.challengesCount === 3 && finish.coinsEarned > 0 && finish.coinsTotal === 320 + finish.coinsEarned && finish.challengeCoins >= 0 && finish.subText.includes('🪙') && finish.subText.includes('RACHA MÁX') && finish.comboMax >= 2 && finish.nearMisses >= 1 && finish.upgradesSaved && finish.retryState === 'countdown' && finish.resultsClosed && finish.menuState === 'menu' && finish.menuVisible && finish.rivalsHidden, JSON.stringify({ state: finish.state, place: finish.place, title: finish.title, retry: finish.retryState }));
+check('llegada a la meta, resultados, récords y vuelta al menú', finish.state === 'finished' && finish.finished && finish.place >= 1 && finish.hasResults && finish.racesDelta === 1 && finish.saved && finish.modalOpen && finish.podium && finish.title.length > 3 && finish.statsText.includes('TIEMPO') && finish.boardRows === 6 && finish.challengeRows === 3 && finish.challengesCount === 3 && finish.coinsEarned > 0 && finish.coinsTotal === 320 + finish.coinsEarned && finish.challengeCoins >= 0 && finish.xpGained > 0 && finish.xpSaved === finish.xpAfter && finish.levelAfter >= 1 && finish.rankName.length > 3 && !finish.rankHidden && finish.rankText.includes('XP') && finish.rankText.includes('NIVEL') && finish.menuRank.includes('NV') && finish.menuRank.includes('XP') && finish.subText.includes('🪙') && finish.subText.includes('RACHA MÁX') && finish.comboMax >= 2 && finish.nearMisses >= 1 && finish.upgradesSaved && finish.retryState === 'countdown' && finish.resultsClosed && finish.menuState === 'menu' && finish.menuVisible && finish.rivalsHidden, JSON.stringify({ state: finish.state, place: finish.place, title: finish.title, retry: finish.retryState }));
 
 // 11b) Copa del Barrio: 4 fechas, puntos, tabla persistente, campeón y nueva copa
 const cupTest = await p.evaluate(() => {

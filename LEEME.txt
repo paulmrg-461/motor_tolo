@@ -89,6 +89,17 @@ TRAFICO PESADO Y BACHES
   merman la velocidad y los hondos te tiran de la moto. Tambien afectan a
   los rivales y a la IA, que intenta esquivarlos.
 
+DERRAPE Y RANGO (XP)
+  - DERRAPE: frena (S) y dobla fuerte (A/D) a mas de 65 km/h. La moto
+    frena mucho menos, gira mas cerrado, se inclina mas, levanta humo y
+    chispas, suma nitro mientras derrapas y al soltar tras 1 segundo te
+    da un bonus de nitro. Hay un reto especifico de derrape.
+  - RANGO: cada carrera da XP por puesto, KOs, retos, roces, tramos,
+    FURIA y derrapes. Subis de nivel y de rango: Novato del Barrio,
+    Callejero, Maton del Barrio, Pistolero, Leyenda Callejera y Rey del
+    Asfalto. Cada nivel da monedas extra. El rango, la barra de XP y los
+    retos completados quedan guardados en Records.
+
 FURIA CALLEJERA, RETOS Y TRAMOS
   - FURIA: al armar racha x4 entras en FURIA por 7 segundos: +35% dano,
     +6% velocidad maxima, mas recarga de nitro, llama dorada y chispas.

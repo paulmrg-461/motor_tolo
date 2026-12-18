@@ -74,6 +74,7 @@ export class UI {
       eventBanner: $('eventBanner'), challengeHud: $('challengeHud'),
       furyTag: $('furyTag'), furyTime: $('furyTime'), furyBar: $('furyBar'),
       menuChallenges: $('menuChallenges'), resultsChallenges: $('resultsChallenges'), progressWrap: $('progressWrap'),
+      menuRank: $('menuRank'), resultsRank: $('resultsRank'), driftTag: $('driftTag'), driftTime: $('driftTime'),
     };
 
     this.bindEvents();
@@ -364,6 +365,12 @@ export class UI {
     this.syncMute();
     const rec = this.game.records;
     if (this.el.menuCoins) this.el.menuCoins.textContent = `🪙 ${rec.coins || 0} MONEDAS`;
+    if (this.el.menuRank) {
+      const info = this.game.getRankInfo?.(rec.xp || 0) || { level: 1, rank: 'Novato del Barrio', icon: '🛴', current: 0, need: 180, progress: 0 };
+      this.el.menuRank.textContent = `${info.icon} ${info.rank.toUpperCase()} · NV ${info.level} · ${info.current}/${info.need} XP`;
+      this.el.menuRank.title = `${info.current}/${info.need} XP para el siguiente nivel`;
+      this.el.menuRank.style.setProperty('--xp', `${Math.max(0, Math.min(100, info.progress * 100)).toFixed(1)}%`);
+    }
     if (this.el.menuBest) {
       const best = rec.best?.[this.game.routeId];
       this.el.menuBest.textContent = best ? `MEJOR EN LA RUTA: ${formatTime(best.time)} · ${best.place}°` : 'SIN VUELTAS TODAVÍA';
@@ -479,6 +486,7 @@ export class UI {
     this.el.draftHint?.classList.add('hidden');
     this.el.furyTag?.classList.add('hidden');
     this.el.challengeHud?.classList.add('hidden');
+    this.el.driftTag?.classList.add('hidden');
     this.el.progressWrap?.classList.remove('flash');
     this._lastChallengeKey = '';
     this._clearEventBanner();
@@ -511,6 +519,7 @@ export class UI {
     this.el.draftHint?.classList.add('hidden');
     this.el.furyTag?.classList.add('hidden');
     this.el.challengeHud?.classList.add('hidden');
+    this.el.driftTag?.classList.add('hidden');
     this.el.progressWrap?.classList.remove('flash');
     this._clearEventBanner();
     document.body.classList.remove('racing', 'fury');
@@ -573,6 +582,7 @@ export class UI {
     this.el.draftHint?.classList.add('hidden');
     this.el.furyTag?.classList.add('hidden');
     this.el.challengeHud?.classList.add('hidden');
+    this.el.driftTag?.classList.add('hidden');
     this.el.progressWrap?.classList.remove('flash');
     this._clearEventBanner();
     document.body.classList.remove('racing', 'fury');
@@ -590,6 +600,20 @@ export class UI {
     $('resultsTitle').textContent = title;
     $('resultsKicker').textContent = kicker;
     $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙` : ''}${res.comboMax || res.nearMisses ? `<br><span style="color:#9fe7ff">RACHA MÁX x${res.comboMax || 0} · ROCES ${res.nearMisses || 0}${res.furyCount ? ` · 🔥 FURIA x${res.furyCount}` : ''}</span>` : ''}`;
+    const rr = this.el.resultsRank || $('resultsRank');
+    if (rr) {
+      if (res.xpGained) {
+        rr.classList.remove('hidden');
+        const pct = Math.max(0, Math.min(100, (Number(res.xpProgress) || 0) * 100));
+        rr.innerHTML = `
+          <div class="rr-head"><span>${res.rankIcon || '🎖️'} ${String(res.rankName || 'Novato del Barrio').toUpperCase()} · NIVEL ${res.levelAfter || 1}</span><b>+${res.xpGained} XP</b></div>
+          <div class="rr-bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+          <div class="rr-sub">${res.xpCurrent || 0}/${res.xpNeed || 180} XP para el siguiente nivel${res.levelBonus ? ` · <b>+${res.levelBonus} 🪙 por subir de nivel</b>` : ''}${res.levelAfter > res.levelBefore ? ` · <b>¡SUBISTE AL NIVEL ${res.levelAfter}!</b>` : ''}</div>`;
+      } else {
+        rr.classList.add('hidden');
+        rr.innerHTML = '';
+      }
+    }
     $('resultsStats').innerHTML = `
       <div class="res-stat"><b>${formatTime(res.time)}</b><span>TIEMPO</span></div>
       <div class="res-stat"><b>${res.kos}</b><span>KOs</span></div>
@@ -653,6 +677,7 @@ export class UI {
       <div class="help-tip"><b>RUTAS LARGAS (10-15 MIN):</b> las carreras duran 41-55 km, divididas en <b>4 tramos</b>; cada tramo superado te da +10 monedas y un empujón de nitro. Cuidado con el tráfico pesado y los <b>baches</b>: los hondos te hacen volar de la moto y los superficiales te merman la velocidad. Esquivarlos también hace la diferencia.</div>
       <div class="help-tip"><b>🔥 FURIA CALLEJERA:</b> si armás una racha de <b>x4</b>, entrás en FURIA durante 7 segundos: +35% de daño, +6% velocidad máxima, más recarga de nitro y llama dorada. Golpeá seguido para mantenerla.</div>
       <div class="help-tip"><b>🎯 RETOS DEL BARRIO:</b> cada carrera trae 3 retos (combate, habilidad y meta) con recompensa en monedas. Progresan en el HUD y se cobran al cruzar la meta; también los ves en el menú y en resultados.</div>
+      <div class="help-tip"><b>🏎️ DERRAPE Y RANGO:</b> frená y doblá fuerte a más de 65 km/h para <b>derrapar</b>: mantenés mejor la velocidad, inclinás más la moto, sumás nitro y avanza el reto de derrape. Cada carrera te da <b>XP</b> para subir de rango (Novato → Callejero → Matón → Pistolero → Leyenda → Rey del Asfalto) con monedas extra por nivel.</div>
       <div class="help-tip" style="opacity:.78"><b>CRÉDITOS 3D:</b> motos de Poly by Google, Paul Spooner y jeremy vía Poly Pizza (CC BY 4.0); pilotos Quaternius (CC0).</div>
       <div class="help-tip"><b>MANDO:</b> RT acelerar, LT frenar, stick manejar, X/B golpear izquierda/derecha, A nitro, Y bocina.</div>`;
     this.el.helpModal.classList.remove('hidden');
@@ -661,6 +686,7 @@ export class UI {
 
   openRecords() {
     const rec = this.game.records;
+    const rank = this.game.getRankInfo?.(rec.xp || 0) || { level: 1, rank: 'Novato del Barrio', icon: '🛴', current: 0, need: 180 };
     const bestRows = ROUTES.map((r) => {
       const b = rec.best?.[r.id];
       return `<div class="record-row"><span>${r.name}</span><b>${b ? `${formatTime(b.time)} · ${b.place}°` : '—'}</b></div>`;
@@ -677,6 +703,7 @@ export class UI {
         <div class="res-stat"><b>${rec.wins || 0}</b><span>VICTORIAS</span></div>
         <div class="res-stat"><b>${rec.kos || 0}</b><span>KOs TOTALES</span></div>
       </div>
+      <div class="coins-row">${rank.icon} <b>${rank.rank.toUpperCase()} · NIVEL ${rank.level}</b> · ${rank.current}/${rank.need} XP · XP TOTAL ${rec.xp || 0}</div>
       <div class="coins-row">🪙 <b>${rec.coins || 0}</b> MONEDAS EN EL BOLSILLO · 🏆 ${rec.cups || 0} COPA${(rec.cups || 0) === 1 ? '' : 'S'} GANADA${(rec.cups || 0) === 1 ? '' : 'S'} · ✅ ${rec.challengesDone || 0} RETO${(rec.challengesDone || 0) === 1 ? '' : 'S'} · mejoras: ⚙️ ${rec.upgrades?.engine || 0}/5 · 🛡️ ${rec.upgrades?.armor || 0}/5 · 💪 ${rec.upgrades?.weapon || 0}/5</div>
       <h3 style="margin:4px 0 4px;color:#ffd23f;font-size:12px;letter-spacing:1px">MEJORES TIEMPOS</h3>${bestRows}
       <h3 style="margin:10px 0 4px;color:#ffd23f;font-size:12px;letter-spacing:1px">VICTORIAS POR PILOTO</h3>${riderRows}`;
@@ -904,6 +931,12 @@ export class UI {
         this.el.comboTag.classList.add('hidden');
         this.el.comboTag.classList.remove('fury');
       }
+    }
+    // derrape
+    if (this.el.driftTag) {
+      const drifting = h.state === 'race' && !!h.drifting && (h.driftTime || 0) > 0.05;
+      this.el.driftTag.classList.toggle('hidden', !drifting);
+      if (drifting && this.el.driftTime) this.el.driftTime.textContent = `${(h.driftTime || 0).toFixed(1)}s`;
     }
     // retos del barrio en carrera
     if (this.el.challengeHud) {

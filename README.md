@@ -65,6 +65,8 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **Golpe cargado (mantener):** mantener `Q`/`E` o el botón táctil 👊 carga el golpe hasta 100% (barra `GOLPE` en el HUD). Al soltar, el daño sube hasta ×1,9 y el empuje mucho más; con carga suficiente (más fácil contra flacos/chiquitos, más difícil contra grandotes) el rival **vuela de la moto** aunque le quede vida. Los golpes rápidos siguen siendo normales y el comentarista avisa `💥 ¡GOLPE DEMOLEDOR!`.
 - **Movimientos más reales:** la moto se inclina progresivamente al doblar, el piloto acompaña la inclinación y se echa atrás al cargar el golpe, la horquilla se hunde al frenar y se levanta al acelerar, hay vibración de motor y rebote suave de suspensión.
 - **Caídas con piloto despedido:** al tumbar una moto, el piloto sale volando de la moto, gira en el aire, rebota contra el asfalto y rueda; la moto derrapa de costado con chispas y humo antes de que el corredor se reincorpore si quedó vivo. Los grandotes tardan un poquito más en levantarse. Si lo mataron (vida en 0), el piloto y la moto quedan tirados en la pista y no vuelve a levantarse; la carrera sigue sin él.
+- **🏎️ Derrape con nitro:** frená y doblá fuerte a más de 65 km/h para **derrapar**: la moto frena mucho menos, gira más cerrado, se inclina más, levanta humo/chispas, suma nitro mientras derrapás y al soltar después de 1 s te da un bonus de nitro. También hay un reto de derrape.
+- **🎖️ Rango callejero (XP):** cada carrera otorga XP por puesto, KOs, retos, roces, tramos, FURIA y derrapes. La XP sube de nivel (**Novato del Barrio → Callejero → Matón → Pistolero → Leyenda Callejera → Rey del Asfalto**), con **monedas extra por nivel**. El rango y la barra de XP se ven en el menú, en resultados y en récords, y quedan guardados.
 - **🔥 Furia Callejera:** al armar una racha de **x4**, el piloto entra en **FURIA** durante 7 segundos: **+35% de daño**, **+6% velocidad máxima**, recarga extra de nitro, llama dorada, chispas y HUD con temporizador. Si seguís golpeando, la furia se mantiene; al terminar se apaga y hay que volver a armar la racha.
 - **🎯 Retos del Barrio:** cada carrera genera **3 retos** (uno de combate, uno de habilidad y uno de meta) con recompensa en monedas: tumbar rivales, racha, golpes, objetos, FURIA, roces, pickups, esquivar baches, velocidad punta, podio o terminar vivo. Se ven en el menú, progresan en vivo en el HUD, se cobran al cruzar la meta y aparecen en resultados; el total de retos completados queda guardado en récords.
 - **🏁 Tramos de ruta larga:** las carreras de 41-55 km se dividen en **4 tramos** marcados en la barra de progreso. Cada tramo superado muestra el tiempo parcial (split), te da **+10 monedas** y un empujón de **+10 nitro**, con aviso en pantalla.
@@ -77,7 +79,7 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 - **HUD completo:** posición, tiempo, barra de progreso con puntos de los 6 pilotos y marcas de los 4 tramos, tablero de posiciones con vida, velocímetro, vida + escudo (parpadea en rojo crítico), nitro, arma y usos, tracker de retos, etiqueta de FURIA con barra, banner de eventos (tramos/furia/retos), avisos y subtítulos. Con vida baja la moto echa humo.
 - **Garaje:** selector de piloto con flechas y lista rápida de los 41 pilotos, tarjeta de estadísticas (aguante, velocidad, fuerza), equipo/barrio, pintura de moto, ruta y dificultad (Fácil, Normal, Duro).
 - **Taller del Barrio (mejoras):** ganás monedas por puesto, KOs, golpes, armas, roces, racha máxima y récords. En el taller mejorás **⚙️ Motor** (+2,5% velocidad máxima por nivel), **🛡️ Carrocería** (+8 vida máxima) y **💪 Mano Dura** (+7% daño), hasta nivel 5 cada uno. Las monedas y mejoras quedan guardadas en `localStorage` y se aplican a tu piloto en la siguiente carrera.
-- **Récords persistentes (localStorage):** mejor tiempo y puesto por ruta, carreras, victorias, KOs totales, victorias por piloto, monedas y mejoras del taller.
+- **Récords persistentes (localStorage):** mejor tiempo y puesto por ruta, carreras, victorias, KOs totales, victorias por piloto, monedas, mejoras del taller, XP/rango callejero, retos completados y monedas ganadas por retos.
 - **Móvil:** controles táctiles sin solaparse, calidad adaptada con `?low=1`, y modo táctil automático. `?touch=1` fuerza controles táctiles.
 
 ## Interfaz y experiencia (UI/UX)
@@ -114,7 +116,7 @@ Los pilotos usan los GLB embebidos de Quaternius (CC0) con pose de conducción e
 
 ## Pruebas
 
-`npm test` levanta Chromium headless y valida 57 pruebas de humo (incluye rutas largas de 10+ min, caídas por golpes/objetos, muerte permanente, baches, tráfico pesado realista, manos en el manubrio, brazos al golpear, retos del barrio, FURIA y tramos):
+`npm test` levanta Chromium headless y valida 59 pruebas de humo (incluye rutas largas de 10+ min, caídas por golpes/objetos, muerte permanente, baches, tráfico pesado realista, manos en el manubrio, brazos al golpear, retos del barrio, FURIA, tramos, derrape y rango/XP):
 
 - arranque, carga y menú;
 - 6 motos 3D con pilotos GLB, motos GLB variadas, manos en el manubrio, brazos al pegar y garaje;
