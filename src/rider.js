@@ -103,6 +103,7 @@ function makeFallbackRider(cfg) {
   const g = new THREE.Group();
   const skin = new THREE.MeshStandardMaterial({ color: cfg.skin ?? 0xc98d63, roughness: 0.65 });
   const jacket = new THREE.MeshStandardMaterial({ color: cfg.shirt ?? 0xe8352f, roughness: 0.7 });
+  const sleeveMat = (cfg.camisilla || cfg.sleeveless) ? skin : jacket;
   const pants = new THREE.MeshStandardMaterial({ color: cfg.shorts ?? 0x1b2436, roughness: 0.85 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.6 });
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.34, 4, 8), jacket);
@@ -115,8 +116,13 @@ function makeFallbackRider(cfg) {
   const hair = new THREE.Mesh(new THREE.SphereGeometry(0.178, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshStandardMaterial({ color: cfg.hair ?? 0x24170f, roughness: 0.9 }));
   hair.position.copy(head.position);
   g.add(hair);
+  if (cfg.bigTeeth || cfg.teeth) {
+    const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.055, 0.03), new THREE.MeshStandardMaterial({ color: 0xfbfaf2, roughness: 0.32 }));
+    teeth.position.set(0, 1.49, 0.165);
+    g.add(teeth);
+  }
   for (const sx of [-1, 1]) {
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.38, 4, 8), jacket);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.38, 4, 8), sleeveMat);
     arm.position.set(sx * 0.31, 1.18, 0.24);
     arm.rotation.x = -1.05;
     arm.rotation.z = sx * 0.2;
@@ -189,7 +195,7 @@ export function createRider(cfg, fit = null) {
   const model = makeRiggedCharacter(cfg, 0, { showTag: false });
   if (!model) {
     const fb = makeFallbackRider(cfg);
-    fb.scale.setScalar(cfg.size === 'big' ? 0.92 : cfg.size === 'small' ? 0.74 : 0.82);
+    fb.scale.setScalar(cfg.size === 'big' ? 0.92 : cfg.size === 'tall' ? 0.95 : cfg.size === 'small' ? 0.74 : 0.82);
     fb.rotation.y = Math.PI;
     const sc = fb.scale.x;
     fb.position.set(0, -(0.92 * sc), 0);
@@ -208,7 +214,7 @@ export function createRider(cfg, fit = null) {
 
   // Escala general más cercana a un adulto real sobre la moto (los brazos
   // alcanzan el manubrio) manteniendo la diferencia grandotes / chiquitos.
-  const sizeMul = cfg.size === 'big' ? 1.12 : cfg.size === 'small' ? 0.88 : 1.0;
+  const sizeMul = cfg.size === 'big' ? 1.12 : cfg.size === 'small' ? 0.88 : cfg.size === 'tall' ? 1.14 : 1.0;
   const scale = 0.85 * sizeMul;
   model.scale.setScalar(scale);
   model.rotation.y = Math.PI;

@@ -180,17 +180,18 @@ await p.evaluate(() => {
   T.step(0.05);
 });
 
-// 2b) Todos los pilotos del fútbol callejero (41) en el garaje
+// 2b) Todos los pilotos del fútbol callejero (42) en el garaje
 const allRiders = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game, ui = T.ui;
   const R = T.RIDERS;
   const ids = new Set(R.map((r) => r.id));
-  const valid = R.every((r) => r.id && r.full && r.name === r.full.toUpperCase() && ['big', 'normal', 'small'].includes(r.size) &&
-    ['normal', 'thin', 'fat'].includes(r.bodyType) && typeof r.skin === 'number' && typeof r.bikeColor === 'number' && r.bio);
+  const valid = R.every((r) => r.id && r.full && r.name === r.full.toUpperCase() && ['big', 'normal', 'small', 'tall'].includes(r.size) &&
+    ['normal', 'thin', 'fat'].includes(r.bodyType) && typeof r.skin === 'number' && typeof r.bikeColor === 'number' && r.bio &&
+    !('number' in r));
   const wanted = ['Cesar Noso', 'Benito Camelo', 'Kerry Copito', 'Rosa Melpito', 'Juan Erexion', 'Larry Capija', 'Larry Canonga', 'Mari Conazo',
     'Elver Gadura', 'Steven Oso', 'Luchin Bolanos', 'Gabriel Cholillo', 'Yola Rayo', 'Robert Galarga', 'Elsa Capunta', 'Yositoko Tukuka',
     'Ailen Tejas', 'Elba Ginon', 'Elvio Lao', 'Zoila Cerda', 'Monica Galindo', 'Paco Gerte', 'Susana Oria', 'Teodoro Elano', 'Rosa Melcacho',
-    'Alma Marcela Gozo', 'Ema Maria Rico', 'Ana Lisa Melano', 'Debora Melo'];
+    'Alma Marcela Gozo', 'Ema Maria Rico', 'Ana Lisa Melano', 'Debora Melo', 'Negro Espanta La Virgen'];
   const missing = wanted.filter((n) => !R.some((r) => r.full === n));
   const sel = document.getElementById('riderQuick');
   const opts = sel ? [...sel.options] : [];
@@ -207,18 +208,41 @@ const allRiders = await p.evaluate(() => {
   const kerry = pick('Kerry Copito');
   const rosa = pick('Rosa Melpito');
   const benito = pick('Benito Camelo');
+  // Nuevo personaje: Negro Espanta La Virgen
+  const espFull = pick('Negro Espanta La Virgen');
+  const ep = g.player, esm = ep.riderMount.userData.rider, emodel = esm.model;
+  const ekit = emodel.getObjectByName('Kit_jersey');
+  const etUp = emodel.getObjectByName('CustomTeeth_upper');
+  const etLo = emodel.getObjectByName('CustomTeeth_lower');
+  const etMo = emodel.getObjectByName('CustomTeeth_mouth');
+  const eHair = emodel.getObjectByName('CustomHair_afro');
+  const decalNames = [];
+  g.racers.forEach((r) => r.riderMount.userData.rider.model?.traverse((o) => { if (/Decal_(front|back)_num/.test(o.name || '')) decalNames.push(o.name); }));
+  const espanta = {
+    full: ep.cfg.full, card: document.getElementById('riderCard').textContent,
+    tags: [...document.querySelectorAll('#riderCard .rider-tag')].map((t) => t.textContent),
+    size: ep.cfg.size, bodyType: ep.cfg.bodyType, hairStyle: ep.cfg.hairStyle,
+    bigTeeth: !!ep.cfg.bigTeeth, camisilla: !!ep.cfg.camisilla, hasNumber: 'number' in ep.cfg,
+    skin: ep.cfg.skin, scale: esm.scale, bikeModel: ep.bike.modelId,
+    teeth: !!etUp?.visible && !!etLo?.visible && !!etMo?.visible,
+    teethVerts: [etUp?.geometry?.attributes?.position?.count || 0, etLo?.geometry?.attributes?.position?.count || 0, etMo?.geometry?.attributes?.position?.count || 0],
+    afro: !!eHair?.visible, kitSleeveless: !!ekit?.userData?.camisilla, shirt: ekit?.material?.color?.getHex(),
+    decalNames,
+    otherCardNums: ['Vitor Tolo', 'Cesar Noso', 'Lola Mera'].filter((n) => { const q = pick(n); return q.card.includes('#'); }),
+  };
   // volver a Vitor para las pruebas de carrera
   pick('Vitor Tolo');
   return {
     count: R.length, unique: ids.size, valid, missing,
     optCount: opts.length, optGroups: document.querySelectorAll('#riderQuick optgroup').length,
-    cesar, kerry, rosa, benito,
+    cesar, kerry, rosa, benito, espanta,
     restored: g.player.cfg.full, countLabel: document.getElementById('riderCount').textContent,
     hiddenOk: g.racers.filter((r) => !r.isPlayer).every((r) => !r.group.visible),
   };
 });
-check('41 pilotos del fútbol en moto con selector rápido agrupado por equipo', allRiders.count === 41 && allRiders.unique === 41 && allRiders.valid && allRiders.missing.length === 0 && allRiders.optCount === 41 && allRiders.optGroups === 8, JSON.stringify({ count: allRiders.count, missing: allRiders.missing, groups: allRiders.optGroups }));
-check('elegir Cesar Noso, Kerry Copito, Rosa Melpito y Benito Camelo en el garaje', allRiders.cesar.full === 'Cesar Noso' && allRiders.cesar.team.includes('NARANJAS') && allRiders.cesar.card.includes('Cesar Noso') && allRiders.cesar.card.includes('NARANJAS') && allRiders.cesar.unique === 6 && allRiders.kerry.full === 'Kerry Copito' && allRiders.kerry.team.includes('MORADOS') && allRiders.rosa.full === 'Rosa Melpito' && allRiders.rosa.team.includes('DORADOS') && allRiders.benito.full === 'Benito Camelo' && allRiders.benito.team.includes('ROSADAS') && allRiders.restored === 'Vitor Tolo' && allRiders.countLabel.includes('1 / 41') && allRiders.hiddenOk, JSON.stringify({ cesar: allRiders.cesar.team, kerry: allRiders.kerry.team, rosa: allRiders.rosa.team, benito: allRiders.benito.team }));
+check('42 pilotos del fútbol en moto con selector rápido agrupado por equipo', allRiders.count === 42 && allRiders.unique === 42 && allRiders.valid && allRiders.missing.length === 0 && allRiders.optCount === 42 && allRiders.optGroups === 8, JSON.stringify({ count: allRiders.count, missing: allRiders.missing, groups: allRiders.optGroups }));
+check('elegir Cesar Noso, Kerry Copito, Rosa Melpito y Benito Camelo en el garaje', allRiders.cesar.full === 'Cesar Noso' && allRiders.cesar.team.includes('NARANJAS') && allRiders.cesar.card.includes('Cesar Noso') && allRiders.cesar.card.includes('NARANJAS') && allRiders.cesar.unique === 6 && allRiders.kerry.full === 'Kerry Copito' && allRiders.kerry.team.includes('MORADOS') && allRiders.rosa.full === 'Rosa Melpito' && allRiders.rosa.team.includes('DORADOS') && allRiders.benito.full === 'Benito Camelo' && allRiders.benito.team.includes('ROSADAS') && allRiders.restored === 'Vitor Tolo' && allRiders.countLabel.includes('1 / 42') && allRiders.hiddenOk, JSON.stringify({ cesar: allRiders.cesar.team, kerry: allRiders.kerry.team, rosa: allRiders.rosa.team, benito: allRiders.benito.team }));
+check('Negro Espanta La Virgen: alto, flaco, afro, muelón y camisilla sin números', allRiders.espanta.full === 'Negro Espanta La Virgen' && allRiders.espanta.size === 'tall' && allRiders.espanta.bodyType === 'thin' && allRiders.espanta.hairStyle === 'afro' && allRiders.espanta.bigTeeth && allRiders.espanta.camisilla && !allRiders.espanta.hasNumber && allRiders.espanta.skin === 0x2c1b12 && allRiders.espanta.scale > 0.94 && allRiders.espanta.teeth && allRiders.espanta.teethVerts.every((n) => n > 100) && allRiders.espanta.afro && allRiders.espanta.kitSleeveless && allRiders.espanta.shirt === 0xf2efe4 && allRiders.espanta.decalNames.length === 0 && allRiders.espanta.card.includes('Negro Espanta La Virgen') && allRiders.espanta.tags.includes('ALTO') && allRiders.espanta.tags.includes('FLACO') && allRiders.espanta.tags.some((t) => t.includes('MUELÓN')) && allRiders.espanta.tags.some((t) => t.includes('CAMISILLA')) && !allRiders.espanta.card.includes('#') && allRiders.espanta.otherCardNums.length === 0, JSON.stringify(allRiders.espanta));
 
 // 3) Ayuda y récords abren y cierran
 const modals = await p.evaluate(() => {
@@ -1160,6 +1184,8 @@ const potholeTest = await p.evaluate(() => {
     count: g.potholes.length, deep: g.potholes.filter((p) => p.deep).length, shallow: g.potholes.filter((p) => !p.deep).length,
     width: g.potholes[0]?.mesh.children[0]?.geometry?.parameters?.width || 0,
     radius: g.potholes[0]?.radius || 0,
+    ring: !!g.potholes[0]?.mesh?.userData?.ring && g.potholes[0].mesh.userData.ring.visible,
+    ringInGroup: g.potholes[0]?.mesh.children.length >= 2,
   };
   const shallow = g.potholes.find((p) => !p.deep);
   const deep = g.potholes.find((p) => p.deep);
@@ -1167,8 +1193,14 @@ const potholeTest = await p.evaluate(() => {
   pl.distance = shallow.distance; pl.x = shallow.x; pl.speed = 30; pl.hp = pl.maxHp;
   g.updatePotholes(0.016);
   const slow = { before: 30, after: pl.speed, crashed: pl.crashed, hp: pl.hp, hp0: pl.maxHp };
+  // Bache hondo a velocidad moderada: frenazo fuerte, sin caída
   revive(pl);
-  pl.distance = deep.distance; pl.x = deep.x; pl.speed = 30; pl.hp = pl.maxHp;
+  pl.distance = deep.distance; pl.x = deep.x; pl.speed = 28; pl.hp = pl.maxHp; pl.boosting = false;
+  g.updatePotholes(0.016);
+  const deepSlow = { before: 28, after: pl.speed, crashed: pl.crashed, hp: pl.hp, hp0: pl.maxHp, toast: T.ui.lastToast?.text || '' };
+  // Bache hondo muy lanzado (>130 km/h): vuela de la moto
+  revive(pl);
+  pl.distance = deep.distance; pl.x = deep.x; pl.speed = 38; pl.hp = pl.maxHp; pl.boosting = false;
   const hp0 = pl.hp;
   g.updatePotholes(0.016);
   const fall = { crashed: pl.crashed, dead: pl.dead, hp: pl.hp, hpKept: pl.hp === hp0, detached: !!pl.crashRiderDetached };
@@ -1177,10 +1209,10 @@ const potholeTest = await p.evaluate(() => {
   const back = { crashed: pl.crashed, dead: pl.dead, hp: pl.hp, invuln: pl.invuln, respawnedFlag: up };
   for (const p of g.potholes) { p.active = false; p.mesh.visible = false; }
   for (const c of g.traffic) { c.active = false; c.group.visible = false; }
-  revive(pl); pl.hp = pl.maxHp; pl.shield = 0; pl.attackCharging = false; pl.attackCharge = 0; pl.chargeSide = 0;
-  return { info, slow, fall, back };
+  revive(pl); pl.hp = pl.maxHp; pl.shield = 0; pl.attackCharging = false; pl.attackCharge = 0; pl.chargeSide = 0; pl.boosting = false;
+  return { info, slow, deepSlow, fall, back };
 });
-check('baches: los superficiales merman la velocidad y los hondos te tiran de la moto', potholeTest.info.count >= 8 && potholeTest.info.count <= 12 && potholeTest.info.width >= 2.2 && potholeTest.info.radius >= 0.78 && potholeTest.info.deep >= 1 && potholeTest.info.shallow >= 1 && potholeTest.slow.after < potholeTest.slow.before * 0.7 && !potholeTest.slow.crashed && potholeTest.slow.hp === potholeTest.slow.hp0 && potholeTest.fall.crashed && !potholeTest.fall.dead && potholeTest.fall.hpKept && potholeTest.fall.detached && potholeTest.back.respawnedFlag && !potholeTest.back.crashed && !potholeTest.back.dead && potholeTest.back.hp >= 55, JSON.stringify(potholeTest));
+check('baches: pocos y bien visibles con aro; los superficiales frenan y los hondos solo te tiran a toda velocidad', potholeTest.info.count >= 4 && potholeTest.info.count <= 6 && potholeTest.info.width >= 2.5 && potholeTest.info.radius >= 0.78 && potholeTest.info.deep >= 1 && potholeTest.info.shallow >= 1 && potholeTest.info.ring && potholeTest.info.ringInGroup && potholeTest.slow.after < potholeTest.slow.before * 0.7 && !potholeTest.slow.crashed && potholeTest.slow.hp === potholeTest.slow.hp0 && !potholeTest.deepSlow.crashed && potholeTest.deepSlow.after < potholeTest.deepSlow.before * 0.55 && potholeTest.deepSlow.hp === potholeTest.deepSlow.hp0 && potholeTest.deepSlow.toast.includes('FRENAZO') && potholeTest.fall.crashed && !potholeTest.fall.dead && potholeTest.fall.hpKept && potholeTest.fall.detached && potholeTest.back.respawnedFlag && !potholeTest.back.crashed && !potholeTest.back.dead && potholeTest.back.hp >= 55, JSON.stringify(potholeTest));
 
 // 8b2) Rampas de salto: despegue, aire, salto de baches y aterrizaje con nitro
 const rampTest = await p.evaluate(() => {

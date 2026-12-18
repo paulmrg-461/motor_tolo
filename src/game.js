@@ -428,7 +428,7 @@ export class Game {
     const stability = (size.stability ?? 1) * (body.stability ?? 1) * (styleId === 'brawler' ? 1.08 : 1);
     const damageMul = (size.damageTaken ?? 1) * (body.damageTaken ?? 1) * (styleId === 'brawler' ? 0.92 : 1);
     const accelBase = 14.2 +
-      (cfg.size === 'small' ? 1.05 : cfg.size === 'big' ? -0.85 : 0) +
+      (cfg.size === 'small' ? 1.05 : cfg.size === 'big' ? -0.85 : cfg.size === 'tall' ? 0.55 : 0) +
       (cfg.bodyType === 'fat' ? -0.3 : cfg.bodyType === 'thin' ? 0.25 : 0);
     const racer = {
       id: idx, cfg, full: cfg.full, name: cfg.name, isPlayer, isLocal, localIdx,
@@ -790,18 +790,18 @@ export class Game {
 
   spawnPotholes() {
     const route = this.route;
-    // Menos baches por ruta (más visibles y justos)
-    const count = this.lowQuality ? 8 : 12;
-    let s = 130;
+    // Muy pocos baches por ruta, bien visibles (aro de advertencia) y más justos
+    const count = this.lowQuality ? 4 : 6;
+    let s = 150;
     for (let i = 0; i < count; i++) {
-      const deep = i % 3 === 0;
+      const deep = i % 4 === 1;
       const x = this.randomPotholeX();
       const mesh = makePotholeMesh(deep);
       mesh.position.set(roadCenter(route, s) + x, 0, -s);
-      mesh.rotation.y = roadYaw(route, s) + rand(-0.25, 0.25);
+      mesh.rotation.y = roadYaw(route, s) + rand(-0.22, 0.22);
       this.scene.add(mesh);
-      this.potholes.push({ x, distance: s, mesh, deep, radius: deep ? 0.95 : 0.8, active: true, _passedByPlayer: false, _hitPlayer: false });
-      s += rand(72, 126);
+      this.potholes.push({ x, distance: s, mesh, deep, radius: deep ? 0.94 : 0.8, active: true, _passedByPlayer: false, _hitPlayer: false });
+      s += rand(190, 310);
     }
   }
 
@@ -1194,6 +1194,13 @@ export class Game {
     const playerDist = refs.front;
     for (const p of this.potholes) {
       if (!p.active) continue;
+      const ring = p.mesh?.userData?.ring;
+      if (ring) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.time * 6.2 + p.distance * 0.03);
+        ring.material.opacity = 0.42 + 0.32 * pulse;
+        const rs = 1 + (pulse - 0.5) * 0.055;
+        ring.scale.set(1.28 * rs, 1.52 * rs, 1);
+      }
       const pl = this.player;
       if (pl && this.state === 'race' && !p._passedByPlayer && p.distance < pl.distance - 1.1 && p.distance > pl.distance - 6) {
         p._passedByPlayer = true;
@@ -1201,8 +1208,8 @@ export class Game {
       }
       if (p.distance < refs.back - 70 && this.state === 'race') {
         if (refs.front < this.raceDistance - 260) {
-          const ns = Math.min(this.raceDistance - 60, refs.front + rand(130, 480));
-          if (ns > refs.front + 55) {
+          const ns = Math.min(this.raceDistance - 60, refs.front + rand(220, 520));
+          if (ns > refs.front + 90) {
             p.distance = ns;
             p.x = this.randomPotholeX();
             p.mesh.position.set(roadCenter(route, ns) + p.x, 0, -ns);
@@ -1231,9 +1238,11 @@ export class Game {
     const px = roadCenter(this.route, r.distance) + r.x;
     this.fx.sparks({ x: px, y: 0.22, z: -r.distance + 0.05 }, 0x9c8b6c, 9, 6);
     this.fx.skidSmoke?.({ x: px, y: 0.05, z: -r.distance + 0.35 });
+    // Los baches hondos solo te tiran si vas muy lanzado (o con nitro a fondo);
+    // a velocidad normal te frenan fuerte y te sacan de la línea.
     const fall = p.deep
-      ? speed > 12
-      : (speed > 34 && chance(0.24 / Math.max(0.72, r.stability || 1)));
+      ? (speed > 36 || (r.boosting && speed > 30))
+      : (speed > 40 && chance(0.1 / Math.max(0.72, r.stability || 1)));
     if (fall) {
       if (r.isPlayer) {
         this.cameraShake = Math.max(this.cameraShake, 0.95);
@@ -1246,15 +1255,15 @@ export class Game {
       if (r.isPlayer) this.crashRacer(r, null, { heavy: false, charge: 0, lethal: false, pothole: true, toast: '💥 ¡BACHE HONDO! VOLASTE DE LA MOTO' });
       else this.crashRacer(r, null, { heavy: false, charge: 0, lethal: false, pothole: true });
     } else {
-      r.speed *= p.deep ? 0.4 : 0.54;
-      r.steer = clamp((r.steer || 0) + rand(-0.28, 0.28), -1, 1);
+      r.speed *= p.deep ? 0.45 : 0.62;
+      r.steer = clamp((r.steer || 0) + rand(-0.24, 0.24), -1, 1);
       if (r.isPlayer) {
-        this.cameraShake = Math.max(this.cameraShake, 0.55);
+        this.cameraShake = Math.max(this.cameraShake, p.deep ? 0.75 : 0.55);
         this.ui?.hurtFlash?.();
         this.audio.skid?.();
-        this.audio.bounce?.(0.85);
+        this.audio.bounce?.(p.deep ? 0.95 : 0.85);
         this.stats.potholes = (this.stats.potholes || 0) + 1;
-        this.ui?.toast?.('🕳️ ¡BACHE! PERDISTE VELOCIDAD', 'danger');
+        this.ui?.toast?.(p.deep ? '🕳️ ¡BACHE HONDO! FRENAZO' : '🕳️ ¡BACHE! PERDISTE VELOCIDAD', 'danger');
       }
     }
   }
@@ -2982,7 +2991,7 @@ export class Game {
     target.deadT = 0;
     target._deadFinished = false;
     target.stagger = 0;
-    target.crashTimer = 2.55 + (target.size === 'big' ? 0.25 : target.size === 'small' ? -0.15 : 0) + (heavy ? 0.15 : 0);
+    target.crashTimer = 2.55 + (target.size === 'big' ? 0.25 : target.size === 'small' ? -0.15 : target.size === 'tall' ? 0.05 : 0) + (heavy ? 0.15 : 0);
     target.crashSide = sideHit;
     target.crashT = 0;
     target.crashSpeed = Math.max(8, speed) * (heavy ? 1.15 : 0.85);

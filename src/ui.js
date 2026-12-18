@@ -303,8 +303,10 @@ export class UI {
     const tags = [
       `<span class="rider-tag ${cfg.size}">${size.label}</span>`,
       `<span class="rider-tag ${cfg.bodyType}">${bodyLabel}</span>`,
-      `<span class="rider-tag">${cfg.gender === 'female' ? 'PILOTA' : 'PILOTO'} #${cfg.number}</span>`,
+      `<span class="rider-tag">${cfg.gender === 'female' ? 'PILOTA' : 'PILOTO'}</span>`,
       cfg.team ? `<span class="rider-tag team">${cfg.team}</span>` : '',
+      cfg.bigTeeth ? '<span class="rider-tag teeth">😁 MUELÓN</span>' : '',
+      (cfg.camisilla || cfg.sleeveless) ? '<span class="rider-tag camisilla">👕 CAMISILLA</span>' : '',
       `<span class="rider-tag style-tag" style="--style-color:${stDef.color}" title="${stDef.desc}">${stDef.icon} ${stDef.name}</span>`,
     ].join('');
     this.el.riderCard.style.setProperty('--rider-color', hexCss(cfg.bikeColor || 0xffd23f));
@@ -325,7 +327,7 @@ export class UI {
           const team = r.team || 'OTROS PILOTOS';
           let grp = groups.find((x) => x.label === team);
           if (!grp) { grp = { label: team, items: [] }; groups.push(grp); }
-          grp.items.push(`<option value="${i}">${String(i + 1).padStart(2, '0')} · ${r.full}</option>`);
+          grp.items.push(`<option value="${i}">${r.full}</option>`);
         });
         this.el.riderQuick.innerHTML = groups.map((grp) =>
           `<optgroup label="${grp.label}">${grp.items.join('')}</optgroup>`

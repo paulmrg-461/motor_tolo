@@ -309,6 +309,9 @@ body.touch-mode.auto-accel .tbtn.accel { display: none; }
 .rider-tag { font-size: 8px; font-weight: 900; letter-spacing: 0.5px; padding: 2px 6px; border-radius: 4px; background: rgba(255,210,63,0.16); color: #ffd23f; }
 .rider-tag.big { background: rgba(255,120,60,0.18); color: #ffb37a; }
 .rider-tag.small { background: rgba(56,232,255,0.14); color: #7fe6ff; }
+.rider-tag.tall { background: rgba(141,242,170,0.14); color: #8df2aa; }
+.rider-tag.teeth { background: rgba(255,248,214,0.16); color: #fff8d6; }
+.rider-tag.camisilla { background: rgba(255,255,255,0.1); color: #eef2f8; }
 .rider-tag.fat { background: rgba(255,91,66,0.18); color: #ff9d8b; }
 .rider-tag.thin { background: rgba(102,245,141,0.12); color: #8df2aa; }
 .rider-bio { font-size: 10px; color: #c4d0e6; line-height: 1.3; margin-bottom: 6px; min-height: 26px; }

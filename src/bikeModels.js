@@ -173,11 +173,18 @@ export function bikeModelsReady() {
   return !!TEMPLATES && Object.keys(TEMPLATES).length > 0;
 }
 
+function bikeSeed(cfg) {
+  const str = String(cfg.id || cfg.full || cfg.name || 'barrio');
+  let h = 7;
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) % 9973;
+  return h;
+}
+
 export function pickBikeModelId(cfg, opts = {}) {
   if (opts.cop) return 'naked_blue';
   if (cfg.bikeModel && DEFS[cfg.bikeModel]) return cfg.bikeModel;
   const style = cfg.bikeStyle || 'sport';
-  const n = Number.isFinite(cfg.number) ? cfg.number : 0;
+  const n = bikeSeed(cfg);
   if (style === 'cruiser') return n % 2 === 0 ? 'cruiser_blue' : 'chopper_yellow';
   if (style === 'touring') return n % 2 === 0 ? 'cruiser_blue' : 'naked_blue';
   const k = (n + 2) % 3;
@@ -232,7 +239,7 @@ function guessPaint(tpl, def) {
 
 export function createBikeInstance(modelId, color = 0xe8352f, accent = 0xffd23f) {
   if (!TEMPLATES) return null;
-  const tpl = TEMPLATES[modelId] || TEMPLATES[pickBikeModelId({ bikeStyle: 'sport', number: 0 })];
+  const tpl = TEMPLATES[modelId] || TEMPLATES[pickBikeModelId({ bikeStyle: 'sport', id: 'fallback' })];
   if (!tpl) return null;
   const def = tpl.def;
   const root = tpl.scene.clone(true);

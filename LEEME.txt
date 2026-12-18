@@ -58,7 +58,7 @@ ARMAS Y OBJETOS (21)
   (aturde en area) y Cascara de Platano (resbala y frena).
   Se agarran pasando por encima y tienen usos limitados.
 
-PILOTOS (41)
+PILOTOS (42)
   Vitor Tolo, Jorge Nitales, Juanca Corrales, Andres Bravolas (gordo y moreno),
   Lola Mera, Edgar Gajo, Cilia Pretel Gallo, Davincho Chito, Elsa Polindo,
   Aquiles Castro, Rosa Mesa, Hetor Toleado Rico y todos los del futbol:
@@ -67,8 +67,12 @@ PILOTOS (41)
   Robert Galarga, Elsa Capunta, Yositoko Tukuka, Ailen Tejas, Elba Ginon,
   Elvio Lao, Kerry Copito, Zoila Cerda, Monica Galindo, Paco Gerte,
   Rosa Melpito, Susana Oria, Teodoro Elano, Rosa Melcacho, Alma Marcela Gozo,
-  Ema Maria Rico, Ana Lisa Melano, Cesar Noso y Debora Melo.
-  En el garaje podes usar las flechas o la lista rapida.
+  Ema Maria Rico, Ana Lisa Melano, Cesar Noso, Debora Melo y
+  Negro Espanta La Virgen: alto, flaco, afro, muelon de dientes gigantes
+  y camisilla blanca sin mangas, sobre una moto naked azul oscuro.
+  Sin numeros de camiseta ni dorsales: cada corredor se identifica por su
+  nombre, equipo, complexion y estilo, como los equipos de futbol.
+  En el garaje podes usar las flechas o la lista rapida (42 pilotos).
 
 FRASES DEL COMENTARISTA
   Usa voz en espanol del sistema o meSpeak offline. Repite las frases originales:
@@ -114,9 +118,12 @@ TRAFICO PESADO Y BACHES
   Cerca del 40% de los autos viene en VIA CONTRARIA (de frente, mas lento y
   mirando al reves); el resto va en tu mismo sentido. Se reciclan delante
   tuyo y la IA esquiva a ambos.
-  En la carretera hay MENOS BACHES (8 a 12 por ruta, mas grandes y con borde
-  claro para verlos mejor): los superficiales te merman la velocidad y los
-  hondos te tiran de la moto. Tambien afectan a los rivales y a la IA.
+  En la carretera hay MUY POCOS BACHES (4 a 6 por ruta), mas grandes, con
+  borde claro y un ARO LUMINOSO amarillo/naranja que pulsa para verlos desde
+  lejos. Los superficiales te merman la velocidad; los hondos solo te tiran
+  de la moto si vas muy lanzado (mas de ~130 km/h o con nitro arriba de
+  ~108 km/h). A velocidad normal te dan un frenazo fuerte y un volantazo,
+  sin caerte. Tambien afectan a los rivales y a la IA.
 
 MONEDAS DE RUTA, SPRINT FINAL Y NITRO
   - MONEDAS: en la ruta hay lineas y arcos de monedas doradas. Cada una
@@ -238,7 +245,8 @@ RUTAS (8) — 41 a 55 km, 10 a 15 minutos por carrera
   Tuquerres: montanas con nieve en la cima y aire frio (55,02 km).
 
 INTERFAZ Y AJUSTES
-  - Garaje: lista rapida agrupada por equipos, flechas, contador 1/41 y stats.
+  - Garaje: lista rapida agrupada por equipos, flechas, contador 1/42 y stats,
+    sin numeros de corredor; incluye a Negro Espanta La Virgen.
   - Ajustes (⚙): volumenes de musica, efectos y voz; subtitulos y silencio.
     Se guardan para la proxima vez. Tecla M silencia.
   - Pausa (P/ESC): muestra ruta, puesto, tiempo, distancia, monedas y mejor

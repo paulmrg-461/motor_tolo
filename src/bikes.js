@@ -1076,8 +1076,8 @@ function potholeTexture(deep) {
     ctx.closePath();
   };
   // borde roto de asfalto más claro para que se distinga mejor
-  ctx.fillStyle = deep ? 'rgba(152,134,108,0.96)' : 'rgba(138,124,104,0.94)';
-  trace(poly(S * 0.48, 0.13, 15)); ctx.fill();
+  ctx.fillStyle = deep ? 'rgba(214,180,126,0.98)' : 'rgba(204,176,130,0.96)';
+  trace(poly(S * 0.49, 0.13, 15)); ctx.fill();
   ctx.fillStyle = deep ? 'rgba(34,31,28,0.98)' : 'rgba(44,41,37,0.95)';
   trace(poly(S * 0.4, 0.14, 15)); ctx.fill();
   // hueco profundo
@@ -1120,8 +1120,10 @@ function potholeTexture(deep) {
   return tex;
 }
 
+let _potholeRingGeo = null;
 export function makePotholeMesh(deep = false) {
-  if (!_potholeGeos) _potholeGeos = new THREE.PlaneGeometry(2.3, 2.75);
+  if (!_potholeGeos) _potholeGeos = new THREE.PlaneGeometry(2.6, 3.1);
+  if (!_potholeRingGeo) _potholeRingGeo = new THREE.RingGeometry(0.82, 1.0, 36);
   const key = deep ? 'deep' : 'shallow';
   if (!_potholeMats[key]) {
     _potholeMats[key] = new THREE.MeshBasicMaterial({
@@ -1134,7 +1136,17 @@ export function makePotholeMesh(deep = false) {
   plane.rotation.x = -Math.PI / 2;
   plane.position.y = 0.034;
   g.add(plane);
-  if (deep) g.scale.setScalar(1.1);
+  // Aro de advertencia luminoso para que el bache se lea desde lejos de día o de noche
+  const ring = new THREE.Mesh(_potholeRingGeo, new THREE.MeshBasicMaterial({
+    color: deep ? 0xff8a3d : 0xffd23f, transparent: true, opacity: 0.62, side: THREE.DoubleSide,
+    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5,
+  }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.044;
+  ring.scale.set(1.28, 1.52, 1);
+  g.add(ring);
+  g.userData.ring = ring;
+  if (deep) g.scale.setScalar(1.06);
   g.userData.deep = deep;
   return g;
 }

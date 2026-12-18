@@ -26,11 +26,13 @@ const ALL_HAIR = [
 
 const KIT_REGIONS = {
   jersey: (x, y, z) => y >= 1.02 && y <= 1.54 && (Math.abs(x) <= 0.27 || (y >= 1.28 && Math.abs(x) <= 0.50)),
+  // Camisilla: solo torso, sin mangas; deja hombros y brazos al aire.
+  sleeveless: (x, y, z) => y >= 1.02 && y <= 1.50 && Math.abs(x) <= 0.245,
   shorts: (x, y, z) => y >= 0.66 && y <= 1.06,
   socks: (x, y, z) => y >= 0.10 && y <= 0.38,
   boots: (x, y, z) => y <= 0.12,
 };
-const KIT_OFFSETS = { jersey: 0.010, shorts: 0.012, socks: 0.008, boots: 0.014 };
+const KIT_OFFSETS = { jersey: 0.010, sleeveless: 0.010, shorts: 0.012, socks: 0.008, boots: 0.014 };
 
 let ASSETS = null;
 let loadPromise = null;
@@ -233,6 +235,64 @@ function buildCustomHair(body, style, material) {
   return mesh;
 }
 
+function buildCustomTeeth(body) {
+  const headIdx = body.skeleton.bones.findIndex((b) => b.name === 'Head');
+  if (headIdx < 0) return null;
+  const makeBlobs = (blobs, material, name) => {
+    const P = [], N = [], SI = [], SW = [];
+    const base = new THREE.IcosahedronGeometry(1, 2);
+    const bp = base.attributes.position, bn = base.attributes.normal;
+    for (const [cx, cy, cz, sx, sy, sz] of blobs) {
+      for (let i = 0; i < bp.count; i++) {
+        const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
+        P.push(cx + x * sx, cy + y * sy, cz + z * sz);
+        const nx = bn.getX(i) / sx, ny = bn.getY(i) / sy, nz = bn.getZ(i) / sz;
+        const l = Math.hypot(nx, ny, nz) || 1;
+        N.push(nx / l, ny / l, nz / l);
+        SI.push(headIdx, 0, 0, 0);
+        SW.push(1, 0, 0, 0);
+      }
+    }
+    base.dispose();
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
+    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4));
+    geo.computeBoundingSphere();
+    const mesh = new THREE.SkinnedMesh(geo, material);
+    mesh.name = name;
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.bind(body.skeleton, body.bindMatrix);
+    mesh.bindMode = body.bindMode || 'attached';
+    mesh.position.copy(body.position);
+    mesh.quaternion.copy(body.quaternion);
+    mesh.scale.copy(body.scale);
+    body.parent.add(mesh);
+    return mesh;
+  };
+  const mouthMat = new THREE.MeshStandardMaterial({ color: 0x23080b, roughness: 0.8, metalness: 0 });
+  const teethMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 0.28, metalness: 0, envMapIntensity: 0.7,
+    emissive: 0x3a3a34, emissiveIntensity: 0.55,
+  });
+  // Boca abierta y muelones gigantes (dos filas de dientes redondos)
+  const mouth = makeBlobs([[0, 1.585, 0.09, 0.064, 0.04, 0.016]], mouthMat, 'CustomTeeth_mouth');
+  const upper = [], lower = [];
+  for (let i = 0; i < 4; i++) {
+    const x = -0.042 + i * 0.028;
+    upper.push([x, 1.604, 0.108 - Math.abs(x) * 0.2, 0.014, 0.022, 0.015]);
+  }
+  for (let i = 0; i < 3; i++) {
+    const x = -0.026 + i * 0.026;
+    lower.push([x, 1.565, 0.104 - Math.abs(x) * 0.2, 0.012, 0.014, 0.013]);
+  }
+  const up = makeBlobs(upper, teethMat, 'CustomTeeth_upper');
+  const lo = makeBlobs(lower, teethMat, 'CustomTeeth_lower');
+  return [mouth, up, lo];
+}
+
 export async function loadRiggedAssets() {
   if (ASSETS) return ASSETS;
   if (loadPromise) return loadPromise;
@@ -310,20 +370,6 @@ function canvasTexture(w, h, draw) {
   return tex;
 }
 
-function numberTexture(num, color) {
-  return canvasTexture(128, 128, (ctx) => {
-    ctx.clearRect(0, 0, 128, 128);
-    ctx.fillStyle = color;
-    ctx.font = '900 90px Arial Black, Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-    ctx.lineWidth = 8;
-    ctx.strokeText(String(num), 64, 70);
-    ctx.fillText(String(num), 64, 70);
-  });
-}
-
 function nameTexture(name, color) {
   return canvasTexture(256, 64, (ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
@@ -392,7 +438,6 @@ function addDecals(root, body, gender, bodyType, cfg, team) {
   const b = ASSETS.morphs[gender]?.[bodyType]?.bounds || { front: 0.15, back: -0.16 };
   const accentCss = hexCss(team.accent);
   const whiteCss = '#ffffff';
-  const numColor = accentCss;
   const nameColor = whiteCss;
   const decals = [];
   const makeDecal = (cx, cy, w, h, z, front, map, name) => {
@@ -412,12 +457,7 @@ function addDecals(root, body, gender, bodyType, cfg, team) {
     decals.push(mesh);
     return mesh;
   };
-  if (cfg.number !== undefined) {
-    const frontNumTex = numberTexture(cfg.number, numColor);
-    const backNumTex = numberTexture(cfg.number, numColor);
-    makeDecal(0, 1.21, 0.17, 0.17, b.front, true, frontNumTex, 'Decal_front_num');
-    makeDecal(0, 1.19, 0.22, 0.22, b.back, false, backNumTex, 'Decal_back_num');
-  }
+  // Sin números de camiseta: cada corredor se identifica por su nombre y equipo.
   const nameTex = nameTexture(cfg.name, nameColor);
   makeDecal(0, 1.335, 0.38, 0.075, b.back, false, nameTex, 'Decal_name');
   const crest = crestTexture(accentCss);
@@ -552,7 +592,9 @@ export function makeRiggedCharacter(cfg, teamId, opts = {}) {
     } else if (style === 'bun') {
       chosenHair = 'Hair_Buns';
     } else if (style === 'short') {
-      chosenHair = gender === 'female' ? 'Hair_BuzzedFemale' : (cfg.number % 2 === 1 ? 'Hair_Buzzed' : 'Hair_SimpleParted');
+      const seedStr = String(cfg.id || cfg.full || cfg.name || 'barrio');
+      const hairSeed = seedStr.split('').reduce((a, ch) => (a + ch.charCodeAt(0)) % 997, 7);
+      chosenHair = gender === 'female' ? 'Hair_BuzzedFemale' : (hairSeed % 2 === 1 ? 'Hair_Buzzed' : 'Hair_SimpleParted');
     } else {
       chosenHair = gender === 'female' ? 'Hair_Long' : 'Hair_SimpleParted';
     }
@@ -568,19 +610,26 @@ export function makeRiggedCharacter(cfg, teamId, opts = {}) {
       });
       buildCustomHair(body, customHairStyle, customMat);
     }
+    if (cfg.bigTeeth || cfg.teeth) buildCustomTeeth(body);
 
-    // ropa de fútbol: camiseta, pantalón, medias y botines
+    // ropa: camiseta (o camisilla sin mangas), pantalón, medias y botines
     const kitGeos = morph.kitGeos;
+    const sleeveless = !!(cfg.camisilla || cfg.sleeveless);
     const kitMats = {
-      jersey: new THREE.MeshStandardMaterial({ color: cfg.shirt, roughness: 0.66, metalness: 0.03, envMapIntensity: 0.55 }),
+      jersey: new THREE.MeshStandardMaterial({
+        color: cfg.shirt, roughness: sleeveless ? 0.82 : 0.66, metalness: 0.02, envMapIntensity: sleeveless ? 0.4 : 0.55,
+      }),
       shorts: new THREE.MeshStandardMaterial({ color: cfg.shorts, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.5 }),
       socks: new THREE.MeshStandardMaterial({ color: cfg.socks ?? 0xf4f4f4, roughness: 0.82, metalness: 0, envMapIntensity: 0.4 }),
       boots: new THREE.MeshStandardMaterial({ color: cfg.shoe ?? 0x252a33, roughness: 0.42, metalness: 0.15, envMapIntensity: 0.8 }),
     };
     const kitMeshes = {};
     for (const key of Object.keys(kitGeos)) {
-      const mesh = new THREE.SkinnedMesh(kitGeos[key], kitMats[key]);
+      if (key === 'sleeveless') continue;
+      const geo = key === 'jersey' && sleeveless && kitGeos.sleeveless ? kitGeos.sleeveless : kitGeos[key];
+      const mesh = new THREE.SkinnedMesh(geo, kitMats[key]);
       mesh.name = `Kit_${key}`;
+      mesh.userData.camisilla = key === 'jersey' && sleeveless;
       mesh.castShadow = true;
       mesh.receiveShadow = false;
       mesh.frustumCulled = false;
@@ -593,7 +642,7 @@ export function makeRiggedCharacter(cfg, teamId, opts = {}) {
       kitMeshes[key] = mesh;
     }
 
-    // números, nombre y escudo pegados al torso
+    // nombre y escudo pegados al torso (sin números)
     addDecals(root, body, gender, bodyType, cfg, team);
 
     // animaciones
