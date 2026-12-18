@@ -320,15 +320,57 @@ INTERFAZ Y AJUSTES
     FRENO, ACELERAR), menú compacto en horizontal y HUD sin solapes.
   - H: ayuda, R: records en el menu. Resultados con podio por puesto.
 
-VERSIONES NATIVAS
-  Windows: windows/MOTOR-TOLO-3D-Setup.exe (instalador por usuario, sin admin).
-    Electron 32.3.3 con app.asar, accesos directos, GPU dedicada y F11 pantalla
-    completa. Se regenera con: npm run build:windows
-  Linux AppImage: linux/MOTOR-TOLO-3D-x86_64.AppImage (portable, ejecutable).
-  Linux .deb: linux/motor-tolo-3d_1.0.0_amd64.deb (instala en /opt y menu).
-  Linux tar.xz: linux/MOTOR-TOLO-3D-linux-x64.tar.xz; descomprimir y correr
-    ./install.sh (sin root) o app/motor-tolo-3d. Incluye uninstall.sh.
-  Scripts: npm run build:linux y npm run build:appimage (con APPIMAGETOOL).
+VERSIONES NATIVAS (WINDOWS Y LINUX)
+  Son apps Electron 32.3.3 con el juego embebido: no necesitan navegador,
+  Node.js ni internet para jugar. En PC/Linux/Windows tenes pantalla
+  dividida local de hasta 4 jugadores; la red WiFi/Bluetooth es en Android.
+
+  WINDOWS 10/11 x64
+    1. Descarga windows/MOTOR-TOLO-3D-Setup.exe (74 MB).
+    2. Doble clic. Si SmartScreen dice "Windows protegio tu PC", toca
+       Mas informacion -> Ejecutar de todas formas (no tiene firma de pago).
+    3. El instalador en espanol instala SIN admin en:
+         %LOCALAPPDATA%\Programs\MOTOR TOLO 3D
+       y crea accesos directos en el Escritorio y en Inicio -> MOTOR TOLO 3D.
+    4. Abri MOTOR TOLO 3D desde el acceso directo o Inicio. Usa GPU dedicada
+       (ANGLE D3D11); F11 alterna pantalla completa y ventana.
+    5. Desinstalar: Inicio -> MOTOR TOLO 3D -> Desinstalar MOTOR TOLO 3D,
+       o Ajustes -> Aplicaciones -> MOTOR TOLO 3D -> Desinstalar.
+    Se regenera con: npm run build:windows
+
+  LINUX x64 (requiere GPU/OpenGL; elegir UNA opcion)
+    A) AppImage portable (cualquier distro):
+         chmod +x linux/MOTOR-TOLO-3D-x86_64.AppImage
+         ./linux/MOTOR-TOLO-3D-x86_64.AppImage
+       Tambien doble clic tras darle permiso de ejecucion. Si falla FUSE 2:
+         sudo apt install libfuse2
+       o ejecutar sin montar:
+         ./linux/MOTOR-TOLO-3D-x86_64.AppImage --appimage-extract-and-run
+
+    B) Paquete .deb (Debian/Ubuntu/Mint/Pop!_OS):
+         sudo apt install ./linux/motor-tolo-3d_1.0.0_amd64.deb
+         motor-tolo-3d
+       Instala en /opt/motor-tolo-3d, crea el comando motor-tolo-3d y la
+       entrada MOTOR TOLO 3D en el menu de aplicaciones.
+       Con dpkg: sudo dpkg -i ./linux/motor-tolo-3d_1.0.0_amd64.deb
+                 sudo apt -f install
+       Desinstalar: sudo apt remove motor-tolo-3d
+
+    C) tar.xz portable (sin root):
+         tar -xJf linux/MOTOR-TOLO-3D-linux-x64.tar.xz
+         cd MOTOR-TOLO-3D-linux-x64
+         ./app/motor-tolo-3d          # correr directo
+         ./install.sh                 # o instalar para tu usuario
+       install.sh copia en ~/.local/share/motor-tolo-3d, crea el lanzador
+       ~/.local/bin/motor-tolo-3d y la entrada en el menu de apps.
+       Desinstalar la instalacion de usuario: ./uninstall.sh
+
+  Para regenerar desde el codigo:
+    npm install
+    npm run build
+    npm run build:windows
+    npm run build:linux
+    APPIMAGETOOL=/ruta/a/AppRun npm run build:appimage
 
 DETALLES DE REALISMO
   Carretera con mapa normal y rugosidad (charcos en lluvia), texturas de

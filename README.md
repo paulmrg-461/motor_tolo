@@ -4,19 +4,25 @@
 Inspirada en el espíritu de *Road Rash Jailbreak* y *Road Redemption*: seis motociclistas
 pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la carretera.
 
-![Menú y garaje de Motor Tolo 3D](capturas/menu.png)
+![Menú y garaje actualizado de Motor Tolo 3D: piloto, moto, estilo, neón, ruta, pantalla dividida y EN RED](capturas/menu.png)
 
-![Carrera callejera a golpes](capturas/carrera.png)
+![Carrera callejera a golpes en MercaYork con palo, nitro, FURIA y HUD actualizado](capturas/carrera.png)
 
-![Ruta nocturna en El Chochal](capturas/noche.png)
-
-![Lluvia y charcos en Pichinguillo](capturas/lluvia.png)
-
-![Ajustes de volumen, subtítulos y silencio](capturas/ajustes.png)
-
-| Menú móvil horizontal | Carrera táctil |
+| Ruta nocturna en El Chochal | Persecución de La Tomba |
 |---|---|
-| ![Menú móvil](capturas/movil-menu.png) | ![Carrera móvil](capturas/movil-carrera.png) |
+| ![Ruta nocturna en El Chochal con neón y tráfico](capturas/noche.png) | ![La Tomba persiguiendo en El Chochal](capturas/tomba.png) |
+
+![Lluvia, charcos y rocío en Pichinguillo](capturas/lluvia.png)
+
+| Pantalla dividida local (4 jugadores) | Carrera en red Android (WiFi/Bluetooth) |
+|---|---|
+| ![Pantalla dividida local de 4 jugadores con cámaras y HUD propios](capturas/split.png) | ![Sala WiFi de carrera en red en Android con 2 jugadores](capturas/red.png) |
+
+![Ajustes actualizados de volumen, subtítulos, auto-acelerar y silencio](capturas/ajustes.png)
+
+| Menú móvil horizontal | Carrera táctil Android |
+|---|---|
+| ![Menú móvil actualizado con moto, estilo, neón y EN RED](capturas/movil-menu.png) | ![Carrera táctil con auto-acelerar, GOLPE, BOCINA, NITRO y FRENO](capturas/movil-carrera.png) |
 
 ## Cómo jugar
 
@@ -123,13 +129,58 @@ Cada mando conectado maneja un jugador en orden de conexión (1° = P1, 2° = P2
 - **Táctil cuidado:** flechas `IZQ`/`DER` abajo a la izquierda con los golpes `GOLPE` (izquierda/derecha) y `BOCINA` encima; a la derecha solo `NITRO` y `FRENO`; la moto acelera sola por defecto en Android (el botón `ACELERAR` solo aparece si se apaga). HUD reorganizado sin solapes, avisos en el hueco inferior central y menú compacto en dos columnas para celular horizontal.
 - **Accesibilidad:** respeto por `prefers-reduced-motion` (sin animaciones de líneas de velocidad ni saltos), foco visible y controles de formulario con `color-scheme: dark`.
 
-## Versiones nativas de Linux y Windows
+## Cómo correr las versiones nativas de Windows y Linux
 
-- **Windows (`windows/MOTOR-TOLO-3D-Setup.exe`)**: Electron 32.3.3 x64 empaquetado con `app.asar`, instalador NSIS 3.13 por usuario (no pide administrador), accesos directos y desinstalador. Fuerza GPU dedicada en Windows (`force_high_performance_gpu`, ANGLE D3D11), usa `--disable-renderer-backgrounding`, recupera la ventana si el renderer/GPU falla, `F11` alterna pantalla completa y funciona 100% offline. Se regenera con `npm run build:windows`.
-- **Linux AppImage (`linux/MOTOR-TOLO-3D-x86_64.AppImage`)**: portable, se ejecuta con doble clic o `./MOTOR-TOLO-3D-x86_64.AppImage`.
-- **Linux `.deb` (`linux/motor-tolo-3d_1.0.0_amd64.deb`)**: instala en `/opt/motor-tolo-3d`, comando `motor-tolo-3d` y entrada de menú.
-- **Linux tar.xz (`linux/MOTOR-TOLO-3D-linux-x64.tar.xz`)**: descomprimir y ejecutar `./install.sh` (instala en `~/.local`, sin root) o usar `app/motor-tolo-3d`; incluye `uninstall.sh`.
-- Los scripts están en `windows/build-windows.mjs`, `linux/build-linux.mjs` y `linux/build-appimage.mjs`. Los lanzadores nativos usan `windows/main.cjs` y los iconos `windows/icon.png` / `windows/icon.ico`.
+Las versiones nativas son aplicaciones **Electron 32.3.3** que ya incluyen su propio motor gráfico y el juego embebido (`app.asar`): **no necesitás navegador, Node.js ni internet** para jugar. En PC/Linux/Windows tenés pantalla dividida local de hasta 4 jugadores (teclado compartido o mandos) y la carrera en red queda para la app Android.
+
+### 🪟 Windows 10/11 x64 (instalador `.exe`)
+
+1. Descargá **`windows/MOTOR-TOLO-3D-Setup.exe`** (74 MB).
+2. Hacé **doble clic** en el instalador. Si Windows SmartScreen muestra *“Windows protegió tu PC”*, tocá **Más información → Ejecutar de todas formas** (el instalador es por usuario y no tiene firma de pago).
+3. Seguí el asistente en español: se instala **sin permisos de administrador** en `%LOCALAPPDATA%\Programs\MOTOR TOLO 3D` y crea accesos directos en el **Escritorio** y en el **menú Inicio → MOTOR TOLO 3D**.
+4. Abrí **MOTOR TOLO 3D** desde el acceso directo del escritorio o desde Inicio (en la última pantalla del instalador también podés marcar *“Jugar MOTOR TOLO 3D ahora”*). El juego usa GPU dedicada/ANGLE D3D11 y `F11` alterna entre pantalla completa y ventana.
+5. Para desinstalar: **Inicio → MOTOR TOLO 3D → Desinstalar MOTOR TOLO 3D**, o **Ajustes → Aplicaciones → MOTOR TOLO 3D → Desinstalar**.
+
+### 🐧 Linux x64 (AppImage, `.deb` o `tar.xz`)
+
+Requisitos: escritorio Linux x86_64 con GPU/OpenGL (X11 o Wayland). Elegí **una** de las tres opciones:
+
+**Opción A — AppImage portable (cualquier distribución):**
+```bash
+chmod +x linux/MOTOR-TOLO-3D-x86_64.AppImage
+./linux/MOTOR-TOLO-3D-x86_64.AppImage
+```
+También podés hacer doble clic después de darle permiso de ejecución. Si aparece un error de FUSE, instalá FUSE 2 (`sudo apt install libfuse2` en Ubuntu/Debian, `sudo dnf install fuse-libs` en Fedora) o ejecutalo sin montar:
+```bash
+./linux/MOTOR-TOLO-3D-x86_64.AppImage --appimage-extract-and-run
+```
+
+**Opción B — Paquete `.deb` (Debian, Ubuntu, Mint, Pop!_OS):**
+```bash
+sudo apt install ./linux/motor-tolo-3d_1.0.0_amd64.deb
+motor-tolo-3d
+```
+Instala en `/opt/motor-tolo-3d`, agrega el comando `motor-tolo-3d` y la entrada **MOTOR TOLO 3D** en el menú de aplicaciones. Si preferís `dpkg`: `sudo dpkg -i ./linux/motor-tolo-3d_1.0.0_amd64.deb && sudo apt -f install`. Para desinstalar: `sudo apt remove motor-tolo-3d`.
+
+**Opción C — `tar.xz` portable (sin root):**
+```bash
+tar -xJf linux/MOTOR-TOLO-3D-linux-x64.tar.xz
+cd MOTOR-TOLO-3D-linux-x64
+./app/motor-tolo-3d      # ejecutar directo desde la carpeta extraída
+# o instalarlo para tu usuario (crea lanzador en ~/.local/bin y en el menú de apps):
+./install.sh
+```
+Si usás `./install.sh`, se instala en `~/.local/share/motor-tolo-3d` y el lanzador queda en `~/.local/bin/motor-tolo-3d` (agregá `~/.local/bin` al `PATH` si no lo tenés). Para desinstalar la instalación de usuario: `./uninstall.sh` o `~/.local/share/motor-tolo-3d/uninstall.sh`.
+
+### 🔧 Regenerar los paquetes nativos (desde el código)
+```bash
+npm install
+npm run build            # genera game.bundle.js con GLB y audio embebidos
+npm run build:windows    # windows/MOTOR-TOLO-3D-Setup.exe (requiere makensis/NSIS)
+npm run build:linux      # linux/MOTOR-TOLO-3D-linux-x64.tar.xz y .deb
+APPIMAGETOOL=/ruta/a/AppRun npm run build:appimage   # linux/MOTOR-TOLO-3D-x86_64.AppImage
+```
+Los scripts están en `windows/build-windows.mjs`, `linux/build-linux.mjs` y `linux/build-appimage.mjs`; los lanzadores nativos usan `windows/main.cjs` y los iconos `windows/icon.png` / `windows/icon.ico`.
 
 ## Android
 
