@@ -48,7 +48,8 @@ const LOADING_TIPS = [
   'El casco te da un escudo azul que absorbe el próximo golpe.',
   'Pasá rozando los autos sin chocarlos: ganás nitro extra.',
   'Los golpes seguidos arman racha x2…x9 y suman más monedas.',
-  'En el taller mejorás motor, carrocería y mano dura con monedas.',
+  'Las rampas amarillas te hacen volar: saltá baches y autos y aterrizá para ganar nitro.',
+  'En el taller mejorás motor, carrocería, mano dura y nitro con monedas.',
   'Si subís el calor con KOs, La Tomba sale a perseguirte.',
   'La Presa de Pavo te devuelve vida; el Pepino pega fuerte.',
 ];
@@ -254,10 +255,11 @@ async function boot() {
       const len = Math.sqrt(1 + slope * slope) || 1;
       const tx = slope / len, tz = -1 / len;
       const speedN = clamp(p.speed / 52, 0, 1.3);
+      const air = Math.max(0, p.airY || 0);
       const dist = 6.0 + speedN * 1.8 + (p.boosting ? 0.9 : 0);
-      const height = 2.65 + speedN * 0.28 - (p.crashed ? 0.35 : 0);
+      const height = 2.65 + speedN * 0.28 - (p.crashed ? 0.35 : 0) + air * 0.72;
       _wantPos.set(cx - tx * dist, height, cz - tz * dist);
-      _wantLook.set(cx + tx * 10, 1.12, cz + tz * 10);
+      _wantLook.set(cx + tx * 10, 1.12 + air * 0.48, cz + tz * 10);
       if (firstCam) { camPos.copy(_wantPos); camTarget.copy(_wantLook); }
       camPos.x = damp(camPos.x, _wantPos.x, 7.5, dt);
       camPos.y = damp(camPos.y, _wantPos.y, 5.5, dt);

@@ -129,6 +129,13 @@ BARRIO 3D (MAPA INTERACTIVO)
   (Shift = correr), arrastrar para mirar, D-pad en pantalla tactil y
   colisiones con los edificios.
 
+RAMPAS Y SALTOS
+  En la ruta hay rampas amarillas con flechas y balizas. Si las agarras
+  con velocidad, la moto despega: en el aire saltas baches y autos, tenes
+  menos control (la camara sigue la altura) y aparece el aviso EN EL AIRE.
+  Al aterrizar limpio ganas +NITRO (hasta +22), XP extra y avanza el reto
+  de saltos. En resultados ves tus saltos y tu mejor altura.
+
 DERRAPE Y RANGO (XP)
   - DERRAPE: frena (S) y dobla fuerte (A/D) a mas de 65 km/h. La moto
     frena mucho menos, gira mas cerrado, se inclina mas, levanta humo y

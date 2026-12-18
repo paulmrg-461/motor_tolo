@@ -1143,6 +1143,84 @@ const potholeTest = await p.evaluate(() => {
 });
 check('baches: los superficiales merman la velocidad y los hondos te tiran de la moto', potholeTest.info.count >= 8 && potholeTest.info.count <= 12 && potholeTest.info.width >= 2.2 && potholeTest.info.radius >= 0.78 && potholeTest.info.deep >= 1 && potholeTest.info.shallow >= 1 && potholeTest.slow.after < potholeTest.slow.before * 0.7 && !potholeTest.slow.crashed && potholeTest.slow.hp === potholeTest.slow.hp0 && potholeTest.fall.crashed && !potholeTest.fall.dead && potholeTest.fall.hpKept && potholeTest.fall.detached && potholeTest.back.respawnedFlag && !potholeTest.back.crashed && !potholeTest.back.dead && potholeTest.back.hp >= 55, JSON.stringify(potholeTest));
 
+// 8b2) Rampas de salto: despegue, aire, salto de baches y aterrizaje con nitro
+const rampTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.deadT = 0; r._deadFinished = false;
+    r.slowTimer = 0; r.stunTimer = 0; r.attackCharging = false; r.carCd = 1;
+  };
+  g.state = 'race';
+  g.debugControls = null;
+  g.clearPotholes(); g.spawnPotholes();
+  for (const p of g.potholes) { p.active = false; p.mesh.visible = false; }
+  g.clearRamps(); g.spawnRamps();
+  const info = {
+    count: g.ramps.length,
+    visible: g.ramps.every((r) => r.mesh && r.mesh.visible),
+    beacons: g.ramps.every((r) => (r.mesh.userData.beacons || []).length === 2),
+    children: g.ramps[0].mesh.children.length,
+  };
+  const ramp = g.ramps[0];
+  for (const r of g.racers) if (!r.isPlayer) { revive(r); r.distance = 1400; }
+  revive(pl);
+  pl.hp = pl.maxHp; pl.shield = 0; pl.distance = ramp.distance - 10; pl.x = ramp.x; pl.speed = 32;
+  pl.boost = 40; pl.boostRegenMul = 1; pl.boostDrainMul = 1; pl.boosting = false;
+  pl.airborne = false; pl.airY = 0; pl.airVy = 0; pl.airTime = 0; pl.airMax = 0;
+  pl.steer = 0; pl.drifting = false; pl.driftTime = 0;
+  g.furyTimer = 0; g.combo = 0; g.comboTimer = 0; g.comboMax = 0;
+  g.stats.jumps = 0; g.stats.bestAir = 0; g.stats.airTime = 0;
+  g.prepareChallenges();
+  const ctrl = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  let tookOff = false, airFrames = 0, maxY = 0, hudDuring = null;
+  for (let i = 0; i < 160; i++) {
+    g.updateRace(0.016, ctrl);
+    if (pl.airborne) {
+      tookOff = true; airFrames++; maxY = Math.max(maxY, pl.airY);
+      if (airFrames === 7) {
+        T.ui.updateHUD(g);
+        hudDuring = {
+          hidden: document.getElementById('airTag').classList.contains('hidden'),
+          text: document.getElementById('airTag').textContent,
+          groupY: pl.group.position.y, leanX: pl.bike.lean.rotation.x,
+          airY: pl.airY, airTime: pl.airTime,
+        };
+        break;
+      }
+    }
+  }
+  const air = { tookOff, airborne: pl.airborne, airY: pl.airY, maxY, airTime: pl.airTime, hudDuring, toast: T.ui.lastToast?.text || '' };
+  const boostBefore = pl.boost;
+  let landed = false;
+  for (let i = 0; i < 220 && !landed; i++) {
+    g.updateRace(0.016, ctrl);
+    if (tookOff && !pl.airborne && pl.airY === 0) landed = true;
+  }
+  T.ui.updateHUD(g);
+  const land = {
+    landed, jumps: g.stats.jumps, bestAir: g.stats.bestAir, airTime: g.stats.airTime,
+    boost: pl.boost, boostGain: pl.boost - boostBefore, hudHidden: document.getElementById('airTag').classList.contains('hidden'),
+    toast: T.ui.lastToast?.text || '', groupY: pl.group.position.y,
+  };
+  // En el aire se salta un bache hondo sin caer
+  revive(pl);
+  pl.distance = 1500; pl.x = 0; pl.speed = 30; pl.airborne = true; pl.airY = 1.5; pl.airVy = 0.5; pl.airTime = 0.3;
+  const p = g.potholes[0];
+  p.active = true; p.mesh.visible = true; p.distance = pl.distance; p.x = pl.x; p.deep = true; p._hitPlayer = false; p._passedByPlayer = false;
+  g.updatePotholes(0.016);
+  const skip = { crashed: pl.crashed, hit: p._hitPlayer, airY: pl.airY };
+  // limpiar todo para las pruebas de armas
+  revive(pl); pl.airborne = false; pl.airY = 0; pl.airVy = 0; pl.airTime = 0; pl.airMax = 0;
+  pl.x = 0; pl.distance = 320; pl.speed = 26; pl.boost = 60; pl.hp = pl.maxHp; pl.dead = false;
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+  g.clearRamps(); g.spawnRamps();
+  g.debugControls = null; g.furyTimer = 0; g.combo = 0; g.comboTimer = 0;
+  g.prepareChallenges(); T.ui.updateHUD(g);
+  return { info, air, land, skip };
+});
+check('rampas de salto: despegue con física aérea, HUD EN EL AIRE y aterrizaje con nitro', rampTest.info.count >= 5 && rampTest.info.count <= 7 && rampTest.info.visible && rampTest.info.beacons && rampTest.info.children >= 8 && rampTest.air.tookOff && rampTest.air.airborne && rampTest.air.airY > 0.6 && rampTest.air.maxY > 0.7 && rampTest.air.hudDuring && !rampTest.air.hudDuring.hidden && rampTest.air.hudDuring.text.includes('EN EL AIRE') && rampTest.air.hudDuring.groupY > 0.6 && rampTest.air.hudDuring.leanX > 0.01 && rampTest.air.toast.includes('RAMPA') && rampTest.land.landed && rampTest.land.jumps === 1 && rampTest.land.bestAir > 1.5 && rampTest.land.boostGain >= 10 && rampTest.land.hudHidden && rampTest.land.toast.includes('SALTO LIMPIO') && rampTest.land.groupY < 0.15 && rampTest.skip.crashed === false && rampTest.skip.hit === false, JSON.stringify(rampTest));
+
 const weaponsTest = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game, pl = g.player, W = T.WEAPONS;
   const revive = (r) => {
@@ -1491,7 +1569,7 @@ const finish = await p.evaluate(() => {
   res.menuRank = document.getElementById('menuRank').textContent;
   return res;
 });
-check('llegada a la meta, resultados, récords y vuelta al menú', finish.state === 'finished' && finish.finished && finish.place >= 1 && finish.hasResults && finish.racesDelta === 1 && finish.saved && finish.modalOpen && finish.podium && finish.title.length > 3 && finish.statsText.includes('TIEMPO') && finish.boardRows === 6 && finish.challengeRows === 3 && finish.challengesCount === 3 && finish.coinsEarned > 0 && finish.coinsTotal === 320 + finish.coinsEarned && finish.challengeCoins >= 0 && finish.xpGained > 0 && finish.xpSaved === finish.xpAfter && finish.levelAfter >= 1 && finish.rankName.length > 3 && !finish.rankHidden && finish.rankText.includes('XP') && finish.rankText.includes('NIVEL') && finish.menuRank.includes('NV') && finish.menuRank.includes('XP') && finish.nemesisWon && finish.nemesisBonus === 120 && finish.nemesisName.length > 3 && finish.nemesisWinsSaved >= 1 && finish.subText.includes('NÉMESIS') && finish.subText.includes('🪙') && finish.subText.includes('RACHA MÁX') && finish.comboMax >= 2 && finish.nearMisses >= 1 && finish.upgradesSaved && finish.retryState === 'countdown' && finish.resultsClosed && finish.menuState === 'menu' && finish.menuVisible && finish.rivalsHidden, JSON.stringify({ state: finish.state, place: finish.place, title: finish.title, retry: finish.retryState }));
+check('llegada a la meta, resultados, récords y vuelta al menú', finish.state === 'finished' && finish.finished && finish.place >= 1 && finish.hasResults && finish.racesDelta === 1 && finish.saved && finish.modalOpen && finish.podium && finish.title.length > 3 && finish.statsText.includes('TIEMPO') && finish.statsText.includes('SALTOS') && finish.boardRows === 6 && finish.challengeRows === 3 && finish.challengesCount === 3 && finish.coinsEarned > 0 && finish.coinsTotal === 320 + finish.coinsEarned && finish.challengeCoins >= 0 && finish.xpGained > 0 && finish.xpSaved === finish.xpAfter && finish.levelAfter >= 1 && finish.rankName.length > 3 && !finish.rankHidden && finish.rankText.includes('XP') && finish.rankText.includes('NIVEL') && finish.menuRank.includes('NV') && finish.menuRank.includes('XP') && finish.nemesisWon && finish.nemesisBonus === 120 && finish.nemesisName.length > 3 && finish.nemesisWinsSaved >= 1 && finish.subText.includes('NÉMESIS') && finish.subText.includes('🪙') && finish.subText.includes('RACHA MÁX') && finish.comboMax >= 2 && finish.nearMisses >= 1 && finish.upgradesSaved && finish.retryState === 'countdown' && finish.resultsClosed && finish.menuState === 'menu' && finish.menuVisible && finish.rivalsHidden, JSON.stringify({ state: finish.state, place: finish.place, title: finish.title, retry: finish.retryState }));
 
 // 11b) Copa del Barrio: 4 fechas, puntos, tabla persistente, campeón y nueva copa
 const cupTest = await p.evaluate(() => {

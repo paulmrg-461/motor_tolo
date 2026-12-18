@@ -1210,3 +1210,106 @@ export function makeCoinMesh() {
   m.frustumCulled = false;
   return m;
 }
+
+// ------------------------------------------------------------
+//  Rampas de salto: rampa metálica con franjas de peligro,
+//  flechas luminosas y balizas amarillas.
+// ------------------------------------------------------------
+let _rampGeo = null, _rampMat = null, _rampSideMat = null, _rampBeaconMat = null, _rampBeaconGeo = null;
+function rampDeckTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#262c38';
+  ctx.fillRect(0, 0, 128, 256);
+  // placas de metal
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 2;
+  for (let y = 0; y < 256; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(128, y); ctx.stroke(); }
+  // bordes amarillo/negro de peligro
+  for (const x0 of [0, 108]) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x0, 0, 20, 256); ctx.clip();
+    ctx.fillStyle = '#ffd23f';
+    ctx.fillRect(x0, 0, 20, 256);
+    ctx.fillStyle = '#16181d';
+    for (let i = -256; i < 256; i += 36) {
+      ctx.beginPath();
+      ctx.moveTo(x0, i); ctx.lineTo(x0 + 20, i + 18);
+      ctx.lineTo(x0 + 20, i + 36); ctx.lineTo(x0, i + 18);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+  // flechas chevron hacia adelante
+  ctx.strokeStyle = '#ffe27a';
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  for (let k = 0; k < 3; k++) {
+    const cy = 185 - k * 58;
+    ctx.globalAlpha = 0.55 + k * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(34, cy + 18); ctx.lineTo(64, cy - 12); ctx.lineTo(94, cy + 18);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+export function makeRampMesh() {
+  const H = 0.95, L = 3.9, W = 2.9;
+  if (!_rampGeo) {
+    _rampGeo = {
+      deck: new THREE.BoxGeometry(W, 0.12, L),
+      rail: new THREE.BoxGeometry(0.12, 0.14, L),
+      support: new THREE.BoxGeometry(W * 0.92, H * 0.86, 0.26),
+      brace: new THREE.BoxGeometry(0.14, 0.14, 2.2),
+      lip: new THREE.BoxGeometry(W + 0.08, 0.16, 0.16),
+    };
+    _rampBeaconGeo = new THREE.SphereGeometry(0.13, 10, 8);
+  }
+  if (!_rampMat) {
+    const tex = rampDeckTexture();
+    _rampMat = new THREE.MeshStandardMaterial({
+      map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.34,
+      roughness: 0.55, metalness: 0.35, envMapIntensity: 0.9,
+    });
+    _rampSideMat = new THREE.MeshStandardMaterial({ color: 0xffc928, roughness: 0.45, metalness: 0.45, emissive: 0x4a3200, emissiveIntensity: 0.45 });
+    _rampBeaconMat = new THREE.MeshBasicMaterial({ color: 0xfff3a8 });
+  }
+  const g = new THREE.Group();
+  const ang = Math.atan2(H, L);
+  const deck = new THREE.Mesh(_rampGeo.deck, _rampMat);
+  deck.position.set(0, H / 2 + 0.06, 0);
+  deck.rotation.x = ang;
+  g.add(deck);
+  for (const side of [-1, 1]) {
+    const rail = new THREE.Mesh(_rampGeo.rail, _rampSideMat);
+    rail.position.set(side * (W / 2 - 0.05), H / 2 + 0.16, 0);
+    rail.rotation.x = ang;
+    g.add(rail);
+    const beacon = new THREE.Mesh(_rampBeaconGeo, _rampBeaconMat.clone());
+    beacon.position.set(side * (W / 2 - 0.1), H + 0.22, -L / 2 + 0.12);
+    g.add(beacon);
+  }
+  // soporte trasero alto y travesaños
+  const support = new THREE.Mesh(_rampGeo.support, _rampSideMat);
+  support.position.set(0, (H * 0.86) / 2, -L / 2 + 0.28);
+  g.add(support);
+  for (const side of [-1, 1]) {
+    const brace = new THREE.Mesh(_rampGeo.brace, _rampSideMat);
+    brace.position.set(side * (W / 2 - 0.18), 0.35, 0.65);
+    brace.rotation.x = ang * 0.55;
+    g.add(brace);
+  }
+  const lip = new THREE.Mesh(_rampGeo.lip, _rampSideMat);
+  lip.position.set(0, H + 0.04, -L / 2 + 0.02);
+  g.add(lip);
+  g.userData.ramp = true;
+  g.userData.beacons = g.children.filter((o) => o.isMesh && o.material?.isMeshBasicMaterial);
+  g.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+  return g;
+}
