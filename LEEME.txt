@@ -82,6 +82,14 @@ FRASES DEL COMENTARISTA
   - Meta: "Por el medio, por el medio que Portilla ya no tiene remedio".
   - Palo, pavo, pepino, bocina, chancla, enfermera, golpes, KOs y mas.
 
+ELIMINACION CALLEJERA (MODO 1 JUGADOR)
+  En el menu elegi el modo ELIMINACION. Cada 30 segundos, el corredor que
+  va ultimo sale despedido de la moto y queda fuera. El HUD muestra el
+  contador ELIMINA y parpadea en los ultimos 5 segundos. Si quedas como
+  ultimo en pie, ganas (ULTIMO EN PIE); si te toca a vos, quedas eliminado.
+  Es de a 1 jugador (no usa pantalla dividida ni copa) y no guarda record
+  de tiempo de la ruta. Al elegir AMISTOSO o COPA se desactiva.
+
 COPA DEL BARRIO
   Modo campeonato de 4 fechas: MercaYork, Palo Grande, Pichinguillo y
   El Chochal. Puntos por fecha: 10-7-5-3-2-1. La tabla se guarda y se

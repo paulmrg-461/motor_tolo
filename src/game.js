@@ -22,6 +22,7 @@ const NO_INPUT = { accel: false, brake: false, steer: 0, boost: false, punchLeft
 const BOOST_MULT = 1.24;
 const BOOST_DRAIN = 30;
 const BOOST_REGEN = 7.5;
+const ELIM_INTERVAL = 30;
 
 export const BIKE_PALETTES = [
   { name: 'AUTO', auto: true },
@@ -100,6 +101,7 @@ function loadRecords(touchDefault = false) {
         bikeChoice: BIKE_MODEL_INFO.some((b) => b.id === raw.bikeChoice) ? raw.bikeChoice : 'auto',
         playerStyle: PLAYER_STYLES[raw.playerStyle] ? raw.playerStyle : 'balanced',
         localPlayers: Number.isInteger(raw.localPlayers) ? clamp(raw.localPlayers, 1, 4) : 1,
+        eliminationMode: raw.eliminationMode === true && raw.cupMode !== true,
         coins: Number.isFinite(raw.coins) ? Math.max(0, Math.floor(raw.coins)) : 0,
         upgrades: {
           engine: Number.isInteger(raw.upgrades?.engine) ? clamp(raw.upgrades.engine, 0, MAX_UPGRADE_LEVEL) : 0,
@@ -136,7 +138,7 @@ function loadRecords(touchDefault = false) {
   } catch (e) { /* noop */ }
   return {
     races: 0, wins: 0, kos: 0, best: {}, riderWins: {},
-    lastRider: 0, lastRoute: ROUTES[0].id, difficulty: 'normal', palette: 0, bikeChoice: 'auto', playerStyle: 'balanced', localPlayers: 1,
+    lastRider: 0, lastRoute: ROUTES[0].id, difficulty: 'normal', palette: 0, bikeChoice: 'auto', playerStyle: 'balanced', localPlayers: 1, eliminationMode: false,
     coins: 0, upgrades: { engine: 0, armor: 0, weapon: 0, nitro: 0 },
     settings: { music: 0.7, sfx: 0.85, voice: 0.95, subtitles: true, muted: false, autoAccel: !!touchDefault, autoAccelTouched: false },
     cups: 0, cupMode: false, cup: null, challengesDone: 0, challengeCoins: 0, xp: 0, nemesisWins: 0,
@@ -176,6 +178,9 @@ export class Game {
     this.playerStyle = PLAYER_STYLES[this.records.playerStyle] ? this.records.playerStyle : 'balanced';
     this.difficulty = this.records.difficulty || 'normal';
     this.localPlayersCount = this.input?.touchDevice ? 1 : clamp(this.records.localPlayers || 1, 1, 4);
+    this.eliminationMode = !!this.records.eliminationMode && !this.cupMode;
+    this.elimTimer = 0;
+    this.elimCount = 0;
     this.localPlayers = [];
     this.debugControlsLocal = null;
     const savedRoute = ROUTES.find((r) => r.id === this.records.lastRoute);
@@ -1301,6 +1306,8 @@ export class Game {
     this._nemesisDownByPlayer = false;
     this.nemesisBeaten = false;
     this.finalSprint = false;
+    this.elimTimer = this.eliminationMode ? ELIM_INTERVAL : 0;
+    this.elimCount = 0;
     this.prepareChallenges();
     this.cameraShake = 0;
     this._hornCd = 0;
@@ -1332,7 +1339,8 @@ export class Game {
     this.ui?.onRaceStart?.();
     this.ui?.setCountdown(3);
     this.ui?.toast?.('¡Abrance la carrera!', 'info');
-    if (this.nemesis) this.ui?.eventBanner?.(`👑 NÉMESIS: ${this.nemesis.cfg.name} · vencelo para +120 🪙 y +80 XP`, 'gold', 2200);
+    if (this.eliminationMode) this.ui?.eventBanner?.('💀 ELIMINACIÓN CALLEJERA: cada 30 s vuela el último', 'fury', 2400);
+    else if (this.nemesis) this.ui?.eventBanner?.(`👑 NÉMESIS: ${this.nemesis.cfg.name} · vencelo para +120 🪙 y +80 XP`, 'gold', 2200);
     this.audio.setVenueAmbience(this.route.id);
     this.audio.voice?.venue?.(this.route.id);
     return true;
@@ -1509,6 +1517,8 @@ export class Game {
     if (this.state !== 'menu') return false;
     on = !!on;
     if (!on && this.cup?.active) { this.cup = null; this.records.cup = null; }
+    this.eliminationMode = false;
+    this.records.eliminationMode = false;
     this.cupMode = on;
     this.records.cupMode = on;
     this.records.cup = on ? (this.cup || null) : null;
@@ -1522,6 +1532,30 @@ export class Game {
     this.saveRecords();
     this.ui?.refreshMenu?.();
     this.ui?.toast?.(on ? '🏆 COPA DEL BARRIO: 4 fechas, puntos 10-7-5-3-2-1' : '🎯 MODO AMISTOSO', 'info');
+    return true;
+  }
+
+  setEliminationMode(on) {
+    if (this.state !== 'menu') return false;
+    on = !!on;
+    if (on) {
+      // La eliminación es de un jugador: sale de copa y de pantalla dividida
+      this.cupMode = false;
+      this.records.cupMode = false;
+      this.cup = null;
+      this.records.cup = null;
+    }
+    this.eliminationMode = on;
+    this.records.eliminationMode = on;
+    if (on && (this.localPlayersCount || 1) > 1) {
+      this.localPlayersCount = 1;
+      this.records.localPlayers = 1;
+      this.setupRacers();
+      this.setMenuVisibility();
+    }
+    this.saveRecords();
+    this.ui?.refreshMenu?.();
+    this.ui?.toast?.(on ? '💀 ELIMINACIÓN CALLEJERA: cada 30 s vuela el último' : '🎯 MODO AMISTOSO', 'info');
     return true;
   }
 
@@ -1601,7 +1635,7 @@ export class Game {
   }
 
   setLocalPlayers(count) {
-    if (this.state !== 'menu' || this.cupMode) return false;
+    if (this.state !== 'menu' || this.cupMode || this.eliminationMode) return false;
     const touch = !!this.input?.touchDevice;
     const n = touch ? 1 : clamp(Math.floor(Number(count) || 1), 1, 4);
     this.localPlayersCount = n;
@@ -1867,6 +1901,8 @@ export class Game {
     // tramos de la ruta larga
     this.updateCheckpoints();
     this.updateFinalSprint();
+    // modo eliminación callejera
+    if (this.eliminationMode) this.updateElimination(dt);
     // posiciones y meta
     this.updateRanks();
     this.checkRaceContext(dt);
@@ -3188,6 +3224,42 @@ export class Game {
     }
   }
 
+  updateElimination(dt) {
+    if (!this.eliminationMode || this.state !== 'race') return;
+    const alive = this.racers.filter((r) => !r.finished && !r.crashed && !r.dead);
+    if (alive.length <= 1) {
+      if (alive.length === 1 && alive[0].isPlayer) this.finishRace(alive[0]);
+      return;
+    }
+    this.elimTimer = Math.max(0, (this.elimTimer ?? ELIM_INTERVAL) - dt);
+    if (this.elimTimer <= 0) {
+      this.elimTimer = ELIM_INTERVAL;
+      this.eliminateLast();
+    }
+  }
+
+  eliminateLast() {
+    if (!this.eliminationMode || this.state !== 'race') return null;
+    const alive = this.racers.filter((r) => !r.finished && !r.crashed && !r.dead);
+    if (alive.length <= 1) return null;
+    alive.sort((a, b) => b.distance - a.distance);
+    const victim = alive[alive.length - 1];
+    this.elimCount = (this.elimCount || 0) + 1;
+    victim.potholeCd = 0; victim.invuln = 0; victim.carCd = 0;
+    this.crashRacer(victim, null, { lethal: true, heavy: true });
+    if (victim.isPlayer) {
+      this.ui?.eventBanner?.('💀 ¡ÚLTIMO PUESTO! QUEDÁS FUERA', 'fury', 2300);
+      this.audio.commentKill?.(victim.cfg.full, 'La eliminación', this.time);
+    } else {
+      this.ui?.eventBanner?.(`💀 ¡${(victim.cfg.short || victim.cfg.name).toUpperCase()} ELIMINADO!`, 'fury', 2200);
+      this.ui?.toast?.(`☠️ ${victim.cfg.name} voló por ir último`, 'danger');
+      this.audio.commentKill?.(victim.cfg.full, 'La eliminación', this.time);
+    }
+    const rest = this.racers.filter((r) => !r.finished && !r.crashed && !r.dead);
+    if (rest.length === 1 && rest[0].isPlayer) this.finishRace(rest[0]);
+    return victim;
+  }
+
   checkFinish() {
     for (const r of this.racers) {
       if (r.finished || r.crashed) continue;
@@ -3246,7 +3318,7 @@ export class Game {
     this._resultTimer = 0.7;
     this._resultShown = false;
     const prevBest = this.records.best?.[this.routeId];
-    const newRecord = !eliminated && (!prevBest || this.raceTime < prevBest.time);
+    const newRecord = !eliminated && !this.eliminationMode && (!prevBest || this.raceTime < prevBest.time);
     this.records.races = (this.records.races || 0) + 1;
     if (place === 1 && !eliminated) {
       this.records.wins = (this.records.wins || 0) + 1;
@@ -3332,6 +3404,8 @@ export class Game {
         localIdx: r.localIdx ?? -1,
       })),
       localCount: this.localPlayers?.length || 1,
+      elimination: !!this.eliminationMode,
+      elimCount: this.elimCount || 0,
     };
     // Copa del Barrio: puntos por fecha y tabla general
     if (this.cupMode && this.cup?.active) {
@@ -3465,6 +3539,9 @@ export class Game {
       rutaCoins: this.stats.rutaCoins || 0,
       coinPickups: this.stats.coinPickups || 0,
       finalSprint: !!this.finalSprint,
+      elimination: !!this.eliminationMode,
+      elimTimer: this.elimTimer || 0,
+      elimCount: this.elimCount || 0,
       nemesis: this.nemesis ? {
         name: this.nemesis.cfg.name, short: this.nemesis.cfg.name.split(' ')[0],
         rank: this.nemesis.rank, dead: !!this.nemesis.dead, crashed: !!this.nemesis.crashed,

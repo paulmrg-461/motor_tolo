@@ -62,7 +62,7 @@ export class UI {
       speedNum: $('speedNum'), hpFill: $('hpFill'), shieldFill: $('shieldFill'), hpText: $('hpText'),
       nitroFill: $('nitroFill'), weaponIcon: $('weaponIcon'), weaponName: $('weaponName'), weaponUses: $('weaponUses'),
       chargeMeter: $('chargeMeter'), chargeFill: $('chargeFill'), chargeLabel: $('chargeLabel'), chargePct: $('chargePct'),
-      distLeft: $('distLeft'), hudPos: $('hudPos'), hudTime: $('hudTime'), hudRoute: $('hudRoute'), hudHeat: $('hudHeat'),
+      distLeft: $('distLeft'), hudPos: $('hudPos'), hudTime: $('hudTime'), hudRoute: $('hudRoute'), hudHeat: $('hudHeat'), hudElim: $('hudElim'),
       riderCard: $('riderCard'), paletteRow: $('paletteRow'), routeTabs: $('routeTabs'),
       riderQuick: $('riderQuick'), riderCount: $('riderCount'),
       routeInfo: $('routeInfo'), diffRow: $('diffRow'), diffDesc: $('diffDesc'), muteBtn: $('muteBtn'),
@@ -134,6 +134,7 @@ export class UI {
     }
     click('modeFriendly', () => g.setCupMode(false));
     click('modeCup', () => g.setCupMode(true));
+    click('modeElim', () => g.setEliminationMode(true));
     this.el.cupInfo?.addEventListener('click', (e) => {
       if (e.target.closest('#abandonCupBtn')) {
         g.audio.unlock();
@@ -418,10 +419,14 @@ export class UI {
   renderCupMode() {
     const g = this.game;
     const cup = g.cup?.active ? g.cup : null;
+    const elim = !!g.eliminationMode;
     this.el.menu?.classList.toggle('cup-mode', !!g.cupMode);
-    const mf = $('modeFriendly'), mc = $('modeCup');
-    if (mf) mf.classList.toggle('active', !g.cupMode);
+    const menuWrap = this.el.menu?.querySelector('.menu-wrap');
+    if (menuWrap) menuWrap.classList.toggle('elim-mode', elim);
+    const mf = $('modeFriendly'), mc = $('modeCup'), me = $('modeElim');
+    if (mf) mf.classList.toggle('active', !g.cupMode && !elim);
     if (mc) mc.classList.toggle('active', !!g.cupMode);
+    if (me) me.classList.toggle('active', elim);
     const setDis = (el, dis) => { if (el) el.disabled = !!dis; };
     setDis($('riderPrev'), !!cup);
     setDis($('riderNext'), !!cup);
@@ -433,9 +438,19 @@ export class UI {
     if (this.el.startBtn) {
       this.el.startBtn.innerHTML = cup
         ? `🏆 CONTINUAR COPA · FECHA ${cup.stage + 1}/${cup.totalStages || CUP_ROUTES.length} <small>ENTER</small>`
-        : g.cupMode ? '🏆 ¡ARRANCÁ LA COPA! <small>ENTER</small>' : '🔥 ¡ARRIBA AL ASFALTO! <small>ENTER</small>';
+        : g.cupMode ? '🏆 ¡ARRANCÁ LA COPA! <small>ENTER</small>'
+          : elim ? '💀 ¡ARRANCÁ LA ELIMINACIÓN! <small>ENTER</small>'
+            : '🔥 ¡ARRIBA AL ASFALTO! <small>ENTER</small>';
     }
     if (!this.el.cupInfo) return;
+    if (elim) {
+      this.el.cupInfo.classList.remove('hidden');
+      this.el.cupInfo.innerHTML = `
+        <div class="cup-head">💀 ELIMINACIÓN CALLEJERA <span>CADA 30 s · 1 JUGADOR</span></div>
+        <div class="cup-track">El último de la carrera vuela por los aires. Si quedás último en pie, ganás.</div>
+        <div class="cup-note">Modo de a 1 jugador (sin pantalla dividida ni copa). No guarda récord de tiempo de la ruta.</div>`;
+      return;
+    }
     if (!g.cupMode) {
       this.el.cupInfo.classList.add('hidden');
       this.el.cupInfo.innerHTML = '';
@@ -505,7 +520,7 @@ export class UI {
       this.el.splitBtns.querySelectorAll('[data-split]').forEach((b) => {
         const val = Number(b.dataset.split);
         b.classList.toggle('active', val === n);
-        b.disabled = !!g.cupMode;
+        b.disabled = !!(g.cupMode || g.eliminationMode);
       });
     }
     const wrap = this.el.menu?.querySelector('.menu-wrap');
@@ -521,7 +536,7 @@ export class UI {
         this.el.splitInfo.innerHTML = `${rows}<span class="si-note">🎮 Mandos: cada mando conectado maneja un jugador (1° = P1, 2° = P2…). En Android se juega de a 1.</span>`;
       }
     }
-    if (!g.cupMode && this.el.startBtn) {
+    if (!g.cupMode && !g.eliminationMode && this.el.startBtn) {
       this.el.startBtn.innerHTML = n > 1
         ? `🔥 ¡ARRIBA AL ASFALTO! · ${n} JUGADORES <small>ENTER</small>`
         : '🔥 ¡ARRIBA AL ASFALTO! <small>ENTER</small>';
@@ -796,6 +811,7 @@ export class UI {
     this.el.subtitle.classList.add('hidden');
     this.el.toastLayer.innerHTML = '';
     if (this.el.hudHeat) { this.el.hudHeat.classList.add('hidden'); this.el.hudHeat.classList.remove('active'); }
+    this.el.hudElim?.classList.add('hidden');
     this.el.speedFx?.classList.remove('fast', 'boost');
     this.el.comboTag?.classList.add('hidden');
     this.el.draftHint?.classList.add('hidden');
@@ -839,6 +855,7 @@ export class UI {
     this.el.challengeHud?.classList.add('hidden');
     this.el.driftTag?.classList.add('hidden');
     this.el.airTag?.classList.add('hidden');
+    this.el.hudElim?.classList.add('hidden');
     this.el.progressWrap?.classList.remove('flash');
     this._clearEventBanner();
     document.body.classList.remove('racing', 'fury', 'final-sprint');
@@ -916,9 +933,15 @@ export class UI {
     } else if (cup) {
       kicker = `COPA DEL BARRIO · FECHA ${cup.stage + 1}/${cup.totalStages}`;
     }
+    if (res.elimination && !res.eliminated) {
+      title = '👑 ¡ÚLTIMO EN PIE!';
+      kicker = 'ELIMINACIÓN CALLEJERA · GANASTE';
+    } else if (res.elimination && res.eliminated) {
+      kicker = 'ELIMINACIÓN CALLEJERA · QUEDASTE FUERA';
+    }
     $('resultsTitle').textContent = title;
     $('resultsKicker').textContent = kicker;
-    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙${res.rutaCoins ? ` <span style="color:#ffe28a">(incluye +${res.rutaCoins} 🪙 de ${res.coinPickups || 0} monedas en ruta)</span>` : ''}` : ''}${res.comboMax || res.nearMisses || res.jumps || res.nitroPads ? `<br><span style="color:#9fe7ff">RACHA MÁX x${res.comboMax || 0} · ROCES ${res.nearMisses || 0}${res.furyCount ? ` · 🔥 FURIA x${res.furyCount}` : ''}${res.jumps ? ` · 🛫 SALTOS ${res.jumps} · MEJOR AIRE ${(res.bestAir || 0).toFixed(1)} m` : ''}${res.nitroPads ? ` · ⚡ PLACAS ${res.nitroPads}` : ''}</span>` : ''}${res.nemesis ? `<br><span style="color:${res.nemesis.beaten ? '#ffe28a' : '#ff9d8b'}">👑 ${res.nemesis.beaten ? `NÉMESIS VENCIDO: ${res.nemesis.name} · +${res.nemesisBonus} 🪙 · +${res.nemesisXp} XP` : `EL NÉMESIS ${res.nemesis.name} TE GANÓ`}</span>` : ''}`;
+    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙${res.rutaCoins ? ` <span style="color:#ffe28a">(incluye +${res.rutaCoins} 🪙 de ${res.coinPickups || 0} monedas en ruta)</span>` : ''}` : ''}${res.comboMax || res.nearMisses || res.jumps || res.nitroPads ? `<br><span style="color:#9fe7ff">RACHA MÁX x${res.comboMax || 0} · ROCES ${res.nearMisses || 0}${res.furyCount ? ` · 🔥 FURIA x${res.furyCount}` : ''}${res.jumps ? ` · 🛫 SALTOS ${res.jumps} · MEJOR AIRE ${(res.bestAir || 0).toFixed(1)} m` : ''}${res.nitroPads ? ` · ⚡ PLACAS ${res.nitroPads}` : ''}</span>` : ''}${res.elimination ? `<br><span style="color:#ffb37a">💀 ELIMINACIÓN CALLEJERA · ${res.eliminated ? 'QUEDASTE FUERA' : 'ÚLTIMO EN PIE'} · ${res.elimCount || 0} ELIMINADOS</span>` : ''}${res.nemesis ? `<br><span style="color:${res.nemesis.beaten ? '#ffe28a' : '#ff9d8b'}">👑 ${res.nemesis.beaten ? `NÉMESIS VENCIDO: ${res.nemesis.name} · +${res.nemesisBonus} 🪙 · +${res.nemesisXp} XP` : `EL NÉMESIS ${res.nemesis.name} TE GANÓ`}</span>` : ''}`;
     const rr = this.el.resultsRank || $('resultsRank');
     if (rr) {
       if (res.xpGained) {
@@ -999,6 +1022,7 @@ export class UI {
       <div class="help-tip"><b>🎯 RETOS DEL BARRIO:</b> cada carrera trae 3 retos (combate, habilidad y meta) con recompensa en monedas. Progresan en el HUD y se cobran al cruzar la meta; también los ves en el menú y en resultados.</div>
       <div class="help-tip"><b>🪙 MONEDAS, SPRINT Y NITRO:</b> juntá las <b>monedas doradas</b> en líneas y arcos sobre la ruta: cada una suma +2 🪙 al premio final y +2 de nitro (el HUD muestra el contador). Al 92% de la ruta se dispara el <b>🔥 SPRINT FINAL</b>: +25 de nitro, aviso en pantalla y los rivales aprietan el acelerador. En el Taller podés mejorar también el <b>🔥 Nitro</b> (+12% recarga y -5% gasto por nivel).</div>
       <div class="help-tip"><b>👥 PANTALLA DIVIDIDA (PC / Linux / Windows):</b> en el menú, en <b>PANTALLA DIVIDIDA</b>, elegí <b>2, 3 o 4 jugadores</b> (la moto acelera con <b>W</b>/<b>↑</b>/<b>I</b>/<b>NUMPAD 8</b>). <b>P1:</b> W A S D · Q/E golpe · ESPACIO nitro · F bocina. <b>P2:</b> flechas · , y . golpe · SHIFT DER nitro · / bocina. <b>P3:</b> I/K acelerar-frenar, J/L girar · U/O golpe · Y nitro · H bocina. <b>P4:</b> NUMPAD 8/5/4/6 · 7/9 golpe · 0 nitro · + bocina. También podés conectar <b>mandos</b>: cada mando maneja un jugador en orden (1° = P1, 2° = P2…). La carrera termina cuando todos los jugadores locales cruzan la meta o quedan eliminados.</div>
+      <div class="help-tip"><b>💀 ELIMINACIÓN CALLEJERA:</b> modo de 1 jugador. Cada <b>30 segundos</b> el corredor que va <b>último</b> sale despedido de la moto y queda fuera; el contador aparece en el HUD (💀 ELIMINA). Si sos el <b>último en pie</b> ganás la prueba; si quedás último, quedás eliminado. No guarda récord de tiempo de la ruta y no se combina con copa ni pantalla dividida.</div>
       <div class="help-tip"><b>🎭 ESTILOS DE PILOTO:</b> en el garaje elegí tu estilo (se aplica también a todos los jugadores locales en pantalla dividida). <b>⚖️ Equilibrado:</b> base. <b>💨 Velocista:</b> +15% recarga de nitro y +5% punta con nitro. <b>👊 Matón:</b> +12% daño, +8% aguante y -8% daño recibido. <b>🛫 Acróbata:</b> +15% altura en rampas, +25% nitro al aterrizar y más control en el aire.</div>
       <div class="help-tip"><b>⚡ PLACAS DE NITRO:</b> las almohadillas azules con flechas que brillan sobre el carril te dan un <b>impulso automático de nitro</b> durante ~1 segundo, +34 de nitro y un empujón de velocidad. Sirven para encadenar con rampas, adelantar o escapar de La Tomba; también avanza el reto de placas de nitro.</div>
       <div class="help-tip"><b>🛫 RAMPA Y SALTO:</b> en la ruta aparecen <b>rampas amarillas con flechas</b> y balizas. Pasá por encima a buena velocidad para <b>volar</b>: mientras estás en el aire <b>saltás baches y autos</b>, tenés menos control y al aterrizar limpio ganás <b>+NITRO</b>, XP extra y avanza el reto de saltos. ¡Podés encadenar saltos!</div>
@@ -1204,6 +1228,12 @@ export class UI {
       }
     }
     this.el.hudTime.textContent = formatTime(game.raceTime);
+    if (this.el.hudElim) {
+      const showElim = !!h.elimination && (h.state === 'race' || h.state === 'countdown');
+      this.el.hudElim.classList.toggle('hidden', !showElim);
+      this.el.hudElim.classList.toggle('urgent', showElim && h.state === 'race' && (h.elimTimer || 0) <= 5);
+      if (showElim) this.el.hudElim.textContent = `💀 ELIMINA ${Math.max(0, h.elimTimer || 0).toFixed(0)}s`;
+    }
     this.el.hudRoute.textContent = `${h.route.name} · ${DIFFICULTIES[game.difficulty].label} · T${h.tramo || 1}/4${h.finalSprint ? ' · 🔥 SPRINT' : ''}`;
     if (this.el.hudCoins) this.el.hudCoins.textContent = `🪙 ${h.rutaCoins || 0}`;
     document.body.classList.toggle('final-sprint', h.state === 'race' && !!h.finalSprint);

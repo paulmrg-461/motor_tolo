@@ -1772,6 +1772,93 @@ check('Copa: puntos por fecha, tabla persistente y siguiente fecha', cupFirst.st
 check('Copa: cuarta fecha corona campeón, suma copa y permite nueva copa', cupLast.stageNum === 3 && cupLast.route === 'elchochal' && cupLast.complete && cupLast.champion && cupLast.cupsDelta === 1 && cupLast.title.includes('CAMPEÓN DE LA COPA') && cupLast.kicker.includes('4 FECHAS') && cupLast.cupBlock.includes('CAMPEÓN') && cupLast.retry.includes('NUEVA COPA') && cupLast.newCupState === 'countdown' && cupLast.newCupStage === 0 && cupLast.newCupActive && cupLast.newCupRoute === 'mercayork', JSON.stringify({ last: { route: cupLast.route, title: cupLast.title, cupsDelta: cupLast.cupsDelta, newStage: cupLast.newCupStage } }));
 check('Copa: abandonar desbloquea garaje y vuelve a amistoso', cupTest.afterAbandon.cup === null && cupTest.afterAbandon.mode === false && cupTest.afterAbandon.savedCup === null && cupTest.afterAbandon.startLabel.includes('ARRIBA AL ASFALTO') && cupTest.afterAbandon.riderUnlocked && cupTest.afterAbandon.cupInfoHidden, JSON.stringify(cupTest.afterAbandon));
 
+// 11c) Modo ELIMINACIÓN CALLEJERA: cada 30 s vuela el último; último en pie gana
+const elimTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, ui = T.ui;
+  g.toMenu(); g.selectRoute('mercayork');
+  document.getElementById('modeElim').click();
+  const menu = {
+    elim: g.eliminationMode, cup: g.cupMode,
+    saved: JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}').eliminationMode,
+    info: document.getElementById('cupInfo').textContent.replace(/\s+/g, ' ').trim(),
+    infoHidden: document.getElementById('cupInfo').classList.contains('hidden'),
+    start: document.getElementById('startBtn').textContent,
+    active: document.getElementById('modeElim').classList.contains('active'),
+    friendlyActive: document.getElementById('modeFriendly').classList.contains('active'),
+    splitDisabled: document.querySelector('#splitBtns [data-split="2"]').disabled,
+  };
+  const ctrl = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  g.debugControls = null; g.debugControlsLocal = null;
+  g.startRace(); g.state = 'race';
+  document.getElementById('countdown')?.classList.add('hidden');
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+  for (const r of g.ramps) { r.active = false; r.mesh.visible = false; }
+  for (const p of g.nitroPads) { p.active = false; p.mesh.visible = false; }
+  const ais = g.racers.filter((r) => !r.isPlayer);
+  g.player.distance = 900; g.player.speed = 26; g.player.x = 0; g.player.crashed = false; g.player.dead = false;
+  ais.forEach((r, i) => { r.crashed = false; r.dead = false; r.eliminated = false; r.distance = 400 + i * 30; r.speed = 20; r.x = (i - 2) * 2.5; });
+  g.elimTimer = 12;
+  ui.updateHUD(g);
+  const chip = {
+    hidden: document.getElementById('hudElim').classList.contains('hidden'),
+    text: document.getElementById('hudElim').textContent,
+    urgent: document.getElementById('hudElim').classList.contains('urgent'),
+  };
+  const victim = ais[0];
+  g.elimTimer = 0.01; g.elimCount = 0;
+  g.updateRace(0.02, ctrl);
+  const afterAi = {
+    victimDead: victim.dead, victimCrashed: victim.crashed,
+    elimCount: g.elimCount, timer: Math.round(g.elimTimer), state: g.state,
+    banner: ui.lastEvent?.text || '',
+    alive: g.racers.filter((r) => !r.dead && !r.crashed && !r.finished).length,
+  };
+  // Ahora el jugador queda último y es eliminado
+  g.player.distance = 50; g.player.crashed = false; g.player.dead = false; g.player.eliminated = false; g.player.invuln = 0;
+  g.elimTimer = 0.01;
+  g.updateRace(0.02, ctrl);
+  const deadNow = { dead: g.player.dead, crashed: g.player.crashed, eliminated: g.player.eliminated, state: g.state, elimCount: g.elimCount, banner: ui.lastEvent?.text || '' };
+  for (let i = 0; i < 50 && g.state === 'race'; i++) g.updateRace(0.05, ctrl);
+  const defeat = {
+    state: g.state, results: !!g.results, eliminated: !!g.results?.eliminated,
+    elimination: !!g.results?.elimination, emCount: g.results?.elimCount || 0,
+  };
+  if (g.results) ui.showResults(g.results);
+  const defeatUi = { title: document.getElementById('resultsTitle').textContent, kicker: document.getElementById('resultsKicker').textContent, sub: document.getElementById('resultsSub').textContent };
+  // Caso último en pie: todos los rivales caídos y el jugador gana
+  g.toMenu(); g.startRace(); g.state = 'race';
+  document.getElementById('countdown')?.classList.add('hidden');
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+  for (const r of g.ramps) { r.active = false; r.mesh.visible = false; }
+  for (const p of g.nitroPads) { p.active = false; p.mesh.visible = false; }
+  const bestBefore = JSON.stringify(g.records.best);
+  for (const r of g.racers) if (!r.isPlayer) { r.crashed = true; r.dead = true; r.eliminated = false; r.deadT = 0; }
+  g.player.crashed = false; g.player.dead = false; g.player.finished = false; g.player.distance = 500; g.player.speed = 25; g.elimCount = 4;
+  g.updateRace(0.02, ctrl);
+  const win = {
+    state: g.state, results: !!g.results, place: g.results?.place, eliminated: !!g.results?.eliminated,
+    elimination: !!g.results?.elimination, newRecord: !!g.results?.newRecord,
+    bestSame: JSON.stringify(g.records.best) === bestBefore, emCount: g.results?.elimCount || 0,
+  };
+  if (g.results) ui.showResults(g.results);
+  const winUi = { title: document.getElementById('resultsTitle').textContent, kicker: document.getElementById('resultsKicker').textContent, sub: document.getElementById('resultsSub').textContent };
+  // Restaurar modo amistoso para las pruebas siguientes
+  g.toMenu(); g.setCupMode(false); ui.refreshMenu(); g.selectRoute('mercayork');
+  return {
+    menu, chip, afterAi, deadNow, defeat, defeatUi, win, winUi,
+    restored: {
+      elim: g.eliminationMode, cup: g.cupMode,
+      friendlyActive: document.getElementById('modeFriendly').classList.contains('active'),
+      splitEnabled: !document.querySelector('#splitBtns [data-split="2"]').disabled,
+      savedElim: JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}').eliminationMode,
+      infoHidden: document.getElementById('cupInfo').classList.contains('hidden'),
+    },
+  };
+});
+check('eliminación callejera: entrada en menú, HUD, último vuela, derrota del jugador y victoria de último en pie', elimTest.menu.elim && !elimTest.menu.cup && elimTest.menu.saved === true && !elimTest.menu.infoHidden && elimTest.menu.info.includes('ELIMINACIÓN CALLEJERA') && elimTest.menu.info.includes('30 s') && elimTest.menu.start.includes('ELIMINACIÓN') && elimTest.menu.active && !elimTest.menu.friendlyActive && elimTest.menu.splitDisabled && !elimTest.chip.hidden && elimTest.chip.text.includes('ELIMINA 12s') && elimTest.afterAi.victimDead && elimTest.afterAi.victimCrashed && elimTest.afterAi.elimCount === 1 && elimTest.afterAi.timer === 30 && elimTest.afterAi.state === 'race' && elimTest.afterAi.banner.includes('ELIMINADO') && elimTest.afterAi.alive === 5 && elimTest.deadNow.dead && elimTest.deadNow.crashed && elimTest.deadNow.eliminated && elimTest.deadNow.banner.includes('QUEDÁS FUERA') && elimTest.defeat.state === 'finished' && elimTest.defeat.results && elimTest.defeat.eliminated && elimTest.defeat.elimination && elimTest.defeat.emCount === 2 && elimTest.defeatUi.title.includes('ELIMINADO') && elimTest.defeatUi.kicker.includes('ELIMINACIÓN') && elimTest.defeatUi.sub.includes('QUEDASTE FUERA') && elimTest.win.state === 'finished' && elimTest.win.results && elimTest.win.place === 1 && !elimTest.win.eliminated && elimTest.win.elimination && !elimTest.win.newRecord && elimTest.win.bestSame && elimTest.win.emCount === 4 && elimTest.winUi.title.includes('ÚLTIMO EN PIE') && elimTest.winUi.kicker.includes('GANASTE') && elimTest.winUi.sub.includes('ÚLTIMO EN PIE') && !elimTest.restored.elim && !elimTest.restored.cup && elimTest.restored.friendlyActive && elimTest.restored.splitEnabled && elimTest.restored.savedElim === false && elimTest.restored.infoHidden, JSON.stringify(elimTest));
+
 // 12) Ruta nocturna y lluviosa se construyen sin errores
 const routes = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game;
