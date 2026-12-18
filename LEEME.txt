@@ -173,6 +173,17 @@ BARRIO 3D (MAPA INTERACTIVO)
   (Shift = correr), arrastrar para mirar, D-pad en pantalla tactil y
   colisiones con los edificios.
 
+LARGADA PERFECTA Y LUCES DE SALIDA
+  En la cuenta regresiva se encienden luces de semaforo: 1, 2 y 3 rojas y
+  verde en el ¡YA!. Si esperas y aceleras en el ultimo ~0.7 s antes del
+  ¡YA!, haces LARGADA PERFECTA: +30 de nitro, turbo automatico de ~1.5 s,
+  chispas y aviso. Si aceleras desde el principio, la largada es normal.
+
+EMBESTIDA CON NITRO
+  Si chocas a un rival con el NITRO encendido y le sacas mas de ~6 m/s,
+  lo embestis: dano extra (4 a 22), tambaque, chispas cian, combo y avance
+  del reto de embestidas con nitro. Sin nitro, el choque solo empuja.
+
 PLACAS DE NITRO
   En los carriles hay almohadillas azules con flechas chevron y balizas que
   laten. Al pasar por encima te dan +34 de nitro y un impulso automatico de

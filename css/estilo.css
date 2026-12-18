@@ -160,6 +160,20 @@ button { font-family: inherit; cursor: pointer; border: 0; }
 body.touch-mode .draft-hint { top: max(96px, calc(env(safe-area-inset-top) + 92px)); }
 body.touch-mode .combo-tag { bottom: auto; top: max(156px, calc(env(safe-area-inset-top) + 150px)); left: 10px; font-size: 13px; }
 
+#startLights {
+  position: absolute; left: 50%; top: 19%; transform: translateX(-50%); z-index: 13; pointer-events: none;
+  display: flex; gap: 12px; padding: 10px 16px; border-radius: 99px;
+  background: rgba(6,10,18,0.78); border: 1px solid rgba(255,255,255,0.2);
+  box-shadow: 0 10px 26px rgba(0,0,0,0.45);
+}
+#startLights i {
+  display: block; width: 22px; height: 22px; border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #3a2020, #170b0b);
+  border: 2px solid rgba(255,255,255,0.22); transition: background 0.12s, box-shadow 0.12s;
+}
+#startLights i.on { background: radial-gradient(circle at 36% 30%, #ffb0a6, #ff3b30 55%, #8f0c08); border-color: #ffb3aa; box-shadow: 0 0 16px rgba(255,60,48,0.9); }
+#startLights.go i, #startLights.go i.on { background: radial-gradient(circle at 36% 30%, #d6ffe4, #22c55e 55%, #0a6b2e); border-color: #b7ffcb; box-shadow: 0 0 18px rgba(73,227,122,0.95); }
+body.touch-mode #startLights { top: 27%; }
 #countdown {
   position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
   font-family: 'Arial Black', Impact, sans-serif; font-style: italic; font-size: clamp(100px, 21vw, 240px);

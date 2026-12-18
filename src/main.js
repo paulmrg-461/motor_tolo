@@ -51,6 +51,7 @@ const LOADING_TIPS = [
   'Los golpes seguidos arman racha x2…x9 y suman más monedas.',
   'Las rampas amarillas te hacen volar: saltá baches y autos y aterrizá para ganar nitro.',
   'Pisá las placas azules con flechas: te dan nitro y un impulso automático para adelantar.',
+  'Largada perfecta: esperá las 3 luces rojas y acelerá justo antes del ¡YA! para salir con turbo.',
   'En PC, Linux y Windows podés jugar de a 2, 3 o 4 en PANTALLA DIVIDIDA desde el menú.',
   'En el taller mejorás motor, carrocería, mano dura y nitro con monedas.',
   'Si subís el calor con KOs, La Tomba sale a perseguirte.',

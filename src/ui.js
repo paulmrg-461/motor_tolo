@@ -56,7 +56,7 @@ export class UI {
       loading: $('loading'), menu: $('menu'), hud: $('hud'),
       pauseModal: $('pauseModal'), resultsModal: $('resultsModal'),
       helpModal: $('helpModal'), recordsModal: $('recordsModal'),
-      countdown: $('countdown'), subtitle: $('subtitle'), crashBanner: $('crashBanner'),
+      countdown: $('countdown'), startLights: $('startLights'), subtitle: $('subtitle'), crashBanner: $('crashBanner'),
       crashTimer: $('crashTimer'), crashMsg: $('crashMsg'), crashUnit: $('crashUnit'), toastLayer: $('toastLayer'),
       leaderList: $('leaderList'), progressMarkers: $('progressMarkers'), progressFill: $('progressFill'),
       speedNum: $('speedNum'), hpFill: $('hpFill'), shieldFill: $('shieldFill'), hpText: $('hpText'),
@@ -856,6 +856,9 @@ export class UI {
     this.el.driftTag?.classList.add('hidden');
     this.el.airTag?.classList.add('hidden');
     this.el.hudElim?.classList.add('hidden');
+    clearTimeout(this._lightsTimer);
+    this.el.startLights?.classList.add('hidden');
+    this.el.startLights?.classList.remove('go');
     this.el.progressWrap?.classList.remove('flash');
     this._clearEventBanner();
     document.body.classList.remove('racing', 'fury', 'final-sprint');
@@ -867,6 +870,24 @@ export class UI {
     const el = this.el.countdown;
     if (!el) return;
     clearTimeout(this._countdownTimer);
+    const lights = this.el.startLights || $('startLights');
+    if (lights) {
+      clearTimeout(this._lightsTimer);
+      const racing = this.game.state === 'countdown' || this.game.state === 'race';
+      lights.classList.remove('go');
+      if (!racing) {
+        lights.classList.add('hidden');
+      } else {
+        lights.classList.remove('hidden');
+        const lit = n > 0 ? Math.max(1, 4 - n) : 3;
+        lights.querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', i < lit));
+        if (n <= 0) {
+          lights.classList.add('go');
+          lights.querySelectorAll('i').forEach((d) => d.classList.add('on'));
+          this._lightsTimer = setTimeout(() => lights.classList.add('hidden'), 800);
+        }
+      }
+    }
     el.classList.remove('pop');
     void el.offsetWidth;
     el.classList.add('pop');
@@ -941,7 +962,7 @@ export class UI {
     }
     $('resultsTitle').textContent = title;
     $('resultsKicker').textContent = kicker;
-    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙${res.rutaCoins ? ` <span style="color:#ffe28a">(incluye +${res.rutaCoins} 🪙 de ${res.coinPickups || 0} monedas en ruta)</span>` : ''}` : ''}${res.comboMax || res.nearMisses || res.jumps || res.nitroPads ? `<br><span style="color:#9fe7ff">RACHA MÁX x${res.comboMax || 0} · ROCES ${res.nearMisses || 0}${res.furyCount ? ` · 🔥 FURIA x${res.furyCount}` : ''}${res.jumps ? ` · 🛫 SALTOS ${res.jumps} · MEJOR AIRE ${(res.bestAir || 0).toFixed(1)} m` : ''}${res.nitroPads ? ` · ⚡ PLACAS ${res.nitroPads}` : ''}</span>` : ''}${res.elimination ? `<br><span style="color:#ffb37a">💀 ELIMINACIÓN CALLEJERA · ${res.eliminated ? 'QUEDASTE FUERA' : 'ÚLTIMO EN PIE'} · ${res.elimCount || 0} ELIMINADOS</span>` : ''}${res.nemesis ? `<br><span style="color:${res.nemesis.beaten ? '#ffe28a' : '#ff9d8b'}">👑 ${res.nemesis.beaten ? `NÉMESIS VENCIDO: ${res.nemesis.name} · +${res.nemesisBonus} 🪙 · +${res.nemesisXp} XP` : `EL NÉMESIS ${res.nemesis.name} TE GANÓ`}</span>` : ''}`;
+    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙${res.rutaCoins ? ` <span style="color:#ffe28a">(incluye +${res.rutaCoins} 🪙 de ${res.coinPickups || 0} monedas en ruta)</span>` : ''}` : ''}${res.comboMax || res.nearMisses || res.jumps || res.nitroPads || res.rams || res.perfectStarts ? `<br><span style="color:#9fe7ff">RACHA MÁX x${res.comboMax || 0} · ROCES ${res.nearMisses || 0}${res.furyCount ? ` · 🔥 FURIA x${res.furyCount}` : ''}${res.jumps ? ` · 🛫 SALTOS ${res.jumps} · MEJOR AIRE ${(res.bestAir || 0).toFixed(1)} m` : ''}${res.nitroPads ? ` · ⚡ PLACAS ${res.nitroPads}` : ''}${res.rams ? ` · 💥 EMBESTIDAS ${res.rams}` : ''}${res.perfectStarts ? ' · 🟢 LARGADA PERFECTA' : ''}</span>` : ''}${res.elimination ? `<br><span style="color:#ffb37a">💀 ELIMINACIÓN CALLEJERA · ${res.eliminated ? 'QUEDASTE FUERA' : 'ÚLTIMO EN PIE'} · ${res.elimCount || 0} ELIMINADOS</span>` : ''}${res.nemesis ? `<br><span style="color:${res.nemesis.beaten ? '#ffe28a' : '#ff9d8b'}">👑 ${res.nemesis.beaten ? `NÉMESIS VENCIDO: ${res.nemesis.name} · +${res.nemesisBonus} 🪙 · +${res.nemesisXp} XP` : `EL NÉMESIS ${res.nemesis.name} TE GANÓ`}</span>` : ''}`;
     const rr = this.el.resultsRank || $('resultsRank');
     if (rr) {
       if (res.xpGained) {
@@ -1024,6 +1045,7 @@ export class UI {
       <div class="help-tip"><b>👥 PANTALLA DIVIDIDA (PC / Linux / Windows):</b> en el menú, en <b>PANTALLA DIVIDIDA</b>, elegí <b>2, 3 o 4 jugadores</b> (la moto acelera con <b>W</b>/<b>↑</b>/<b>I</b>/<b>NUMPAD 8</b>). <b>P1:</b> W A S D · Q/E golpe · ESPACIO nitro · F bocina. <b>P2:</b> flechas · , y . golpe · SHIFT DER nitro · / bocina. <b>P3:</b> I/K acelerar-frenar, J/L girar · U/O golpe · Y nitro · H bocina. <b>P4:</b> NUMPAD 8/5/4/6 · 7/9 golpe · 0 nitro · + bocina. También podés conectar <b>mandos</b>: cada mando maneja un jugador en orden (1° = P1, 2° = P2…). La carrera termina cuando todos los jugadores locales cruzan la meta o quedan eliminados.</div>
       <div class="help-tip"><b>💀 ELIMINACIÓN CALLEJERA:</b> modo de 1 jugador. Cada <b>30 segundos</b> el corredor que va <b>último</b> sale despedido de la moto y queda fuera; el contador aparece en el HUD (💀 ELIMINA). Si sos el <b>último en pie</b> ganás la prueba; si quedás último, quedás eliminado. No guarda récord de tiempo de la ruta y no se combina con copa ni pantalla dividida.</div>
       <div class="help-tip"><b>🎭 ESTILOS DE PILOTO:</b> en el garaje elegí tu estilo (se aplica también a todos los jugadores locales en pantalla dividida). <b>⚖️ Equilibrado:</b> base. <b>💨 Velocista:</b> +15% recarga de nitro y +5% punta con nitro. <b>👊 Matón:</b> +12% daño, +8% aguante y -8% daño recibido. <b>🛫 Acróbata:</b> +15% altura en rampas, +25% nitro al aterrizar y más control en el aire.</div>
+      <div class="help-tip"><b>🟢 LARGADA PERFECTA Y 💥 EMBESTIDA:</b> en la cuenta regresiva esperá y acelerá en el <b>último ~0.7 s</b> antes del ¡YA! (cuando se encienden las tres luces rojas): si no aceleraste antes, arrancás con <b>+30 de nitro y turbo automático</b>. Si acelerás desde el principio, largada normal. Además, si chocás a un rival <b>con el nitro encendido</b> y le sacás más de ~6 m/s, lo <b>embestís</b>: daño extra, tambaque, chispas y avance del reto de embestidas.</div>
       <div class="help-tip"><b>⚡ PLACAS DE NITRO:</b> las almohadillas azules con flechas que brillan sobre el carril te dan un <b>impulso automático de nitro</b> durante ~1 segundo, +34 de nitro y un empujón de velocidad. Sirven para encadenar con rampas, adelantar o escapar de La Tomba; también avanza el reto de placas de nitro.</div>
       <div class="help-tip"><b>🛫 RAMPA Y SALTO:</b> en la ruta aparecen <b>rampas amarillas con flechas</b> y balizas. Pasá por encima a buena velocidad para <b>volar</b>: mientras estás en el aire <b>saltás baches y autos</b>, tenés menos control y al aterrizar limpio ganás <b>+NITRO</b>, XP extra y avanza el reto de saltos. ¡Podés encadenar saltos!</div>
       <div class="help-tip"><b>🗺️ BARRIO 3D:</b> en el menú abrí <b>BARRIO 3D</b> para ver los 8 barrios como una ciudad: cada distrito tiene torres deterministas (más altas en las rutas más largas), calles con autos, árboles, río y montañas. Hacé clic en un barrio para elegirlo, arrastrá para girar y usá la rueda para zoom. Con <b>🚶 CAMINAR</b> podés recorrer las calles a pie con WASD o flechas (Shift para correr), arrastrando para mirar y con el D-pad en pantalla táctil.</div>

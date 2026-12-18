@@ -487,6 +487,49 @@ const raceStart = await p.evaluate(() => {
 });
 check('cuenta regresiva 3-2-1 y salida', raceStart.s0.state === 'countdown' && raceStart.s0.hud && raceStart.s0.menuHidden && raceStart.s0.racingClass && raceStart.during.state === 'countdown' && raceStart.during.speed === 0 && raceStart.s1.state === 'race', JSON.stringify({ s0: raceStart.s0.state, during: raceStart.during.countText, s1: raceStart.s1.state }));
 
+// 4b) Luces de salida y largada perfecta (timing)
+const startTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game;
+  const lights = () => {
+    const el = document.getElementById('startLights');
+    return { hidden: el.classList.contains('hidden'), on: el.querySelectorAll('i.on').length, go: el.classList.contains('go') };
+  };
+  g.debugControls = { accel: false, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  g.startRace();
+  T.ui.setCountdown(3); const l3 = lights();
+  T.ui.setCountdown(2); const l2 = lights();
+  T.ui.setCountdown(1); const l1 = lights();
+  T.ui.setCountdown(0); const l0 = lights();
+  // Largada perfecta: esperar y acelerar en la ventana final
+  g.startRace();
+  g.debugControls.accel = false;
+  let guard = 0;
+  while (g.state === 'countdown' && g.countdown > 0.55 && guard++ < 400) g.update(0.05);
+  const perfectAt = g.countdown;
+  g.debugControls.accel = true;
+  guard = 0;
+  while (g.state === 'countdown' && guard++ < 200) g.update(0.02);
+  const perfect = {
+    state: g.state, flag: g.player._perfectStart, padTurbo: g.player.padTurbo,
+    stat: g.stats.perfectStarts, event: T.ui.lastEvent?.text || '', toast: T.ui.lastToast?.text || '',
+  };
+  // Salida temprana: acelerar desde el principio no da bonus
+  g.startRace();
+  g.stats.perfectStarts = 0;
+  g.debugControls.accel = true;
+  guard = 0;
+  while (g.state === 'countdown' && guard++ < 400) g.update(0.03);
+  const early = { state: g.state, flag: g.player._perfectStart, stat: g.stats.perfectStarts, early: g.player._startEarly };
+  // Dejar carrera reiniciada para la prueba de manejo
+  g.debugControls = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  g.startRace(); g.state = 'race'; g.raceTime = 0;
+  document.getElementById('countdown')?.classList.add('hidden');
+  document.getElementById('startLights')?.classList.add('hidden');
+  g.player.speed = 8; g.player.distance = 2; g.stats.topSpeed = 0;
+  return { l3, l2, l1, l0, perfectAt, perfect, early };
+});
+check('luces de salida y largada perfecta: 1-2-3 rojas, verde en ¡YA!, +turbo si acelerás al final', !startTest.l3.hidden && startTest.l3.on === 1 && startTest.l2.on === 2 && startTest.l1.on === 3 && startTest.l0.go && startTest.l0.on === 3 && startTest.perfectAt <= 0.55 && startTest.perfect.state === 'race' && startTest.perfect.flag && startTest.perfect.padTurbo >= 1.4 && startTest.perfect.stat === 1 && startTest.perfect.event.includes('LARGADA PERFECTA') && startTest.perfect.toast.includes('LARGADA PERFECTA') && !startTest.early.flag && startTest.early.stat === 0 && startTest.early.early, JSON.stringify(startTest));
+
 const drive = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game;
   const p = g.player;
@@ -1337,6 +1380,41 @@ const nitroPadTest = await p.evaluate(() => {
   return { info, got, sp0, boostOn, respawn, countAfter: g.nitroPads.length };
 });
 check('placas de nitro: impulso automático, +34 nitro, reto/estadística y reciclaje delante', nitroPadTest.info.count >= 4 && nitroPadTest.info.count <= 6 && nitroPadTest.info.visible && nitroPadTest.info.beacons && nitroPadTest.info.children >= 8 && !nitroPadTest.got.active && nitroPadTest.got.hidden && nitroPadTest.got.boost === 74 && nitroPadTest.got.padTurbo >= 0.99 && nitroPadTest.got.stat === 1 && nitroPadTest.got.toast.includes('PLACA DE NITRO') && nitroPadTest.boostOn.boosting && nitroPadTest.boostOn.padTurbo < 1 && nitroPadTest.boostOn.speed > nitroPadTest.sp0 && nitroPadTest.respawn.active && nitroPadTest.respawn.visible && nitroPadTest.respawn.ahead && nitroPadTest.countAfter >= 4, JSON.stringify(nitroPadTest));
+
+// 8b4) Embestida con nitro: daño extra, tambaque y reto
+const ramTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  g.state = 'race'; g.debugControls = null; g.debugControlsLocal = null;
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+  for (const r of g.ramps) { r.active = false; r.mesh.visible = false; }
+  for (const p of g.nitroPads) { p.active = false; p.mesh.visible = false; }
+  const rival = g.racers.find((r) => !r.isPlayer);
+  for (const r of g.racers) if (r !== pl && r !== rival) { r.distance = pl.distance + 600; r.crashed = false; r.dead = false; r.bumperCd = 1; }
+  pl.distance = 600; pl.x = 0; pl.speed = 42; pl.boost = 90; pl.boosting = true; pl.padTurbo = 0;
+  pl.bumperCd = 0; pl.crashed = false; pl.dead = false; pl.finished = false; pl.hp = pl.maxHp; pl.stagger = 0; pl.x = 0;
+  rival.distance = 600; rival.x = 0.8; rival.speed = 22; rival.boosting = false; rival.boost = 0;
+  rival.hp = rival.maxHp; rival.shield = 0; rival.stagger = 0; rival.crashed = false; rival.dead = false; rival.finished = false; rival.bumperCd = 0; rival.invuln = 0;
+  g.furyTimer = 0; g.combo = 0; g.comboTimer = 0; g.comboMax = 0; g.stats.rams = 0; g.stats.hits = 0; g.prepareChallenges();
+  T.ui.lastToast = null;
+  g.resolveRacerCollisions(0.016);
+  const ram = {
+    hpDrop: rival.maxHp - rival.hp, stagger: rival.stagger, stat: g.stats.rams,
+    toast: T.ui.lastToast?.text || '', combo: g.combo, comboMax: g.comboMax,
+  };
+  // Sin nitro no hay embestida
+  rival.hp = rival.maxHp; rival.stagger = 0; rival.bumperCd = 0; pl.bumperCd = 0; pl.boosting = false;
+  pl.speed = 42; rival.speed = 22; g.stats.rams = 0; g.combo = 0; g.comboTimer = 0;
+  const hp0 = rival.hp;
+  g.resolveRacerCollisions(0.016);
+  const noBoost = { hpDrop: hp0 - rival.hp, stat: g.stats.rams, stagger: rival.stagger };
+  // Limpiar para las pruebas de armas
+  pl.boosting = false; pl.boost = 60; pl.speed = 26; pl.x = 0; pl.distance = 320; pl.bumperCd = 0; pl.padTurbo = 0;
+  rival.hp = rival.maxHp; rival.stagger = 0; rival.crashed = false; rival.dead = false; rival.speed = 20; rival.x = 2; rival.distance = 250; rival.bumperCd = 1;
+  g.furyTimer = 0; g.combo = 0; g.comboTimer = 0; g.prepareChallenges(); T.ui.updateHUD(g);
+  return { ram, noBoost };
+});
+check('embestida con nitro: daño extra, tambaque, combo y reto; sin turbo no daña', ramTest.ram.hpDrop >= 4 && ramTest.ram.hpDrop <= 22 && ramTest.ram.stagger >= 1.2 && ramTest.ram.stat === 1 && ramTest.ram.toast.includes('EMBESTIDA') && ramTest.ram.combo >= 1 && ramTest.noBoost.hpDrop === 0 && ramTest.noBoost.stat === 0, JSON.stringify(ramTest));
 
 const weaponsTest = await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game, pl = g.player, W = T.WEAPONS;

@@ -69,6 +69,7 @@ const CHALLENGE_SKILL = [
   (m) => ({ id: 'drift', icon: '💫', label: `Derrapá ${3 + m * 2} segundos`, target: 3 + m * 2, reward: 50 + m * 10 }),
   (m) => ({ id: 'jumps', icon: '🛫', label: `Saltá ${1 + m} rampa${m ? 's' : ''}`, target: 1 + m, reward: 55 + m * 10 }),
   (m) => ({ id: 'nitroPads', icon: '⚡', label: `Agarrá ${1 + m} placa${m ? 's' : ''} de nitro`, target: 1 + m, reward: 50 + m * 10 }),
+  (m) => ({ id: 'rams', icon: '💥', label: `Embestí ${1 + m} rival${m ? 'es' : ''} con nitro`, target: 1 + m, reward: 55 + m * 10 }),
 ];
 const CHALLENGE_META = [
   (m) => ({ id: 'finishTop', icon: '🏁', label: `Terminá entre los ${m === 2 ? 2 : 3} primeros`, target: m === 2 ? 2 : 3, reward: 80 + m * 15 }),
@@ -206,7 +207,7 @@ export class Game {
     this._ambientCd = rand(5, 9);
     this.stats = {
       hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0, nearMisses: 0, comboMax: 0,
-      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0, driftTime: 0, drifts: 0, coinPickups: 0, rutaCoins: 0, jumps: 0, airTime: 0, bestAir: 0, nitroPads: 0,
+      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0, driftTime: 0, drifts: 0, coinPickups: 0, rutaCoins: 0, jumps: 0, airTime: 0, bestAir: 0, nitroPads: 0, rams: 0, perfectStarts: 0,
     };
     this.drafting = false;
     this.draftTime = 0;
@@ -1289,7 +1290,7 @@ export class Game {
     this._ambientCd = rand(5, 9);
     this.stats = {
       hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0, nearMisses: 0, comboMax: 0,
-      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0, driftTime: 0, drifts: 0, coinPickups: 0, rutaCoins: 0, jumps: 0, airTime: 0, bestAir: 0, nitroPads: 0,
+      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0, driftTime: 0, drifts: 0, coinPickups: 0, rutaCoins: 0, jumps: 0, airTime: 0, bestAir: 0, nitroPads: 0, rams: 0, perfectStarts: 0,
     };
     this.drafting = false;
     this.draftTime = 0;
@@ -1416,6 +1417,7 @@ export class Game {
       const g = grid[r.gridSlot != null ? r.gridSlot : (r.isPlayer ? 4 : i > 4 ? 5 : i)] || grid[i];
       r.x = g.x; r.distance = g.d;
       r.airborne = false; r.airY = 0; r.airVy = 0; r.airTime = 0; r.airMax = 0; r.padTurbo = 0;
+      r._startEarly = false; r._startLate = false; r._perfectStart = false;
       r.speed = 0; r.steer = 0; r.lean = 0;
       r.hp = r.maxHp; r.shield = 0; r.boost = 100; r.boosting = false;
       if (r.heldWeapon) { mountWeaponOnRider(r.riderMount, null); r.heldWeapon = null; }
@@ -1785,6 +1787,14 @@ export class Game {
       return;
     }
     if (this.state === 'countdown') {
+      // Largada perfecta: acelerar en la última fracción antes del ¡YA!
+      const localsCd = this.localPlayers && this.localPlayers.length ? this.localPlayers : (this.player ? [this.player] : []);
+      for (const r of localsCd) {
+        const c = Array.isArray(ctrls) ? ctrls[r.localIdx] : ctrls;
+        if (!c || !c.accel) continue;
+        if (this.countdown > 0.75) r._startEarly = true;
+        else if (this.countdown > 0.015) r._startLate = true;
+      }
       this.countdown -= dt;
       const n = Math.max(0, Math.ceil(this.countdown));
       if (n !== this._countNum) {
@@ -1800,6 +1810,7 @@ export class Game {
           const sp = pick(SPONSORS);
           this.audio.voice?.sponsor?.(sp.line);
           this.ui?.toast?.('¡SE LARGÓ LA CARRERA!', 'go');
+          this.applyStartBonuses(ctrls);
         }
       }
       // motor acelerando en neutro
@@ -1820,6 +1831,35 @@ export class Game {
     if (this.world) {
       this.world.update(dt, this.player?.distance || 0, this.camera?.position, this.time);
     }
+  }
+
+  applyStartBonuses(ctrls) {
+    const list = Array.isArray(ctrls) ? ctrls : [ctrls];
+    const locals = this.localPlayers && this.localPlayers.length ? this.localPlayers : (this.player ? [this.player] : []);
+    let anyPlayer = false;
+    for (const r of locals) {
+      const c = list[r.localIdx] || list[0];
+      if (!c || !c.accel || r.crashed || r.finished) continue;
+      if (!(r._startLate && !r._startEarly)) continue;
+      r.boost = Math.min(100, (r.boost || 0) + 30);
+      r.padTurbo = Math.max(r.padTurbo || 0, 1.5);
+      r._perfectStart = true;
+      const wx = roadCenter(this.route, r.distance) + r.x;
+      this.fx.sparks({ x: wx, y: 0.35, z: -r.distance + 0.5 }, 0x38e8ff, 12, 7);
+      if (r.isPlayer) {
+        anyPlayer = true;
+        this.stats.perfectStarts = (this.stats.perfectStarts || 0) + 1;
+        this.audio.boost?.();
+        this.cameraShake = Math.max(this.cameraShake, 0.16);
+        this.ui?.eventBanner?.('🟢 ¡LARGADA PERFECTA! +30 NITRO', 'cyan', 1900);
+        this.ui?.toast?.('🟢 ¡LARGADA PERFECTA!', 'pickup');
+      }
+    }
+    if (anyPlayer && this.player) {
+      const wx = roadCenter(this.route, this.player.distance) + this.player.x;
+      this.fx.sparks({ x: wx, y: 0.3, z: -this.player.distance + 0.4 }, 0xbff7ff, 16, 9);
+    }
+    return anyPlayer;
   }
 
   updateMenuShowcase(dt) {
@@ -2345,6 +2385,24 @@ export class Game {
             this.cameraShake = Math.max(this.cameraShake, 0.2);
             this.audio.bounce?.(0.6);
             this.fx.sparks(slow._worldPos, 0xffd23f, 5, 5);
+          }
+          // Embestida: si el que choca viene con nitro/turbo y le saca ventaja
+          const diffSpeed = fast.speed - slow.speed;
+          if (fast.isLocal && fast.boosting && diffSpeed > 6) {
+            const dmg = Math.max(4, Math.min(22, Math.round(diffSpeed * 0.55 * (fast.power || 1) * (fast.isPlayer && this.furyTimer > 0 ? 1.35 : 1))));
+            slow.stagger = Math.min(9, (slow.stagger || 0) + 1.0 + dmg * 0.05);
+            slow.hitFlash = 0.28;
+            slow.speed *= 0.9;
+            this.fx.sparks(slow._worldPos, 0x38e8ff, 9, 6);
+            this.audio.hit?.('default');
+            if (fast.isPlayer) {
+              this.stats.rams = (this.stats.rams || 0) + 1;
+              this.advanceChallenge('rams', 1);
+              this.ui?.toast?.(`💥 ¡EMBESTIDA! ${slow.cfg.name} -${dmg}`, 'ko');
+              this.addCombo(1);
+              this.cameraShake = Math.max(this.cameraShake, 0.3);
+            }
+            this.damageRacer(slow, dmg, fast, 'ram');
           }
         }
       }
@@ -3357,7 +3415,7 @@ export class Game {
       (eliminated ? 25 : 60) + placeXp + (this.stats.kos || 0) * 22 +
       (this.stats.challengesDone || 0) * 35 + (this.stats.nearMisses || 0) * 4 +
       (this.stats.tramos || 0) * 15 + (this.stats.furyCount || 0) * 12 +
-      Math.floor(this.stats.driftTime || 0) * 3 + (this.stats.jumps || 0) * 6 + (this.stats.nitroPads || 0) * 4 + nemesisXp + (newRecord ? 30 : 0)
+      Math.floor(this.stats.driftTime || 0) * 3 + (this.stats.jumps || 0) * 6 + (this.stats.nitroPads || 0) * 4 + (this.stats.rams || 0) * 5 + (this.stats.perfectStarts || 0) * 8 + nemesisXp + (newRecord ? 30 : 0)
     ));
     const xpAfter = xpBefore + xpGained;
     const infoAfter = this.getRankInfo(xpAfter);
@@ -3387,6 +3445,7 @@ export class Game {
       driftTime: this.stats.driftTime || 0, drifts: this.stats.drifts || 0,
       jumps: this.stats.jumps || 0, bestAir: +(this.stats.bestAir || 0).toFixed(2), airTime: +(this.stats.airTime || 0).toFixed(1),
       nitroPads: this.stats.nitroPads || 0,
+      rams: this.stats.rams || 0, perfectStarts: this.stats.perfectStarts || 0,
       nemesis: nem ? { name: nem.cfg.name, beaten: nemesisBeaten, bonusCoins: nemesisBonus, bonusXp: nemesisXp, dead: !!nem.dead } : null,
       nemesisBeaten, nemesisBonus, nemesisXp,
       xpGained, xpBefore, xpAfter, levelBefore: infoBefore.level, levelAfter: infoAfter.level,
