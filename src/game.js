@@ -433,13 +433,15 @@ export class Game {
     const weaponLv = isLocal ? clamp(up.weapon || 0, 0, MAX_UPGRADE_LEVEL) : 0;
     const nitroLv = isLocal ? clamp(up.nitro || 0, 0, MAX_UPGRADE_LEVEL) : 0;
     const styleId = isLocal && PLAYER_STYLES[this.playerStyle] ? this.playerStyle : 'balanced';
-    const maxHp = Math.round((size.hp + body.hp) * (isPlayer ? 1 : 1)) + armorLv * 8;
-    const baseMax = 52 * size.speed * body.speed * (1 + engineLv * 0.025);
-    const stability = (size.stability ?? 1) * (body.stability ?? 1) * (styleId === 'brawler' ? 1.08 : 1);
+    const bikeDef = isLocal ? (BIKE_MODEL_INFO.find((b) => b.id === (this.bikeChoice || 'auto')) || BIKE_MODEL_INFO[0]) : null;
+    const bmods = bikeDef?.mods || {};
+    const maxHp = Math.round((size.hp + body.hp) * (isPlayer ? 1 : 1)) + armorLv * 8 + (bmods.hp || 0);
+    const baseMax = 52 * size.speed * body.speed * (1 + engineLv * 0.025) * (bmods.speed || 1);
+    const stability = (size.stability ?? 1) * (body.stability ?? 1) * (styleId === 'brawler' ? 1.08 : 1) * (bmods.stability || 1);
     const damageMul = (size.damageTaken ?? 1) * (body.damageTaken ?? 1) * (styleId === 'brawler' ? 0.92 : 1);
-    const accelBase = 14.2 +
+    const accelBase = (14.2 +
       (cfg.size === 'small' ? 1.05 : cfg.size === 'big' ? -0.85 : cfg.size === 'tall' ? 0.55 : 0) +
-      (cfg.bodyType === 'fat' ? -0.3 : cfg.bodyType === 'thin' ? 0.25 : 0);
+      (cfg.bodyType === 'fat' ? -0.3 : cfg.bodyType === 'thin' ? 0.25 : 0)) * (bmods.accel || 1);
     const racer = {
       id: idx, cfg, full: cfg.full, name: cfg.name, isPlayer, isLocal, localIdx,
       gridSlot: opts.gridSlot ?? idx,
@@ -453,6 +455,7 @@ export class Game {
       power: size.power * body.power * (1 + weaponLv * 0.07) * (styleId === 'brawler' ? 1.12 : 1),
       accel: accelBase,
       styleId,
+      steerMul: bmods.steer || 1,
       boostMul: styleId === 'speed' ? BOOST_MULT * 1.05 : BOOST_MULT,
       airSteerMul: styleId === 'acrobat' ? 0.5 : 0.35,
       jumpMul: styleId === 'acrobat' ? 1.15 : 1,
@@ -460,7 +463,7 @@ export class Game {
       stability, damageMul,
       weapon: 'fists', uses: Infinity, heldWeapon: null,
       boost: 100, boosting: false,
-      nitroLv, boostRegenMul: (1 + nitroLv * 0.12) * (styleId === 'speed' ? 1.15 : 1), boostDrainMul: Math.max(0.5, 1 - nitroLv * 0.05),
+      nitroLv, boostRegenMul: (1 + nitroLv * 0.12) * (styleId === 'speed' ? 1.15 : 1) * (bmods.nitroRegen || 1), boostDrainMul: Math.max(0.5, 1 - nitroLv * 0.05),
       crashed: false, crashTimer: 0, crashSide: 1,
       crashT: 0, crashSpeed: 0, crashYaw: 0, crashYawVel: 0, crashDriftX: 0,
       crashRiderDetached: false,
@@ -2066,7 +2069,7 @@ export class Game {
     // manejo lateral con inercia y cabeceo de suspensión
     const targetSteer = clamp(c.steer || 0, -1, 1) * (stunned ? 0.25 : 1);
     r.steer = damp(r.steer, targetSteer, 8.5, dt);
-    r.x += r.steer * (3.45 + r.speed * 0.082) * (drifting ? 1.55 : 1) * (r.airborne ? (r.airSteerMul ?? 0.35) : 1) * dt;
+    r.x += r.steer * (3.45 + r.speed * 0.082) * (drifting ? 1.55 : 1) * (r.airborne ? (r.airSteerMul ?? 0.35) : 1) * (r.steerMul || 1) * dt;
     if (c.brake) r.pitch = damp(r.pitch, drifting ? -0.045 : -0.085, 8, dt);
     else if (c.accel) r.pitch = damp(r.pitch, r.boosting ? 0.058 : 0.024, 6, dt);
     else r.pitch = damp(r.pitch, 0, 4.5, dt);

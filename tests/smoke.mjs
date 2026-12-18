@@ -209,6 +209,44 @@ const neonPick = await p.evaluate(() => {
 });
 check('neón bajo la moto: 7 opciones, color aplicado y guardado, visible en locales y oculto en rivales OFF', neonPick.base.buttons === 7 && neonPick.base.choice === 'off' && neonPick.base.rec === 'off' && neonPick.base.exists && !neonPick.base.visible && neonPick.base.name === 'OFF' && neonPick.cyan.choice === 'cyan' && neonPick.cyan.rec === 'cyan' && neonPick.cyan.saved === 'cyan' && neonPick.cyan.visible && neonPick.cyan.color === 0x38e8ff && neonPick.cyan.active === 'cyan' && neonPick.cyan.name === 'CIAN' && neonPick.pink.color === 0xff5bd0 && neonPick.pink.active === 'pink' && neonPick.pink.name === 'ROSA' && neonPick.split.locals.length === 2 && neonPick.split.locals.every((l) => l[0] && l[1] === 0xff5bd0) && neonPick.split.rivals.every((v) => !v) && neonPick.off.choice === 'off' && neonPick.off.rec === 'off' && !neonPick.off.visible && neonPick.off.name === 'OFF', JSON.stringify(neonPick));
 
+// 2a2b) Motos con estadísticas propias (bonus por modelo)
+const bikeStatsTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game;
+  document.querySelector('#bikeModelRow [data-bike="auto"]').click();
+  const p0 = g.player;
+  const base = { speed: p0.baseMaxSpeed, accel: p0.accel, steer: p0.steerMul, hp: p0.maxHp, stab: p0.stability, nitro: p0.boostRegenMul };
+  const pick = (id) => {
+    document.querySelector(`#bikeModelRow [data-bike="${id}"]`).click();
+    const p = g.player;
+    return {
+      speed: p.baseMaxSpeed, accel: p.accel, steer: p.steerMul, hp: p.maxHp,
+      stab: p.stability, nitro: p.boostRegenMul, model: p.bike.modelId,
+      active: document.querySelector('#bikeModelRow .bike-btn.active')?.dataset.bike,
+      title: document.querySelector(`#bikeModelRow [data-bike="${id}"]`).title,
+      saved: g.records.bikeChoice,
+    };
+  };
+  const dep = pick('sport_red');
+  const fut = pick('sport_futuristic');
+  const naked = pick('naked_blue');
+  const cru = pick('cruiser_blue');
+  const chop = pick('chopper_yellow');
+  g.setLocalPlayers(2); T.ui.refreshMenu();
+  const split = {
+    locals: g.localPlayers.map((r) => r.steerMul),
+    rivals: g.racers.filter((r) => !r.isLocal).map((r) => r.steerMul),
+  };
+  g.setLocalPlayers(1);
+  document.querySelector('#bikeModelRow [data-bike="auto"]').click();
+  const auto = {
+    speed: g.player.baseMaxSpeed, accel: g.player.accel, steer: g.player.steerMul,
+    hp: g.player.maxHp, saved: g.records.bikeChoice,
+  };
+  T.ui.refreshMenu();
+  return { base, dep, fut, naked, cru, chop, split, auto };
+});
+check('motos con stats propias: Deportiva, Futurista, SV650, Crucero y Chopper aplican sus bonus; AUTO vuelve a neutro', bikeStatsTest.dep.speed > bikeStatsTest.base.speed * 1.049 && bikeStatsTest.dep.accel > bikeStatsTest.base.accel * 1.019 && bikeStatsTest.dep.steer < 0.99 && bikeStatsTest.dep.model === 'sport_red' && bikeStatsTest.dep.active === 'sport_red' && bikeStatsTest.dep.title.includes('+5% VEL') && bikeStatsTest.dep.saved === 'sport_red' && bikeStatsTest.fut.nitro > bikeStatsTest.base.nitro * 1.199 && bikeStatsTest.fut.speed < bikeStatsTest.base.speed * 0.99 && bikeStatsTest.naked.steer > 1.119 && bikeStatsTest.naked.accel > bikeStatsTest.base.accel * 1.079 && bikeStatsTest.naked.speed < bikeStatsTest.base.speed * 0.97 && bikeStatsTest.cru.hp === bikeStatsTest.base.hp + 18 && bikeStatsTest.cru.stab > bikeStatsTest.base.stab * 1.099 && bikeStatsTest.cru.speed < bikeStatsTest.base.speed * 0.96 && bikeStatsTest.chop.speed > bikeStatsTest.base.speed * 1.089 && bikeStatsTest.chop.steer < 0.91 && bikeStatsTest.split.locals.length === 2 && bikeStatsTest.split.locals.every((x) => Math.abs(x - 0.9) < 1e-6) && bikeStatsTest.split.rivals.every((x) => x === 1) && Math.abs(bikeStatsTest.auto.speed - bikeStatsTest.base.speed) < 1e-9 && Math.abs(bikeStatsTest.auto.accel - bikeStatsTest.base.accel) < 1e-9 && bikeStatsTest.auto.steer === 1 && bikeStatsTest.auto.hp === bikeStatsTest.base.hp && bikeStatsTest.auto.saved === 'auto', JSON.stringify(bikeStatsTest));
+
 // Volver a Vitor, rojo automático y MercaYork para las pruebas de carrera
 await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game;
@@ -665,8 +703,15 @@ const pickupWeapon = await p.evaluate(() => {
   const pk = g.pickups.find((x) => x.active && x.type !== 'pavo') || g.pickups.find((x) => x.active);
   if (!pk) return { none: true };
   const type = pk.type;
-  // Aislar al jugador de los rivales para que nadie más agarre el arma primero
+  // Aislar al jugador de los rivales y de otros pickups para que agarre solo el elegido
   for (const r of g.racers) if (r !== pl) { r.distance = pk.distance + 800; r.x = -5; r.crashed = false; r.dead = false; }
+  let off = 0;
+  for (const p2 of g.pickups) {
+    if (p2 === pk) continue;
+    p2.distance = pk.distance + 600 + off * 55;
+    p2.x = 6;
+    off++;
+  }
   pl.weapon = 'fists'; pl.uses = Infinity; pl.heldWeapon = null; pl.attackCharging = false; pl.chargeSide = 0;
   g.attachWeapon(pl);
   g.stats.pickups = 0;
@@ -1465,8 +1510,8 @@ const nitroPadTest = await p.evaluate(() => {
   const ctrl = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
   g.integrateRacer(pl, ctrl, 0.1);
   const boostOn = { boosting: pl.boosting, padTurbo: pl.padTurbo, speed: pl.speed, boost: pl.boost };
-  // Reaparece delante del jugador
-  pl.distance = pad.distance + 300; pl.x = 0; pl.speed = 26; revive(pl);
+  // Reaparece delante del jugador (lejos de las otras placas para evitar choques de posición)
+  pl.distance = 12000; pl.x = 0; pl.speed = 26; revive(pl);
   pad.respawnIn = 0.01;
   g.updateNitroPads(0.05);
   const respawn = { active: pad.active, visible: pad.mesh.visible, ahead: pad.distance > pl.distance + 90, dist: +pad.distance.toFixed(0) };

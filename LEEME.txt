@@ -144,6 +144,18 @@ MONEDAS DE RUTA, SPRINT FINAL Y NITRO
     nivel, hasta nivel 5). Las monedas de ruta tambien cuentan para el
     premio final y el taller.
 
+MOTOS CON STATS PROPIAS
+  Cada modelo de moto tiene un bonus de juego (pasa el mouse por el boton
+  para verlo):
+    AUTO: stats neutras (usa el modelo del piloto).
+    DEPORTIVA: +5% velocidad, +2% aceleracion, -2% giro.
+    FUTURISTA: +20% recarga de nitro, -2% velocidad.
+    SV650: +12% giro, +8% aceleracion, -4% velocidad.
+    CRUCERO: +18 vida, +10% aguante, -5% velocidad.
+    CHOPPER: +9% velocidad punta, -10% giro.
+  Se aplican a todos los jugadores locales en pantalla dividida; los
+  rivales IA usan stats neutras.
+
 NEON BAJO LA MOTO
   En el garaje, debajo de ESTILO, elegi el color del NEON que brilla bajo
   tu moto: OFF, CIAN, ROJO, VERDE, VIOLETA, ORO o ROSA. Queda guardado,

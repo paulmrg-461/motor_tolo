@@ -320,10 +320,21 @@ export function getBikeDef(id) {
 
 
 export const BIKE_MODEL_INFO = [
-  { id: 'auto', label: 'AUTO', sub: 'Según el piloto', icon: '🎲' },
-  { id: 'sport_red', label: 'DEPORTIVA', sub: 'Deportiva roja clásica', icon: '🏎️' },
-  { id: 'sport_futuristic', label: 'FUTURISTA', sub: 'Deportiva negra y celeste', icon: '🤖' },
-  { id: 'naked_blue', label: 'SV650', sub: 'Naked azul ágil', icon: '🏍️' },
-  { id: 'cruiser_blue', label: 'CRUCERO', sub: 'Crucero clásico cromado', icon: '🛵' },
-  { id: 'chopper_yellow', label: 'CHOPPER', sub: 'Chopper de horquilla larga', icon: '⚙️' },
+  { id: 'auto', label: 'AUTO', sub: 'Según el piloto', icon: '🎲', bonus: 'STATS NEUTRAS', mods: null,
+    desc: 'Usa el modelo del piloto con estadísticas neutras.' },
+  { id: 'sport_red', label: 'DEPORTIVA', sub: 'Deportiva roja clásica', icon: '🏎️', bonus: '+5% VEL · +2% ACEL · -2% GIRO',
+    mods: { speed: 1.05, accel: 1.02, steer: 0.98 },
+    desc: 'Más punta y aceleración, algo menos de giro.' },
+  { id: 'sport_futuristic', label: 'FUTURISTA', sub: 'Deportiva negra y celeste', icon: '🤖', bonus: '+20% NITRO · -2% VEL',
+    mods: { nitroRegen: 1.2, speed: 0.98 },
+    desc: 'Recarga el nitro mucho más rápido, cede un poco de punta.' },
+  { id: 'naked_blue', label: 'SV650', sub: 'Naked azul ágil', icon: '🏍️', bonus: '+12% GIRO · +8% ACEL · -4% VEL',
+    mods: { steer: 1.12, accel: 1.08, speed: 0.96 },
+    desc: 'Ágil y rapidísima para doblar y salir, con menos punta.' },
+  { id: 'cruiser_blue', label: 'CRUCERO', sub: 'Crucero clásico cromado', icon: '🛵', bonus: '+18 VIDA · +10% AGUANTE · -5% VEL',
+    mods: { hp: 18, stability: 1.1, speed: 0.95 },
+    desc: 'Aguanta más golpes y se mantiene firme, algo más lento.' },
+  { id: 'chopper_yellow', label: 'CHOPPER', sub: 'Chopper de horquilla larga', icon: '⚙️', bonus: '+9% PUNTA · -10% GIRO',
+    mods: { speed: 1.09, steer: 0.9 },
+    desc: 'La mayor punta del garaje, pero gira más pesado.' },
 ];
