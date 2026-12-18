@@ -739,7 +739,7 @@ body.touch-mode .hud-chip { padding: 4px 7px; font-size: 10px; }
   .status-row, .split-row { margin-top: 4px; padding: 4px 6px; }
   .menu-actions { margin-top: 0; }
   .big-btn { padding: 8px 14px; font-size: clamp(16px, 1.8vw, 20px); }
-  .menu-hint { margin: 3px 0 0; font-size: 8.5px; }
+  .menu-hint { display: none; }
   .menu-footer { margin-top: 4px; }
   .menu-footer .ghost-btn { padding: 6px 4px; }
   .menu-wrap.split-on .menu-challenges { display: none; }
@@ -880,6 +880,18 @@ body.touch-mode .air-tag { font-size: 9px; padding: 3px 7px; }
 .bike-label { font-size: 8px; font-weight: 900; letter-spacing: 1px; color: #8496b8; flex: 0 0 auto; }
 .bike-model-row { display: flex; gap: 3px; flex: 1; min-width: 0; }
 .style-picker { margin-top: 3px; }
+.neon-picker { margin-top: 3px; align-items: center; }
+.neon-row { display: flex; gap: 6px; flex: 1; min-width: 0; align-items: center; }
+.neon-btn {
+  width: 21px; height: 21px; border-radius: 50%; padding: 0; border: 2px solid rgba(255,255,255,0.25);
+  background: var(--nc, #222); cursor: pointer; flex: 0 0 21px; transition: transform 0.08s, box-shadow 0.12s;
+}
+.neon-btn.off { background: linear-gradient(135deg, #2a3040 48%, #141821 52%); color: #9fb1d2; font-size: 7px; font-weight: 900; display: grid; place-items: center; }
+.neon-btn:hover:not(:disabled) { transform: scale(1.1); border-color: rgba(255,255,255,0.65); }
+.neon-btn.active { border-color: #fff; box-shadow: 0 0 0 2px var(--nc, #ffd23f), 0 0 12px var(--nc, #ffd23f); transform: scale(1.08); }
+.neon-btn.active.off { box-shadow: 0 0 0 2px #9fb1d2; }
+.neon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.neon-name { font-size: 8px; font-weight: 900; letter-spacing: 0.8px; color: var(--nc, #9fb1d2); min-width: 42px; text-align: right; }
 .style-row { display: flex; gap: 3px; flex: 1; min-width: 0; }
 .style-btn {
   flex: 1; min-width: 0; padding: 4px 2px; border-radius: 6px; background: rgba(255,255,255,0.07);
@@ -1098,6 +1110,7 @@ body.split-race #hud { display: none !important; }
 .split-cell.dead { filter: saturate(0.35) brightness(0.72); }
 .split-cell.crashed::after { border-color: #ff6b5e; opacity: 0.7; }
 .split-cell.finished::after { border-color: #8df2aa; opacity: 0.75; }
+.split-cell.fury::after { border-color: #ffb347; opacity: 0.9; box-shadow: inset 0 0 22px rgba(255,150,50,0.22); }
 @media (max-height: 560px) {
   .split-head { top: 4px; left: 6px; right: 6px; }
   .split-badge { font-size: 9px; padding: 1px 5px; }

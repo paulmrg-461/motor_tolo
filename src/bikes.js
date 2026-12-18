@@ -282,7 +282,17 @@ function makeProceduralBike(cfg, opts = {}) {
   shadow.rotation.x = -Math.PI / 2;
   root.add(shadow);
 
+  // Luz neón bajo la moto (apagada salvo que el jugador elija un color)
+  const underglow = mesh(getUnderglowGeo(), new THREE.MeshBasicMaterial({
+    map: getUnderglowTex(), color: 0x38e8ff, transparent: true, opacity: 0.6, depthWrite: false,
+    blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+  }), 0, 0.03, 0.06);
+  underglow.rotation.x = -Math.PI / 2;
+  underglow.visible = false;
+  root.add(underglow);
+
   root.userData.bike = {
+    underglow,
     lean, wheelF, wheelR: wheelRR, flame, bodyMat, accentMat, style, shadow,
     long, headlight: null, headGlow, tailGlow, beam, lightPool,
     modelId: 'procedural',
@@ -360,7 +370,17 @@ export function makeBike(cfg, opts = {}) {
   shadow.rotation.x = -Math.PI / 2;
   root.add(shadow);
 
+  // Luz neón bajo la moto GLB (apagada salvo que el jugador elija un color)
+  const underglow = mesh(getUnderglowGeo(), new THREE.MeshBasicMaterial({
+    map: getUnderglowTex(), color: 0x38e8ff, transparent: true, opacity: 0.6, depthWrite: false,
+    blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+  }), 0, 0.03, 0.02);
+  underglow.rotation.x = -Math.PI / 2;
+  underglow.visible = false;
+  root.add(underglow);
+
   root.userData.bike = {
+    underglow,
     lean, wheelF, wheelR, flame,
     bodyMat: inst.bodyMat, accentMat: inst.accentMat,
     paintMats: inst.paintMats, accentMats: inst.accentMats,
@@ -1409,4 +1429,42 @@ export function makeNitroPadMesh() {
   g.userData.beacons = g.children.filter((o) => o.isMesh && o.geometry === _padGeo.beacon);
   g.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
   return g;
+}
+
+
+// ------------------------------------------------------------
+//  Neón bajo la moto
+// ------------------------------------------------------------
+let _underglowTex = null, _underglowGeo = null;
+function getUnderglowTex() {
+  if (_underglowTex) return _underglowTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 128, 128);
+  const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  g.addColorStop(0, 'rgba(255,255,255,0.95)');
+  g.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+  g.addColorStop(0.72, 'rgba(255,255,255,0.16)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  _underglowTex = new THREE.CanvasTexture(c);
+  _underglowTex.colorSpace = THREE.SRGBColorSpace;
+  return _underglowTex;
+}
+function getUnderglowGeo() {
+  if (!_underglowGeo) _underglowGeo = new THREE.PlaneGeometry(3.1, 4.6);
+  return _underglowGeo;
+}
+
+export function setBikeNeon(bike, colorHex) {
+  if (!bike || !bike.underglow) return;
+  if (colorHex == null) {
+    bike.underglow.visible = false;
+    return;
+  }
+  bike.underglow.visible = true;
+  bike.underglow.material.color.setHex(colorHex);
+  bike.underglow.material.opacity = 0.58;
 }

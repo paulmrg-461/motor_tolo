@@ -170,6 +170,45 @@ const stylePick = await p.evaluate(() => {
 });
 check('estilo de piloto: Equilibrado, Velocista, Matón y Acróbata con bonus, guardado y en pantalla dividida', stylePick.base.buttons === 4 && stylePick.base.style === 'balanced' && stylePick.br.style === 'brawler' && stylePick.br.rec === 'brawler' && stylePick.br.saved === 'brawler' && stylePick.br.active === 'brawler' && stylePick.br.power > stylePick.base.power * 1.11 && stylePick.br.stability > stylePick.base.stability * 1.07 && stylePick.br.damageMul < stylePick.base.damageMul * 0.93 && stylePick.br.card.toUpperCase().includes('MATÓN') && stylePick.br.title.includes('DAÑO') && stylePick.sp.style === 'speed' && stylePick.sp.boostRegen > stylePick.base.boostRegen * 1.14 && stylePick.sp.boostMul > stylePick.base.boostMul * 1.04 && stylePick.sp.card.toUpperCase().includes('VELOCISTA') && stylePick.ac.style === 'acrobat' && stylePick.ac.jumpMul > 1.14 && stylePick.ac.landMul > 1.24 && stylePick.ac.airSteer > 0.45 && stylePick.ac.card.toUpperCase().includes('ACRÓBATA') && stylePick.multi.styles.every((x) => x === 'acrobat') && stylePick.multi.jumpMuls.every((x) => x > 1.14) && stylePick.multi.landMuls.every((x) => x > 1.24) && stylePick.back.style === 'balanced' && stylePick.back.rec === 'balanced' && Math.abs(stylePick.back.power - stylePick.base.power) < 1e-9 && stylePick.back.jumpMul === 1 && stylePick.back.boostMul === stylePick.base.boostMul && stylePick.back.card.toUpperCase().includes('EQUILIBRADO'), JSON.stringify(stylePick));
 
+// 2a3) Neón bajo la moto (color personalizable)
+const neonPick = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game;
+  T.ui.refreshMenu();
+  const base = {
+    choice: g.neonChoice, rec: g.records.neon, buttons: document.querySelectorAll('#neonRow .neon-btn').length,
+    exists: !!g.player.bike.underglow, visible: !!g.player.bike.underglow?.visible,
+    name: document.getElementById('neonName').textContent,
+  };
+  document.querySelector('#neonRow [data-neon="cyan"]').click();
+  const cyan = {
+    choice: g.neonChoice, rec: g.records.neon,
+    saved: JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}').neon,
+    visible: g.player.bike.underglow.visible, color: g.player.bike.underglow.material.color.getHex(),
+    active: document.querySelector('#neonRow .neon-btn.active')?.dataset.neon,
+    name: document.getElementById('neonName').textContent,
+  };
+  document.querySelector('#neonRow [data-neon="pink"]').click();
+  const pink = {
+    color: g.player.bike.underglow.material.color.getHex(),
+    active: document.querySelector('#neonRow .neon-btn.active')?.dataset.neon,
+    name: document.getElementById('neonName').textContent,
+  };
+  g.setLocalPlayers(2); T.ui.refreshMenu();
+  const split = {
+    locals: g.localPlayers.map((r) => [r.bike.underglow.visible, r.bike.underglow.material.color.getHex()]),
+    rivals: g.racers.filter((r) => !r.isLocal).map((r) => r.bike.underglow?.visible),
+  };
+  g.setLocalPlayers(1);
+  document.querySelector('#neonRow [data-neon="off"]').click();
+  const off = {
+    choice: g.neonChoice, rec: g.records.neon,
+    visible: g.player.bike.underglow.visible, name: document.getElementById('neonName').textContent,
+  };
+  T.ui.refreshMenu();
+  return { base, cyan, pink, split, off };
+});
+check('neón bajo la moto: 7 opciones, color aplicado y guardado, visible en locales y oculto en rivales OFF', neonPick.base.buttons === 7 && neonPick.base.choice === 'off' && neonPick.base.rec === 'off' && neonPick.base.exists && !neonPick.base.visible && neonPick.base.name === 'OFF' && neonPick.cyan.choice === 'cyan' && neonPick.cyan.rec === 'cyan' && neonPick.cyan.saved === 'cyan' && neonPick.cyan.visible && neonPick.cyan.color === 0x38e8ff && neonPick.cyan.active === 'cyan' && neonPick.cyan.name === 'CIAN' && neonPick.pink.color === 0xff5bd0 && neonPick.pink.active === 'pink' && neonPick.pink.name === 'ROSA' && neonPick.split.locals.length === 2 && neonPick.split.locals.every((l) => l[0] && l[1] === 0xff5bd0) && neonPick.split.rivals.every((v) => !v) && neonPick.off.choice === 'off' && neonPick.off.rec === 'off' && !neonPick.off.visible && neonPick.off.name === 'OFF', JSON.stringify(neonPick));
+
 // Volver a Vitor, rojo automático y MercaYork para las pruebas de carrera
 await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game;
@@ -2155,6 +2194,42 @@ const splitRace = await p.evaluate(() => {
 });
 check('pantalla dividida: render 4/3/2 vistas, cámaras y HUD por jugador', splitRace.viewState.splitClass && splitRace.viewState.hudHidden === 'none' && splitRace.viewState.splitHudVisible && splitRace.viewState.cells === 4 && splitRace.viewState.badges.join() === 'P1,P2,P3,P4' && splitRace.viewState.names.length === 4 && splitRace.viewState.names[0].toUpperCase().includes('VITOR') && splitRace.viewState.pos.every((t) => /\d°\/6/.test(t)) && splitRace.viewState.speeds.every((s) => s > 20) && splitRace.viewState.rects.every((r) => r[2] >= 630 && r[3] >= 375) && splitRace.viewState.cams.length === 4 && new Set(splitRace.viewState.cams.map((c) => c[0] + ',' + c[1])).size >= 3 && splitRace.viewState.rendered && splitRace.viewState.moved.every((d) => d > 320) && splitRace.viewState.distinct >= 3 && Math.abs(splitRace.threeAspects[2] / splitRace.threeAspects[0] - 2) < 0.05 && splitRace.twoCells.length === 2 && splitRace.twoCells.every((r) => r[0] >= 1260 && r[1] >= 370), JSON.stringify({ v: splitRace.viewState, three: splitRace.threeAspects, two: splitRace.twoCells }));
 check('pantalla dividida: la carrera espera al último jugador y los resultados marcan P1..P4', splitRace.afterFirst.p1Finished && splitRace.afterFirst.state === 'race' && !splitRace.afterFirst.results && splitRace.p1Alert.includes('META') && splitRace.finish.state === 'finished' && splitRace.finish.results && splitRace.finish.p2Finished && splitRace.finish.places.every((x) => x >= 1) && splitRace.finish.places[0] !== splitRace.finish.places[1] && splitRace.finish.board.length >= 2 && splitRace.finish.board[0][0] === 1 && splitRace.finish.board.some((r) => r[2] === 0) && splitRace.finish.board.some((r) => r[2] === 1) && splitRace.finish.localCount === 2 && splitRace.restored.count === 1 && !splitRace.restored.splitClass && !splitRace.restored.splitOn && splitRace.restored.infoHidden, JSON.stringify({ first: splitRace.afterFirst, alert: splitRace.p1Alert, finish: splitRace.finish, restored: splitRace.restored }));
+
+// 12a3) FURIA y racha para los jugadores locales de pantalla dividida (P2..P4)
+const splitFury = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, ui = T.ui;
+  g.toMenu(); g.selectRider(0); g.setLocalPlayers(2); ui.refreshMenu();
+  g.debugControls = null; g.debugControlsLocal = null;
+  g.startRace(); g.state = 'race';
+  document.getElementById('countdown')?.classList.add('hidden');
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+  for (const r of g.ramps) { r.active = false; r.mesh.visible = false; }
+  for (const p of g.nitroPads) { p.active = false; p.mesh.visible = false; }
+  const [p1, p2] = g.localPlayers;
+  const rival = g.racers.find((r) => !r.isLocal);
+  for (const r of g.racers) if (r !== p1 && r !== p2 && r !== rival) { r.distance = 1500; r.crashed = false; r.dead = false; }
+  p1.distance = 1000; p1.speed = 26; p1.x = -2; p1.crashed = false; p1.dead = false;
+  p2.distance = 900; p2.x = 0; p2.speed = 26; p2.boost = 60; p2.crashed = false; p2.dead = false; p2.finished = false;
+  p2.attackCd = 0; p2.attackAnim = 0; p2.attackCharging = false; p2.combo = 3; p2.comboTimer = 3.5; p2.furyTimer = 0; p2.hp = p2.maxHp;
+  rival.distance = 900; rival.x = 1.0; rival.hp = rival.maxHp; rival.shield = 0; rival.stagger = 0; rival.crashed = false; rival.dead = false; rival.finished = false; rival.attackCd = 0; rival.invuln = 0;
+  const ok = g.attemptAttack(p2, 1);
+  const after = {
+    hit: ok, combo: p2.combo, fury: p2.furyTimer, hasFury: g.hasFury(p2), p1Fury: g.hasFury(p1),
+    hpDrop: rival.maxHp - rival.hp,
+  };
+  ui.updateSplitHUD(g);
+  const cell = document.querySelector('#splitHud [data-split-cell="1"]');
+  const alert = cell?.querySelector('.split-alert')?.textContent || '';
+  const furyCls = !!cell?.classList.contains('fury');
+  g.updateRacerVisual(p2, 0.016);
+  const flame = { visible: p2.bike.flame.visible, color: p2.bike.flame.material.color.getHex() };
+  p2.comboTimer = 0.01; g.updateCombo(0.05);
+  const expired = { combo: p2.combo, timer: p2.comboTimer, furyStill: p2.furyTimer > 0 };
+  g.toMenu(); g.setLocalPlayers(1); ui.refreshMenu();
+  return { after, alert, furyCls, flame, expired };
+});
+check('furia y racha también para P2..P4 en pantalla dividida: combo x4 activa FURIA, HUD y llama dorada', splitFury.after.hit && splitFury.after.combo >= 4 && splitFury.after.fury > 6.5 && splitFury.after.hasFury && !splitFury.after.p1Fury && splitFury.after.hpDrop > 0 && splitFury.alert.includes('FURIA') && splitFury.furyCls && splitFury.flame.visible && splitFury.flame.color === 0xff9a3c && splitFury.expired.combo === 0 && splitFury.expired.timer === 0 && splitFury.expired.furyStill, JSON.stringify(splitFury));
 
 // 12b) Modo táctil: auto-acelerar, golpes a la izquierda sobre flechas y nitro/freno a la derecha
 const pTouch = await openPage('?low=1&touch=1&t=' + Date.now());

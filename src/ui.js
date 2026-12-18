@@ -4,7 +4,7 @@
 // ============================================================
 import {
   RIDERS, ROUTES, DIFFICULTIES, WEAPONS, RIDER_SIZES, BODY_PROFILES, KEY_HELP, SPONSORS,
-  UPGRADES, UPGRADE_COSTS, MAX_UPGRADE_LEVEL, CUP_ROUTES, CUP_POINTS, PLAYER_STYLES,
+  UPGRADES, UPGRADE_COSTS, MAX_UPGRADE_LEVEL, CUP_ROUTES, CUP_POINTS, PLAYER_STYLES, NEON_OPTIONS,
 } from './const.js';
 import { BIKE_PALETTES } from './game.js';
 import { BIKE_MODEL_INFO } from './bikeModels.js';
@@ -79,7 +79,8 @@ export class UI {
       menuChallenges: $('menuChallenges'), resultsChallenges: $('resultsChallenges'), progressWrap: $('progressWrap'),
       menuRank: $('menuRank'), resultsRank: $('resultsRank'), driftTag: $('driftTag'), driftTime: $('driftTime'),
       airTag: $('airTag'), airTime: $('airTime'),
-      bikeModelRow: $('bikeModelRow'), bikeModelName: $('bikeModelName'), styleRow: $('styleRow'), hudCoins: $('hudCoins'),
+      bikeModelRow: $('bikeModelRow'), bikeModelName: $('bikeModelName'), styleRow: $('styleRow'),
+      neonRow: $('neonRow'), neonName: $('neonName'), hudCoins: $('hudCoins'),
       splitRow: $('splitRow'), splitBtns: $('splitBtns'), splitInfo: $('splitInfo'), splitHud: $('splitHud'),
       cityModal: $('cityModal'), cityCanvas: $('cityCanvas'), cityPanel: $('cityPanel'), cityModeTag: $('cityModeTag'),
       cityHelp: $('cityHelp'), cityWalkBtn: $('cityWalkBtn'), cityRunBtn: $('cityRunBtn'), cityWalkPad: $('cityWalkPad'),
@@ -122,6 +123,12 @@ export class UI {
       if (!btn || btn.disabled) return;
       g.audio.unlock();
       if (!g.selectPlayerStyle(btn.dataset.style)) g.audio.ui();
+    });
+    this.el.neonRow?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-neon]');
+      if (!btn || btn.disabled) return;
+      g.audio.unlock();
+      if (!g.selectNeon(btn.dataset.neon)) g.audio.ui();
     });
     click('riderPrev', () => g.cycleRider(-1));
     click('riderNext', () => g.cycleRider(1));
@@ -379,6 +386,26 @@ export class UI {
     }).join('');
   }
 
+  renderNeon() {
+    const g = this.game;
+    const el = this.el.neonRow;
+    if (!el) return;
+    const cur = g.neonChoice || 'off';
+    el.innerHTML = NEON_OPTIONS.map((n) => {
+      const active = cur === n.id ? ' active' : '';
+      const dis = g.cup?.active ? ' disabled' : '';
+      const style = n.color != null ? `--nc:#${n.color.toString(16).padStart(6, '0')};` : '';
+      const cls = n.id === 'off' ? ' off' : '';
+      const label = n.id === 'off' ? '×' : '';
+      return `<button class="neon-btn${cls}${active}" data-neon="${n.id}" title="Neón ${n.label}" style="${style}"${dis}>${label}</button>`;
+    }).join('');
+    const opt = NEON_OPTIONS.find((n) => n.id === cur) || NEON_OPTIONS[0];
+    if (this.el.neonName) {
+      this.el.neonName.textContent = opt.label;
+      this.el.neonName.style.setProperty('--nc', opt.color != null ? '#' + opt.color.toString(16).padStart(6, '0') : '#9fb1d2');
+    }
+  }
+
   renderRouteTabs() {
     const g = this.game;
     this.el.routeTabs.innerHTML = ROUTES.map((r) => `
@@ -435,6 +462,7 @@ export class UI {
     document.querySelectorAll('#diffRow .diff-btn').forEach((b) => setDis(b, !!cup));
     document.querySelectorAll('#bikeModelRow .bike-btn').forEach((b) => setDis(b, !!cup));
     document.querySelectorAll('#styleRow .style-btn').forEach((b) => setDis(b, !!cup));
+    document.querySelectorAll('#neonRow .neon-btn').forEach((b) => setDis(b, !!cup));
     if (this.el.startBtn) {
       this.el.startBtn.innerHTML = cup
         ? `🏆 CONTINUAR COPA · FECHA ${cup.stage + 1}/${cup.totalStages || CUP_ROUTES.length} <small>ENTER</small>`
@@ -483,6 +511,7 @@ export class UI {
     this.renderRiderCard();
     this.renderBikeModels();
     this.renderStyles();
+    this.renderNeon();
     this.renderRouteTabs();
     this.renderDifficulties();
     this.renderCupMode();
@@ -600,6 +629,8 @@ export class UI {
       else if (st.charging) alert = `👊 GOLPE ${Math.round((st.charge || 0) * 100)}%`;
       else if (st.drifting) alert = '🏎️ DERRAPE';
       else if (st.stun) alert = '⚡ ATURDIDO';
+      else if (st.fury) alert = `🔥 FURIA ${st.furyTimer.toFixed(1)}s`;
+      else if (st.combo >= 2) alert = `x${st.combo} RACHA`;
       else if (st.boosting) alert = '🔥 NITRO';
       const al = el.querySelector('.split-alert');
       al.textContent = alert;
@@ -608,6 +639,7 @@ export class UI {
       el.classList.toggle('finished', !!st.finished);
       el.classList.toggle('crashed', !!st.crashed && !st.finished && !st.dead);
       el.classList.toggle('boosting', !!st.boosting);
+      el.classList.toggle('fury', !!st.fury);
     }
   }
 
@@ -1044,6 +1076,7 @@ export class UI {
       <div class="help-tip"><b>🪙 MONEDAS, SPRINT Y NITRO:</b> juntá las <b>monedas doradas</b> en líneas y arcos sobre la ruta: cada una suma +2 🪙 al premio final y +2 de nitro (el HUD muestra el contador). Al 92% de la ruta se dispara el <b>🔥 SPRINT FINAL</b>: +25 de nitro, aviso en pantalla y los rivales aprietan el acelerador. En el Taller podés mejorar también el <b>🔥 Nitro</b> (+12% recarga y -5% gasto por nivel).</div>
       <div class="help-tip"><b>👥 PANTALLA DIVIDIDA (PC / Linux / Windows):</b> en el menú, en <b>PANTALLA DIVIDIDA</b>, elegí <b>2, 3 o 4 jugadores</b> (la moto acelera con <b>W</b>/<b>↑</b>/<b>I</b>/<b>NUMPAD 8</b>). <b>P1:</b> W A S D · Q/E golpe · ESPACIO nitro · F bocina. <b>P2:</b> flechas · , y . golpe · SHIFT DER nitro · / bocina. <b>P3:</b> I/K acelerar-frenar, J/L girar · U/O golpe · Y nitro · H bocina. <b>P4:</b> NUMPAD 8/5/4/6 · 7/9 golpe · 0 nitro · + bocina. También podés conectar <b>mandos</b>: cada mando maneja un jugador en orden (1° = P1, 2° = P2…). La carrera termina cuando todos los jugadores locales cruzan la meta o quedan eliminados.</div>
       <div class="help-tip"><b>💀 ELIMINACIÓN CALLEJERA:</b> modo de 1 jugador. Cada <b>30 segundos</b> el corredor que va <b>último</b> sale despedido de la moto y queda fuera; el contador aparece en el HUD (💀 ELIMINA). Si sos el <b>último en pie</b> ganás la prueba; si quedás último, quedás eliminado. No guarda récord de tiempo de la ruta y no se combina con copa ni pantalla dividida.</div>
+      <div class="help-tip"><b>🔦 NEÓN BAJO LA MOTO:</b> en el garaje elegí el color de la luz neón que brilla bajo tu moto (OFF, CIAN, ROJO, VERDE, VIOLETA, ORO o ROSA). Queda guardada, se pule con el nitro/FURIA y se aplica a todos los jugadores locales en pantalla dividida.</div>
       <div class="help-tip"><b>🎭 ESTILOS DE PILOTO:</b> en el garaje elegí tu estilo (se aplica también a todos los jugadores locales en pantalla dividida). <b>⚖️ Equilibrado:</b> base. <b>💨 Velocista:</b> +15% recarga de nitro y +5% punta con nitro. <b>👊 Matón:</b> +12% daño, +8% aguante y -8% daño recibido. <b>🛫 Acróbata:</b> +15% altura en rampas, +25% nitro al aterrizar y más control en el aire.</div>
       <div class="help-tip"><b>🟢 LARGADA PERFECTA Y 💥 EMBESTIDA:</b> en la cuenta regresiva esperá y acelerá en el <b>último ~0.7 s</b> antes del ¡YA! (cuando se encienden las tres luces rojas): si no aceleraste antes, arrancás con <b>+30 de nitro y turbo automático</b>. Si acelerás desde el principio, largada normal. Además, si chocás a un rival <b>con el nitro encendido</b> y le sacás más de ~6 m/s, lo <b>embestís</b>: daño extra, tambaque, chispas y avance del reto de embestidas.</div>
       <div class="help-tip"><b>⚡ PLACAS DE NITRO:</b> las almohadillas azules con flechas que brillan sobre el carril te dan un <b>impulso automático de nitro</b> durante ~1 segundo, +34 de nitro y un empujón de velocidad. Sirven para encadenar con rampas, adelantar o escapar de La Tomba; también avanza el reto de placas de nitro.</div>

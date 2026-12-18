@@ -566,6 +566,17 @@ export const UPGRADES = {
   },
 };
 
+export const NEON_OPTIONS = [
+  { id: 'off', label: 'OFF', color: null },
+  { id: 'cyan', label: 'CIAN', color: 0x38e8ff },
+  { id: 'red', label: 'ROJO', color: 0xff4b42 },
+  { id: 'green', label: 'VERDE', color: 0x49e37a },
+  { id: 'purple', label: 'VIOLETA', color: 0xb06bff },
+  { id: 'gold', label: 'ORO', color: 0xffd23f },
+  { id: 'pink', label: 'ROSA', color: 0xff5bd0 },
+];
+export const NEON_BY_ID = Object.fromEntries(NEON_OPTIONS.map((n) => [n.id, n]));
+
 export const PLAYER_STYLES = {
   balanced: {
     id: 'balanced', name: 'EQUILIBRADO', short: 'EQUIL', icon: '⚖️', color: '#ffd23f',

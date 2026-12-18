@@ -36,7 +36,8 @@ PANTALLA DIVIDIDA (PC / LINUX / WINDOWS, HASTA 4 JUGADORES)
   - 2 jugadores: dos vistas apiladas (arriba P1, abajo P2).
   - 3 jugadores: P1 y P2 arriba, P3 abajo a lo ancho.
   - 4 jugadores: grilla 2x2.
-  Todos corren la misma carrera con su moto, color, camara y HUD propios;
+  Todos corren la misma carrera con su moto, color, camara y HUD propios,
+  y todos pueden armar racha y FURIA x4 (llama dorada y aviso en su vista);
   comparten trafico, rampas, monedas, armas, baches y rivales IA (con 4
   humanos quedan 2 rivales IA). La carrera termina cuando todos cruzan la
   meta o quedan eliminados. P1 conserva XP, monedas, retos y records.
@@ -142,6 +143,12 @@ MONEDAS DE RUTA, SPRINT FINAL Y NITRO
   - TALLER - NITRO: nueva mejora 🔥 NITRO (+12% recarga y -5% gasto por
     nivel, hasta nivel 5). Las monedas de ruta tambien cuentan para el
     premio final y el taller.
+
+NEON BAJO LA MOTO
+  En el garaje, debajo de ESTILO, elegi el color del NEON que brilla bajo
+  tu moto: OFF, CIAN, ROJO, VERDE, VIOLETA, ORO o ROSA. Queda guardado,
+  pulsa suavemente, se intensifica con el nitro/FURIA y en pantalla
+  dividida se aplica a todos los jugadores locales (los rivales van OFF).
 
 ESTILOS DE PILOTO
   En el garaje, debajo de MOTO, elegi tu ESTILO (se guarda y se aplica
