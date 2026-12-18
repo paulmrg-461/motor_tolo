@@ -1011,3 +1011,54 @@ export function makeCopBike(cfg) {
   return g;
 }
 function dark() { return mat(0x181b22, { roughness: 0.7 }); }
+
+
+// ------------------------------------------------------------
+//  Monedas coleccionables de la ruta (oro del barrio)
+// ------------------------------------------------------------
+let _coinGeo = null, _coinMats = null;
+function coinFaceTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(28, 24, 3, 32, 32, 32);
+  g.addColorStop(0, '#fff7c2');
+  g.addColorStop(0.45, '#ffd23f');
+  g.addColorStop(0.85, '#d99014');
+  g.addColorStop(1, '#8a5a08');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(32, 32, 31, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#8a5a08';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(32, 32, 25, 0, Math.PI * 2); ctx.stroke();
+  // estrella de 5 puntas
+  ctx.fillStyle = '#a36a0c';
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5;
+    const r = i % 2 ? 7 : 16;
+    const x = 32 + Math.cos(a) * r, y = 32 + Math.sin(a) * r;
+    if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  }
+  ctx.closePath(); ctx.fill();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function makeCoinMesh() {
+  if (!_coinGeo) {
+    _coinGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.1, 20);
+    _coinGeo.rotateX(Math.PI / 2);
+    const faceTex = coinFaceTexture();
+    _coinMats = [
+      new THREE.MeshStandardMaterial({ color: 0xc98b16, roughness: 0.32, metalness: 0.82, emissive: 0x4a2a00, emissiveIntensity: 0.45, envMapIntensity: 1.25 }),
+      new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.26, metalness: 0.72, emissive: 0x6a4200, emissiveIntensity: 0.55, envMapIntensity: 1.35 }),
+      new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.26, metalness: 0.72, emissive: 0x6a4200, emissiveIntensity: 0.55, envMapIntensity: 1.35 }),
+    ];
+  }
+  const m = new THREE.Mesh(_coinGeo, _coinMats);
+  m.castShadow = true;
+  m.frustumCulled = false;
+  return m;
+}

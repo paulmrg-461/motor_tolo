@@ -238,7 +238,24 @@ const upgrade = await p.evaluate(() => {
     coinsLabel: document.getElementById('menuCoins').textContent,
   };
 });
-check('taller: monedas, mejoras de motor/carrocería/mano y guardado', upgrade.open && upgrade.cards === 3 && upgrade.row1.includes('MONEDAS') && upgrade.afterEngine.lv === 1 && upgrade.afterEngine.speed > upgrade.before.speed * 1.024 && upgrade.afterEngine.coins === 440 && upgrade.afterArmor.lv === 1 && upgrade.afterArmor.hp === upgrade.before.maxHp + 8 && upgrade.afterArmor.coins === 380 && upgrade.afterWeapon.lv === 1 && upgrade.afterWeapon.power > upgrade.before.power * 1.069 && upgrade.afterWeapon.coins === 320 && upgrade.cardsText.includes('Nv. 1/5') && upgrade.saved.upgrades.engine === 1 && upgrade.saved.coins === 320 && upgrade.disabledNoCoins && upgrade.closed && upgrade.riderHiddenOk && upgrade.coinsLabel.includes('320'), JSON.stringify({ before: upgrade.before, engine: upgrade.afterEngine, armor: upgrade.afterArmor, weapon: upgrade.afterWeapon }));
+check('taller: monedas, mejoras de motor/carrocería/mano y guardado', upgrade.open && upgrade.cards === 4 && upgrade.row1.includes('MONEDAS') && upgrade.afterEngine.lv === 1 && upgrade.afterEngine.speed > upgrade.before.speed * 1.024 && upgrade.afterEngine.coins === 440 && upgrade.afterArmor.lv === 1 && upgrade.afterArmor.hp === upgrade.before.maxHp + 8 && upgrade.afterArmor.coins === 380 && upgrade.afterWeapon.lv === 1 && upgrade.afterWeapon.power > upgrade.before.power * 1.069 && upgrade.afterWeapon.coins === 320 && upgrade.cardsText.includes('Nv. 1/5') && upgrade.saved.upgrades.engine === 1 && upgrade.saved.coins === 320 && upgrade.disabledNoCoins && upgrade.closed && upgrade.riderHiddenOk && upgrade.coinsLabel.includes('320'), JSON.stringify({ before: upgrade.before, engine: upgrade.afterEngine, armor: upgrade.afterArmor, weapon: upgrade.afterWeapon }));
+
+// 3b2) Mejora de NITRO: recarga más y gasta menos
+const nitroUpgrade = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, ui = T.ui;
+  const snapshot = JSON.stringify(g.records);
+  g.records.coins = 1000; g.saveRecords(); ui.refreshMenu();
+  const before = { lv: g.records.upgrades.nitro || 0, regen: g.player.boostRegenMul, drain: g.player.boostDrainMul, coins: g.records.coins };
+  const okBuy = g.buyUpgrade('nitro');
+  const after = { lv: g.records.upgrades.nitro, regen: g.player.boostRegenMul, drain: g.player.boostDrainMul, coins: g.records.coins, cards: document.querySelectorAll('#upgradeContent .upgrade-card, .upgrade-card').length };
+  g.records = JSON.parse(snapshot);
+  g.saveRecords();
+  g.setupRacers();
+  if (g.state === 'menu') g.setMenuVisibility();
+  ui.refreshMenu();
+  return { okBuy, before, after, restoredCoins: g.records.coins, restoredLv: g.records.upgrades.nitro || 0, playerRegen: g.player.boostRegenMul };
+});
+check('taller: mejora de NITRO aumenta recarga, reduce gasto y se guarda', nitroUpgrade.okBuy && nitroUpgrade.before.lv === 0 && nitroUpgrade.after.lv === 1 && nitroUpgrade.after.regen > nitroUpgrade.before.regen * 1.1 && nitroUpgrade.after.drain < nitroUpgrade.before.drain && nitroUpgrade.after.coins === nitroUpgrade.before.coins - 60 && nitroUpgrade.restoredCoins === 320 && nitroUpgrade.restoredLv === 0 && Math.abs(nitroUpgrade.playerRegen - 1) < 1e-6, JSON.stringify(nitroUpgrade));
 
 // 3c) UI/UX: ajustes persistentes, dificultad explicada y pistas de controles
 const uiUx = await p.evaluate(() => {
@@ -869,6 +886,68 @@ const nemesisTest = await p.evaluate(() => {
   return { basic, hud, down, nemName: nem.cfg.name };
 });
 check('némesis del barrio: rival marcado, fila en HUD y derribo por el jugador', nemesisTest.basic.has && nemesisTest.basic.isNem && nemesisTest.basic.others && nemesisTest.hud.row && nemesisTest.hud.text.includes('NÉMESIS') && nemesisTest.hud.rows === 3 && nemesisTest.down.hit && nemesisTest.down.crashed && nemesisTest.down.downFlag && nemesisTest.down.event.includes('NÉMESIS') && nemesisTest.down.hudAfter.includes('VENCIDO'), JSON.stringify(nemesisTest));
+
+// 7h) Monedas de ruta y Sprint Final
+const coinSprintTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.deadT = 0; r._deadFinished = false;
+    r.slowTimer = 0; r.stunTimer = 0; r.attackCharging = false;
+  };
+  g.state = 'race';
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+  revive(pl); pl.hp = pl.maxHp; pl.distance = 300; pl.x = 0; pl.speed = 26; pl.boost = 40;
+  g.stats.coinPickups = 0; g.stats.rutaCoins = 0;
+  g.clearCoins(); g.spawnCoins();
+  g.updateCoins(0.016);
+  const line = g.coinLines[0];
+  const c = line.coins[0];
+  const before = {
+    lines: g.coinLines.length,
+    totalCoins: g.coinLines.reduce((n, l) => n + l.coins.length, 0),
+    active: line.coins.every((x) => x.active),
+    y: c.mesh.position.y,
+  };
+  g.stats.coinPickups = 0; g.stats.rutaCoins = 0; pl.boost = 40;
+  pl.distance = c.distance; pl.x = c.x; pl.crashed = false; pl.dead = false; pl.finished = false;
+  g.updateCoins(0.016);
+  const coins = {
+    picked: !c.active, coinPickups: g.stats.coinPickups, rutaCoins: g.stats.rutaCoins,
+    boost: pl.boost, meshHidden: !c.mesh.visible,
+  };
+  T.ui.updateHUD(g);
+  const hudCoins = document.getElementById('hudCoins').textContent;
+  // Sprint final al 92% de la ruta
+  g.stats.coinPickups = 0; g.stats.rutaCoins = 0;
+  revive(pl); pl.distance = g.raceDistance * 0.90; pl.x = 0; pl.speed = 40; pl.boost = 20; pl.hp = pl.maxHp;
+  g.finalSprint = false;
+  g.updateFinalSprint();
+  const sprintBefore = g.finalSprint;
+  pl.distance = g.raceDistance * 0.93;
+  g.updateFinalSprint();
+  const rivalMax = Math.max(...g.racers.filter((r) => !r.isPlayer).map((r) => r.boost || 0));
+  const sprint = {
+    before: sprintBefore, active: g.finalSprint, boost: pl.boost,
+    event: T.ui.lastEvent?.text || '', rivalBoost: rivalMax,
+  };
+  T.ui.updateHUD(g);
+  const sprintHud = {
+    route: document.getElementById('hudRoute').textContent,
+    body: document.body.classList.contains('final-sprint'),
+  };
+  // dejar todo limpio para las pruebas de tráfico/armas
+  g.finalSprint = false;
+  revive(pl); pl.distance = 320; pl.x = 0; pl.speed = 26; pl.boost = 60; pl.hp = pl.maxHp;
+  g.stats.coinPickups = 0; g.stats.rutaCoins = 0;
+  g.clearCoins(); g.spawnCoins();
+  g.prepareChallenges(); g.furyTimer = 0; g.combo = 0; g.comboTimer = 0; g.state = 'race';
+  T.ui.updateHUD(g);
+  return { before, coins, hudCoins, sprint, sprintHud };
+});
+check('monedas de ruta: líneas doradas dan +2 monedas y +2 nitro con contador en HUD', coinSprintTest.before.lines >= 6 && coinSprintTest.before.totalCoins >= 18 && coinSprintTest.before.active && coinSprintTest.before.y > 0.4 && coinSprintTest.coins.picked && coinSprintTest.coins.coinPickups === 1 && coinSprintTest.coins.rutaCoins === 2 && coinSprintTest.coins.boost === 42 && coinSprintTest.coins.meshHidden && coinSprintTest.hudCoins.includes('2'), JSON.stringify(coinSprintTest));
+check('sprint final al 92%: aviso, nitro extra, rivales acelerados y HUD', !coinSprintTest.sprint.before && coinSprintTest.sprint.active && coinSprintTest.sprint.boost === 45 && coinSprintTest.sprint.event.includes('SPRINT FINAL') && coinSprintTest.sprint.rivalBoost >= 65 && coinSprintTest.sprintHud.route.includes('SPRINT') && coinSprintTest.sprintHud.body, JSON.stringify(coinSprintTest));
 
 check('entrada de golpe: mantener carga y soltar/tocar rápido dispara el golpe', heavyTest.inputFlow.press1 && heavyTest.inputFlow.hold2 && heavyTest.inputFlow.release3 && heavyTest.inputFlow.tap4, JSON.stringify(heavyTest.inputFlow));
 

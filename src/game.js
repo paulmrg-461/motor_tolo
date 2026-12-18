@@ -13,7 +13,7 @@ import { clamp, damp, rand, randInt, chance, pick, dist2 } from './utils.js';
 import {
   buildWorld, roadCenter, roadSlope, roadYaw,
 } from './world.js';
-import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makeTrafficCar, makeCopBike, makePotholeMesh } from './bikes.js';
+import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makeTrafficCar, makeCopBike, makePotholeMesh, makeCoinMesh } from './bikes.js';
 import { BIKE_MODEL_INFO } from './bikeModels.js';
 import { createRider, updateRiderPose, mountWeaponOnRider } from './rider.js';
 
@@ -98,6 +98,7 @@ function loadRecords() {
           engine: Number.isInteger(raw.upgrades?.engine) ? clamp(raw.upgrades.engine, 0, MAX_UPGRADE_LEVEL) : 0,
           armor: Number.isInteger(raw.upgrades?.armor) ? clamp(raw.upgrades.armor, 0, MAX_UPGRADE_LEVEL) : 0,
           weapon: Number.isInteger(raw.upgrades?.weapon) ? clamp(raw.upgrades.weapon, 0, MAX_UPGRADE_LEVEL) : 0,
+          nitro: Number.isInteger(raw.upgrades?.nitro) ? clamp(raw.upgrades.nitro, 0, MAX_UPGRADE_LEVEL) : 0,
         },
         settings: {
           music: Number.isFinite(raw.settings?.music) ? clamp(raw.settings.music, 0, 1) : 0.7,
@@ -128,7 +129,7 @@ function loadRecords() {
   return {
     races: 0, wins: 0, kos: 0, best: {}, riderWins: {},
     lastRider: 0, lastRoute: ROUTES[0].id, difficulty: 'normal', palette: 0, bikeChoice: 'auto',
-    coins: 0, upgrades: { engine: 0, armor: 0, weapon: 0 },
+    coins: 0, upgrades: { engine: 0, armor: 0, weapon: 0, nitro: 0 },
     settings: { music: 0.7, sfx: 0.85, voice: 0.95, subtitles: true, muted: false, autoAccel: false },
     cups: 0, cupMode: false, cup: null, challengesDone: 0, challengeCoins: 0, xp: 0, nemesisWins: 0,
   };
@@ -156,6 +157,7 @@ export class Game {
     this.pickups = [];
     this.traffic = [];
     this.potholes = [];
+    this.coinLines = [];
     this.world = null;
     this.records = loadRecords();
     this.riderIndex = this.records.lastRider || 0;
@@ -185,7 +187,7 @@ export class Game {
     this._ambientCd = rand(5, 9);
     this.stats = {
       hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0, nearMisses: 0, comboMax: 0,
-      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0, driftTime: 0, drifts: 0,
+      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0, driftTime: 0, drifts: 0, coinPickups: 0, rutaCoins: 0,
     };
     this.drafting = false;
     this.draftTime = 0;
@@ -203,6 +205,7 @@ export class Game {
     this.nemesis = null;
     this._nemesisDownByPlayer = false;
     this.nemesisBeaten = false;
+    this.finalSprint = false;
     this.autoAccel = !!this.records.settings?.autoAccel;
     this.cop = null;
     this.heat = 0;
@@ -369,10 +372,11 @@ export class Game {
       });
     }
     this.scene.add(group);
-    const up = this.records?.upgrades || { engine: 0, armor: 0, weapon: 0 };
+    const up = this.records?.upgrades || { engine: 0, armor: 0, weapon: 0, nitro: 0 };
     const engineLv = isPlayer ? clamp(up.engine || 0, 0, MAX_UPGRADE_LEVEL) : 0;
     const armorLv = isPlayer ? clamp(up.armor || 0, 0, MAX_UPGRADE_LEVEL) : 0;
     const weaponLv = isPlayer ? clamp(up.weapon || 0, 0, MAX_UPGRADE_LEVEL) : 0;
+    const nitroLv = isPlayer ? clamp(up.nitro || 0, 0, MAX_UPGRADE_LEVEL) : 0;
     const maxHp = Math.round((size.hp + body.hp) * (isPlayer ? 1 : 1)) + armorLv * 8;
     const baseMax = 52 * size.speed * body.speed * (1 + engineLv * 0.025);
     const stability = (size.stability ?? 1) * (body.stability ?? 1);
@@ -394,6 +398,7 @@ export class Game {
       stability, damageMul,
       weapon: 'fists', uses: Infinity, heldWeapon: null,
       boost: 100, boosting: false,
+      nitroLv, boostRegenMul: 1 + nitroLv * 0.12, boostDrainMul: Math.max(0.5, 1 - nitroLv * 0.05),
       crashed: false, crashTimer: 0, crashSide: 1,
       crashT: 0, crashSpeed: 0, crashYaw: 0, crashYawVel: 0, crashDriftX: 0,
       crashRiderDetached: false,
@@ -490,9 +495,11 @@ export class Game {
     this.clearPickups();
     this.clearTraffic();
     this.clearPotholes();
+    this.clearCoins();
     this.spawnPickups();
     this.spawnTraffic();
     this.spawnPotholes();
+    this.spawnCoins();
     this.prepareChallenges();
   }
 
@@ -727,6 +734,98 @@ export class Game {
     }
   }
 
+  clearCoins() {
+    for (const line of this.coinLines) {
+      for (const c of line.coins) {
+        if (c.mesh?.parent) c.mesh.parent.remove(c.mesh);
+      }
+    }
+    this.coinLines = [];
+  }
+
+  spawnCoins() {
+    const route = this.route;
+    const lanes = this.laneCenters();
+    const lineCount = this.lowQuality ? 8 : 11;
+    let s = 135 + rand(0, 25);
+    for (let i = 0; i < lineCount; i++) {
+      const laneX = lanes[randInt(0, lanes.length - 1)];
+      const count = randInt(3, 5);
+      const pattern = randInt(0, 2);
+      const line = { x: laneX, distance: s, count, pattern, coins: [] };
+      for (let k = 0; k < count; k++) {
+        const mesh = makeCoinMesh();
+        mesh.visible = this.state !== 'menu';
+        this.scene.add(mesh);
+        line.coins.push({ mesh, k, active: true, x: 0, distance: s + k * 1.9 });
+      }
+      this.coinLines.push(line);
+      s += rand(105, 165);
+    }
+  }
+
+  collectCoin(player, c) {
+    this.stats.coinPickups = (this.stats.coinPickups || 0) + 1;
+    this.stats.rutaCoins = (this.stats.rutaCoins || 0) + 2;
+    player.boost = Math.min(100, (player.boost || 0) + 2);
+    this.fx.sparks(player._worldPos, 0xffd23f, 5, 4);
+    this.audio.pickup?.();
+    if (this.stats.coinPickups % 5 === 0) {
+      this.ui?.toast?.(`🪙 ${this.stats.coinPickups} MONEDAS · +${this.stats.rutaCoins} 🪙`, 'pickup');
+    }
+  }
+
+  updateCoins(dt) {
+    const route = this.route;
+    const player = this.player;
+    const pdist = player?.distance || 0;
+    const lanes = this.laneCenters();
+    for (const line of this.coinLines) {
+      const allCollected = line.coins.every((c) => !c.active);
+      if (this.state === 'race' && player && (allCollected || line.distance + line.count * 1.9 < pdist - 25) && pdist < this.raceDistance - 200) {
+        line.distance = Math.min(this.raceDistance - 70, pdist + rand(140, 420));
+        line.x = lanes[randInt(0, lanes.length - 1)];
+        line.pattern = randInt(0, 2);
+        for (const c of line.coins) { c.active = true; c.mesh.visible = true; }
+      }
+      for (const c of line.coins) {
+        if (!c.active) { c.mesh.visible = false; continue; }
+        const dist = line.distance + c.k * 1.9;
+        const patX = line.pattern === 0 ? 0 : Math.sin(c.k * 0.95) * 0.55;
+        const x = clamp(line.x + patX, -(route.roadHalf - 1.25), route.roadHalf - 1.25);
+        const y = 0.78 + Math.sin(this.time * 3 + c.k * 0.8 + line.distance) * 0.1 + (line.pattern === 2 ? Math.sin(c.k * 0.8) * 0.22 : 0);
+        c.mesh.position.set(roadCenter(route, dist) + x, y, -dist);
+        c.mesh.rotation.y += dt * 3.2;
+        c.x = x; c.distance = dist;
+        if (this.state === 'race' && player && !player.crashed && !player.finished && !player.dead &&
+            Math.abs(player.distance - dist) < 1.35 && Math.abs(player.x - x) < 1.4) {
+          c.active = false;
+          c.mesh.visible = false;
+          this.collectCoin(player, c);
+        }
+      }
+    }
+  }
+
+  updateFinalSprint() {
+    if (this.finalSprint || !this.player || this.state !== 'race') return;
+    const p = this.player;
+    if (p.distance < this.raceDistance * 0.92) return;
+    this.finalSprint = true;
+    if (p.dead || p.eliminated) return;
+    p.boost = Math.min(100, (p.boost || 0) + 25);
+    this.audio.commentCarryGoal?.(this.time);
+    this.audio.boost?.();
+    this.fx.sparks(p._worldPos, 0xffb347, 16, 8);
+    this.ui?.eventBanner?.('🔥 ¡SPRINT FINAL! A TODO O NADA', 'fury', 2000);
+    for (const r of this.racers) {
+      if (r.isPlayer || r.crashed || r.finished) continue;
+      r.ai.boostTimer = 0;
+      r.ai.boostingUntil = Math.max(r.ai.boostingUntil || 0, this.raceTime + 1.8);
+      r.boost = Math.max(r.boost || 0, 65);
+    }
+  }
+
   trafficSpot(baseDist, ignore = null, baseX = null) {
     const lanes = this.laneCenters();
     const roadHalf = this.route.roadHalf;
@@ -869,7 +968,7 @@ export class Game {
     this._ambientCd = rand(5, 9);
     this.stats = {
       hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0, nearMisses: 0, comboMax: 0,
-      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0, driftTime: 0, drifts: 0,
+      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0, driftTime: 0, drifts: 0, coinPickups: 0, rutaCoins: 0,
     };
     this.drafting = false;
     this.draftTime = 0;
@@ -885,6 +984,7 @@ export class Game {
     this.splitFlash = 0;
     this._nemesisDownByPlayer = false;
     this.nemesisBeaten = false;
+    this.finalSprint = false;
     this.prepareChallenges();
     this.cameraShake = 0;
     this._hornCd = 0;
@@ -939,6 +1039,7 @@ export class Game {
     for (const p of this.pickups) if (p.mesh) p.mesh.visible = !menu;
     for (const car of this.traffic) if (car.group) car.group.visible = !menu;
     for (const p of this.potholes) if (p.mesh) p.mesh.visible = !menu;
+    for (const line of this.coinLines) for (const c of line.coins) if (c.mesh) c.mesh.visible = !menu && c.active;
   }
 
   updateNameTagVisibility(r) {
@@ -1241,6 +1342,11 @@ export class Game {
       if (track === 'engine') p.baseMaxSpeed *= 1.025;
       else if (track === 'armor') { p.maxHp += 8; p.hp = Math.min(p.maxHp, p.hp + 8); }
       else if (track === 'weapon') p.power *= 1.07;
+      else if (track === 'nitro') {
+        p.nitroLv = lv + 1;
+        p.boostRegenMul = 1 + p.nitroLv * 0.12;
+        p.boostDrainMul = Math.max(0.5, 1 - p.nitroLv * 0.05);
+      }
     }
     this.ui?.refreshMenu?.();
     return true;
@@ -1376,10 +1482,12 @@ export class Game {
     // tráfico y baches
     this.updateTraffic(dt);
     this.updatePotholes(dt);
-    // recoger armas
+    // recoger armas y monedas
     this.updatePickups(dt);
+    this.updateCoins(dt);
     // tramos de la ruta larga
     this.updateCheckpoints();
+    this.updateFinalSprint();
     // posiciones y meta
     this.updateRanks();
     this.checkRaceContext(dt);
@@ -1436,11 +1544,13 @@ export class Game {
           if (chance(0.35)) this.audio.commentFart?.(pick(FART_PHRASES));
         }
       }
-      r.boost = Math.max(0, r.boost - BOOST_DRAIN * dt);
+      const drain = BOOST_DRAIN * (r.isPlayer ? (r.boostDrainMul || 1) : 1);
+      r.boost = Math.max(0, r.boost - drain * dt);
       if (r.boost <= 0) r.boosting = false;
     } else {
       r.boosting = false;
-      r.boost = Math.min(100, r.boost + (BOOST_REGEN + (fury ? 9 : 0)) * dt);
+      const regen = BOOST_REGEN * (r.isPlayer ? (r.boostRegenMul || 1) : 1) + (fury ? 9 : 0);
+      r.boost = Math.min(100, r.boost + regen * dt);
     }
 
     if (c.accel && !c.brake && !stunned) {
@@ -2741,14 +2851,16 @@ export class Game {
     const placeBonus = [0, 120, 80, 60, 40, 25, 15][place] || 10;
     const nearBonus = (this.stats.nearMisses || 0) * 10;
     const comboBonus = (this.comboMax || 0) * 8;
-    const baseEarned = placeBonus + this.stats.kos * 25 + this.stats.hits * 3 + this.stats.pickups * 5 + nearBonus + comboBonus + splitBonus + levelBonus + nemesisBonus + (newRecord ? 25 : 0);
+    const rutaCoins = this.stats.rutaCoins || 0;
+    const baseEarned = placeBonus + this.stats.kos * 25 + this.stats.hits * 3 + this.stats.pickups * 5 + rutaCoins + nearBonus + comboBonus + splitBonus + levelBonus + nemesisBonus + (newRecord ? 25 : 0);
     const coinsEarned = baseEarned + challengeCoins;
     this.records.coins = (this.records.coins || 0) + coinsEarned;
     this.saveRecords();
     this.results = {
       place, total: this.racers.length, time: this.raceTime,
       eliminated, dead: eliminated,
-      coinsEarned, coinsTotal: this.records.coins, challengeCoins, splitBonus,
+      coinsEarned, coinsTotal: this.records.coins, challengeCoins, splitBonus, rutaCoins,
+      coinPickups: this.stats.coinPickups || 0,
       nearMisses: this.stats.nearMisses || 0, comboMax: this.comboMax || 0,
       bestTime: this.records.best[this.routeId]?.time || this.raceTime,
       newRecord, route: this.route.name, routeSub: this.route.sub,
@@ -2899,6 +3011,9 @@ export class Game {
       splitFlash: this.splitFlash || 0,
       drifting: !!p?.drifting,
       driftTime: p?.driftTime || 0,
+      rutaCoins: this.stats.rutaCoins || 0,
+      coinPickups: this.stats.coinPickups || 0,
+      finalSprint: !!this.finalSprint,
       nemesis: this.nemesis ? {
         name: this.nemesis.cfg.name, short: this.nemesis.cfg.name.split(' ')[0],
         rank: this.nemesis.rank, dead: !!this.nemesis.dead, crashed: !!this.nemesis.crashed,

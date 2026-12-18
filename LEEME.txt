@@ -89,6 +89,16 @@ TRAFICO PESADO Y BACHES
   merman la velocidad y los hondos te tiran de la moto. Tambien afectan a
   los rivales y a la IA, que intenta esquivarlos.
 
+MONEDAS DE RUTA, SPRINT FINAL Y NITRO
+  - MONEDAS: en la ruta hay lineas y arcos de monedas doradas. Cada una
+    suma +2 monedas al premio final y +2 de nitro. El HUD muestra el
+    contador (arriba) y cada 5 monedas avisa.
+  - SPRINT FINAL: al 92% de la ruta salta el aviso SPRINT FINAL, te da
+    +25 de nitro y los rivales aceleran con todo. La barra lo marca.
+  - TALLER - NITRO: nueva mejora 🔥 NITRO (+12% recarga y -5% gasto por
+    nivel, hasta nivel 5). Las monedas de ruta tambien cuentan para el
+    premio final y el taller.
+
 GARAJE, AUTO-ACELERAR Y NEMESIS
   - MOTO: en el garaje elegi entre AUTO o 5 modelos GLB: Deportiva,
     Futurista, SV650, Crucero y Chopper. Conserva tu pintura y se guarda.
@@ -144,10 +154,12 @@ GRAFICOS
   asfalto con relieve y charcos, lluvia en lineas y rocio en la rueda trasera.
 
 TALLER DEL BARRIO
-  Ganas monedas por puesto, KOs, golpes, armas y records. En TALLER mejoras:
+  Ganas monedas por puesto, KOs, golpes, armas, monedas de ruta, retos y
+  records. En TALLER mejoras:
     Motor (+2.5% velocidad maxima por nivel)
     Carroceria (+8 vida maxima por nivel)
     Mano Dura (+7% dano por nivel)
+    Nitro (+12% recarga y -5% gasto de nitro por nivel)
   Cada mejora llega hasta nivel 5 y se guarda para la proxima carrera.
 
 RUTAS (8) — 41 a 55 km, 10 a 15 minutos por carrera

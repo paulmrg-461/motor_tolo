@@ -550,6 +550,11 @@ export const UPGRADES = {
     desc: 'Tus puños y armas pegan más duro.',
     effect: (lv) => `+${lv * 7}% DAÑO`,
   },
+  nitro: {
+    id: 'nitro', name: 'NITRO', icon: '🔥',
+    desc: 'El nitro rinde más: gasta menos y recarga más rápido.',
+    effect: (lv) => `+${lv * 12}% RECARGA · -${lv * 5}% GASTO`,
+  },
 };
 
 export const STORAGE_KEY = 'motor_tolo_save_v1';

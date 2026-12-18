@@ -76,7 +76,7 @@ export class UI {
       furyTag: $('furyTag'), furyTime: $('furyTime'), furyBar: $('furyBar'),
       menuChallenges: $('menuChallenges'), resultsChallenges: $('resultsChallenges'), progressWrap: $('progressWrap'),
       menuRank: $('menuRank'), resultsRank: $('resultsRank'), driftTag: $('driftTag'), driftTime: $('driftTime'),
-      bikeModelRow: $('bikeModelRow'), bikeModelName: $('bikeModelName'),
+      bikeModelRow: $('bikeModelRow'), bikeModelName: $('bikeModelName'), hudCoins: $('hudCoins'),
     };
 
     this.bindEvents();
@@ -431,7 +431,7 @@ export class UI {
       </div>`;
     }).join('');
     this.el.upgradeContent.innerHTML = `
-      <div class="coins-row">🪙 <b>${coins}</b> MONEDAS DISPONIBLES · ganás monedas por puesto, KOs, golpes y armas</div>
+      <div class="coins-row">🪙 <b>${coins}</b> MONEDAS DISPONIBLES · ganás monedas por puesto, KOs, golpes, armas, retos y monedas de ruta</div>
       <div class="upgrade-list">${rows}</div>`;
   }
 
@@ -515,7 +515,7 @@ export class UI {
     this.el.progressWrap?.classList.remove('flash');
     this._lastChallengeKey = '';
     this._clearEventBanner();
-    document.body.classList.remove('fury');
+    document.body.classList.remove('fury', 'final-sprint');
     document.body.classList.add('racing');
     this._forceHud = true;
     this.hudAccum = 1;
@@ -547,7 +547,7 @@ export class UI {
     this.el.driftTag?.classList.add('hidden');
     this.el.progressWrap?.classList.remove('flash');
     this._clearEventBanner();
-    document.body.classList.remove('racing', 'fury');
+    document.body.classList.remove('racing', 'fury', 'final-sprint');
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     this.refreshMenu();
   }
@@ -610,7 +610,7 @@ export class UI {
     this.el.driftTag?.classList.add('hidden');
     this.el.progressWrap?.classList.remove('flash');
     this._clearEventBanner();
-    document.body.classList.remove('racing', 'fury');
+    document.body.classList.remove('racing', 'fury', 'final-sprint');
     let title = res.place === 1 ? '¡PRIMER PUESTO!' : res.place === 2 ? '¡SEGUNDO PUESTO!' : res.place === 3 ? '¡TERCER PUESTO!' : `PUESTO ${res.place}°`;
     let kicker = res.place === 1 ? '¡CAMPEÓN DE LA CARRERA!' : 'META';
     if (res.eliminated) {
@@ -624,7 +624,7 @@ export class UI {
     }
     $('resultsTitle').textContent = title;
     $('resultsKicker').textContent = kicker;
-    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙` : ''}${res.comboMax || res.nearMisses ? `<br><span style="color:#9fe7ff">RACHA MÁX x${res.comboMax || 0} · ROCES ${res.nearMisses || 0}${res.furyCount ? ` · 🔥 FURIA x${res.furyCount}` : ''}</span>` : ''}${res.nemesis ? `<br><span style="color:${res.nemesis.beaten ? '#ffe28a' : '#ff9d8b'}">👑 ${res.nemesis.beaten ? `NÉMESIS VENCIDO: ${res.nemesis.name} · +${res.nemesisBonus} 🪙 · +${res.nemesisXp} XP` : `EL NÉMESIS ${res.nemesis.name} TE GANÓ`}</span>` : ''}`;
+    $('resultsSub').innerHTML = `${res.rider} · ${res.route} · ${res.difficulty}${res.newRecord ? ' · <b style="color:#ffd23f">¡NUEVO RÉCORD!</b>' : ''}${res.coinsEarned ? `<br><b style="color:#ffd23f">+${res.coinsEarned} 🪙</b> ganadas · total ${res.coinsTotal} 🪙${res.rutaCoins ? ` <span style="color:#ffe28a">(incluye +${res.rutaCoins} 🪙 de ${res.coinPickups || 0} monedas en ruta)</span>` : ''}` : ''}${res.comboMax || res.nearMisses ? `<br><span style="color:#9fe7ff">RACHA MÁX x${res.comboMax || 0} · ROCES ${res.nearMisses || 0}${res.furyCount ? ` · 🔥 FURIA x${res.furyCount}` : ''}</span>` : ''}${res.nemesis ? `<br><span style="color:${res.nemesis.beaten ? '#ffe28a' : '#ff9d8b'}">👑 ${res.nemesis.beaten ? `NÉMESIS VENCIDO: ${res.nemesis.name} · +${res.nemesisBonus} 🪙 · +${res.nemesisXp} XP` : `EL NÉMESIS ${res.nemesis.name} TE GANÓ`}</span>` : ''}`;
     const rr = this.el.resultsRank || $('resultsRank');
     if (rr) {
       if (res.xpGained) {
@@ -702,6 +702,7 @@ export class UI {
       <div class="help-tip"><b>RUTAS LARGAS (10-15 MIN):</b> las carreras duran 41-55 km, divididas en <b>4 tramos</b>; cada tramo superado te da +10 monedas y un empujón de nitro. Cuidado con el tráfico pesado y los <b>baches</b>: los hondos te hacen volar de la moto y los superficiales te merman la velocidad. Esquivarlos también hace la diferencia.</div>
       <div class="help-tip"><b>🔥 FURIA CALLEJERA:</b> si armás una racha de <b>x4</b>, entrás en FURIA durante 7 segundos: +35% de daño, +6% velocidad máxima, más recarga de nitro y llama dorada. Golpeá seguido para mantenerla.</div>
       <div class="help-tip"><b>🎯 RETOS DEL BARRIO:</b> cada carrera trae 3 retos (combate, habilidad y meta) con recompensa en monedas. Progresan en el HUD y se cobran al cruzar la meta; también los ves en el menú y en resultados.</div>
+      <div class="help-tip"><b>🪙 MONEDAS, SPRINT Y NITRO:</b> juntá las <b>monedas doradas</b> en líneas y arcos sobre la ruta: cada una suma +2 🪙 al premio final y +2 de nitro (el HUD muestra el contador). Al 92% de la ruta se dispara el <b>🔥 SPRINT FINAL</b>: +25 de nitro, aviso en pantalla y los rivales aprietan el acelerador. En el Taller podés mejorar también el <b>🔥 Nitro</b> (+12% recarga y -5% gasto por nivel).</div>
       <div class="help-tip"><b>👑 NÉMESIS Y GARAJE:</b> en cada carrera hay un <b>NÉMESIS</b> (el rival más fuerte, marcado con ★ en la pista): si lo tumbás o terminás delante de él ganás <b>+120 🪙 y +80 XP</b>. En el garaje podés elegir tu <b>modelo de moto</b> entre 5 modelos GLB + AUTO, y en Ajustes activar <b>auto-acelerar</b>.</div>
       <div class="help-tip"><b>🏎️ DERRAPE Y RANGO:</b> frená y doblá fuerte a más de 65 km/h para <b>derrapar</b>: mantenés mejor la velocidad, inclinás más la moto, sumás nitro y avanza el reto de derrape. Cada carrera te da <b>XP</b> para subir de rango (Novato → Callejero → Matón → Pistolero → Leyenda → Rey del Asfalto) con monedas extra por nivel.</div>
       <div class="help-tip" style="opacity:.78"><b>CRÉDITOS 3D:</b> motos de Poly by Google, Paul Spooner y jeremy vía Poly Pizza (CC BY 4.0); pilotos Quaternius (CC0).</div>
@@ -901,7 +902,9 @@ export class UI {
       }
     }
     this.el.hudTime.textContent = formatTime(game.raceTime);
-    this.el.hudRoute.textContent = `${h.route.name} · ${DIFFICULTIES[game.difficulty].label} · T${h.tramo || 1}/4`;
+    this.el.hudRoute.textContent = `${h.route.name} · ${DIFFICULTIES[game.difficulty].label} · T${h.tramo || 1}/4${h.finalSprint ? ' · 🔥 SPRINT' : ''}`;
+    if (this.el.hudCoins) this.el.hudCoins.textContent = `🪙 ${h.rutaCoins || 0}`;
+    document.body.classList.toggle('final-sprint', h.state === 'race' && !!h.finalSprint);
     const hpRatio = Math.max(0, Math.min(1, h.hp / h.maxHp));
     this.el.hpFill.style.width = (hpRatio * 100).toFixed(1) + '%';
     this.el.hpFill.classList.toggle('critical', hpRatio > 0 && hpRatio < 0.3);
