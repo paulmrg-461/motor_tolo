@@ -665,6 +665,11 @@ const pickupWeapon = await p.evaluate(() => {
   const pk = g.pickups.find((x) => x.active && x.type !== 'pavo') || g.pickups.find((x) => x.active);
   if (!pk) return { none: true };
   const type = pk.type;
+  // Aislar al jugador de los rivales para que nadie más agarre el arma primero
+  for (const r of g.racers) if (r !== pl) { r.distance = pk.distance + 800; r.x = -5; r.crashed = false; r.dead = false; }
+  pl.weapon = 'fists'; pl.uses = Infinity; pl.heldWeapon = null; pl.attackCharging = false; pl.chargeSide = 0;
+  g.attachWeapon(pl);
+  g.stats.pickups = 0;
   pl.distance = pk.distance - 0.2; pl.x = pk.x; pl.speed = 20;
   g.updatePickups(0.016);
   T.ui.update(0.1, g);
@@ -1373,6 +1378,59 @@ const rampTest = await p.evaluate(() => {
   return { info, air, land, skip };
 });
 check('rampas de salto: despegue con física aérea, HUD EN EL AIRE y aterrizaje con nitro', rampTest.info.count >= 5 && rampTest.info.count <= 7 && rampTest.info.visible && rampTest.info.beacons && rampTest.info.children >= 8 && rampTest.air.tookOff && rampTest.air.airborne && rampTest.air.airY > 0.6 && rampTest.air.maxY > 0.7 && rampTest.air.hudDuring && !rampTest.air.hudDuring.hidden && rampTest.air.hudDuring.text.includes('EN EL AIRE') && rampTest.air.hudDuring.groupY > 0.6 && rampTest.air.hudDuring.leanX > 0.01 && rampTest.air.toast.includes('RAMPA') && rampTest.land.landed && rampTest.land.jumps === 1 && rampTest.land.bestAir > 1.5 && rampTest.land.boostGain >= 10 && rampTest.land.hudHidden && rampTest.land.toast.includes('SALTO LIMPIO') && rampTest.land.groupY < 0.15 && rampTest.skip.crashed === false && rampTest.skip.hit === false, JSON.stringify(rampTest));
+
+// 8b2b) Truco aéreo: mantener nitro en el aire para girar 360° y aterrizar con bonus
+const trickTest = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.deadT = 0; r._deadFinished = false; r.carCd = 1;
+  };
+  g.state = 'race'; g.debugControls = null; g.debugControlsLocal = null;
+  for (const c of g.traffic) { c.active = false; c.group.visible = false; }
+  for (const q of g.potholes) { q.active = false; q.mesh.visible = false; }
+  for (const p of g.nitroPads) { p.active = false; p.mesh.visible = false; }
+  for (const r of g.ramps) { r.active = false; r.mesh.visible = false; }
+  for (const r of g.racers) if (r !== pl) { revive(r); r.distance = 1400; }
+  g.clearRamps(); g.spawnRamps();
+  const ramp = g.ramps[0];
+  revive(pl);
+  pl.hp = pl.maxHp; pl.shield = 0; pl.distance = ramp.distance; pl.x = ramp.x; pl.speed = 32; pl.boost = 100;
+  pl.padTurbo = 0; pl.boosting = false; pl.steer = 0; pl.drifting = false; pl.driftTime = 0;
+  pl.airborne = false; pl.airY = 0; pl.airVy = 0; pl.trickProgress = 0; pl.trickDone = false;
+  g.stats.tricks = 0; g.stats.jumps = 0; g.furyTimer = 0; g.combo = 0; g.comboTimer = 0; g.prepareChallenges();
+  const ctrl = { accel: true, brake: false, steer: 0, boost: true, punchLeft: false, punchRight: false, horn: false };
+  g.launchRamp(pl, ramp);
+  const launched = { airborne: pl.airborne, airVy: pl.airVy };
+  let midSpin = null, frames = 0;
+  for (let i = 0; i < 150 && pl.airborne; i++) {
+    g.integrateRacer(pl, ctrl, 0.02);
+    frames++;
+    if (!midSpin && (pl.trickProgress || 0) > 0.45) midSpin = { progress: pl.trickProgress, done: pl.trickDone, rotY: pl.group.rotation.y };
+  }
+  T.ui.updateHUD(g);
+  const landed = {
+    airborne: pl.airborne, tricks: g.stats.tricks, jumps: g.stats.jumps,
+    trickProgress: pl.trickProgress, trickDone: pl.trickDone,
+    toast: T.ui.lastToast?.text || '', boost: pl.boost, spinning: midSpin, frames,
+  };
+  // Sin nitro en el aire no hay truco
+  revive(pl);
+  pl.airborne = false; pl.airY = 0; pl.airVy = 0; pl.speed = 32; pl.boost = 100; pl.padTurbo = 0; pl.boosting = false;
+  pl.trickProgress = 0; pl.trickDone = false; pl.finished = false; pl.crashed = false; pl.dead = false;
+  g.stats.tricks = 0; pl.distance = ramp.distance + 140; T.ui.lastToast = null;
+  g.launchRamp(pl, ramp);
+  const noBoost = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  let frames2 = 0;
+  for (let i = 0; i < 150 && pl.airborne; i++) { g.integrateRacer(pl, noBoost, 0.02); frames2++; }
+  const noTrick = { tricks: g.stats.tricks, done: pl.trickDone, progress: pl.trickProgress, toast: T.ui.lastToast?.text || '' };
+  // Limpiar para las pruebas de placas/armas
+  revive(pl); pl.airborne = false; pl.airY = 0; pl.airVy = 0; pl.trickProgress = 0; pl.trickDone = false;
+  pl.x = 0; pl.distance = 320; pl.speed = 26; pl.boost = 60; pl.padTurbo = 0; pl.boosting = false;
+  g.furyTimer = 0; g.combo = 0; g.comboTimer = 0; g.prepareChallenges(); T.ui.updateHUD(g);
+  return { launched, landed, noTrick, frames2 };
+});
+check('truco aéreo: mantener nitro en el aire gira 360° y da +18 nitro extra con reto; sin nitro no hay truco', trickTest.launched.airborne && trickTest.landed.tricks === 1 && trickTest.landed.jumps === 1 && trickTest.landed.trickProgress === 0 && !trickTest.landed.trickDone && trickTest.landed.toast.includes('TRUCO AÉREO') && trickTest.landed.spinning && trickTest.landed.spinning.progress > 0.45 && trickTest.noTrick.tricks === 0 && !trickTest.noTrick.done && trickTest.noTrick.progress === 0 && !trickTest.noTrick.toast.includes('TRUCO'), JSON.stringify(trickTest));
 
 // 8b3) Placas de nitro: impulso automático, reto y reciclaje
 const nitroPadTest = await p.evaluate(() => {

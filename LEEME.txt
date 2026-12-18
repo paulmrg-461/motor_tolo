@@ -198,12 +198,15 @@ PLACAS DE NITRO
   reciclan delante tuyo, tambien las aprovechan los rivales, suman XP extra
   y avanzan el reto de placas de nitro.
 
-RAMPAS Y SALTOS
+RAMPAS Y SALTOS + TRUCO AEREO
   En la ruta hay rampas amarillas con flechas y balizas. Si las agarras
   con velocidad, la moto despega: en el aire saltas baches y autos, tenes
   menos control (la camara sigue la altura) y aparece el aviso EN EL AIRE.
   Al aterrizar limpio ganas +NITRO (hasta +22), XP extra y avanza el reto
-  de saltos. En resultados ves tus saltos y tu mejor altura.
+  de saltos. Mientras volas, MANTENE NITRO para girar 360 grados: si
+  completas el TRUCO AEREO antes de aterrizar ganas +18 de nitro extra,
+  chispas doradas, XP y avanza el reto de trucos aereos. En resultados ves
+  tus saltos, trucos y tu mejor altura.
 
 DERRAPE Y RANGO (XP)
   - DERRAPE: frena (S) y dobla fuerte (A/D) a mas de 65 km/h. La moto

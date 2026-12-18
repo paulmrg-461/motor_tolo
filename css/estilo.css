@@ -872,6 +872,7 @@ body.touch-mode .drift-tag { font-size: 9px; padding: 3px 7px; }
   text-shadow: 0 1px 2px #000;
 }
 .air-tag b { color: #38e8ff; font-variant-numeric: tabular-nums; margin-left: 4px; }
+.air-trick { color: #ffd23f; margin-left: 5px; }
 body.touch-mode .air-tag { font-size: 9px; padding: 3px 7px; }
 #resultsStats { grid-template-columns: repeat(5, 1fr); }
 

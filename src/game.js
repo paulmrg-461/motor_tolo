@@ -70,6 +70,7 @@ const CHALLENGE_SKILL = [
   (m) => ({ id: 'jumps', icon: '🛫', label: `Saltá ${1 + m} rampa${m ? 's' : ''}`, target: 1 + m, reward: 55 + m * 10 }),
   (m) => ({ id: 'nitroPads', icon: '⚡', label: `Agarrá ${1 + m} placa${m ? 's' : ''} de nitro`, target: 1 + m, reward: 50 + m * 10 }),
   (m) => ({ id: 'rams', icon: '💥', label: `Embestí ${1 + m} rival${m ? 'es' : ''} con nitro`, target: 1 + m, reward: 55 + m * 10 }),
+  (m) => ({ id: 'tricks', icon: '🎪', label: `Hacé ${1 + m} truco${m ? 's' : ''} aéreo${m ? 's' : ''}`, target: 1 + m, reward: 60 + m * 10 }),
 ];
 const CHALLENGE_META = [
   (m) => ({ id: 'finishTop', icon: '🏁', label: `Terminá entre los ${m === 2 ? 2 : 3} primeros`, target: m === 2 ? 2 : 3, reward: 80 + m * 15 }),
@@ -209,7 +210,7 @@ export class Game {
     this._ambientCd = rand(5, 9);
     this.stats = {
       hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0, nearMisses: 0, comboMax: 0,
-      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0, driftTime: 0, drifts: 0, coinPickups: 0, rutaCoins: 0, jumps: 0, airTime: 0, bestAir: 0, nitroPads: 0, rams: 0, perfectStarts: 0,
+      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0, driftTime: 0, drifts: 0, coinPickups: 0, rutaCoins: 0, jumps: 0, airTime: 0, bestAir: 0, nitroPads: 0, rams: 0, perfectStarts: 0, tricks: 0,
     };
     this.drafting = false;
     this.draftTime = 0;
@@ -856,6 +857,8 @@ export class Game {
     r.airVy = (4.3 + Math.min(3.4, r.speed * 0.09)) * (r.jumpMul || 1);
     r.airTime = 0;
     r.airMax = 0;
+    r.trickProgress = 0;
+    r.trickDone = false;
     if (ramp) ramp._pulse = 1;
     const px = roadCenter(this.route, r.distance) + r.x;
     if (r.isLocal) {
@@ -871,17 +874,28 @@ export class Game {
   landRamp(r) {
     const air = r.airTime || 0;
     const height = r.airMax || 0;
+    const trick = !!r.trickDone;
     r.airY = 0; r.airVy = 0; r.airTime = 0; r.airborne = false; r.airMax = 0;
+    r.trickProgress = 0; r.trickDone = false;
     const px = roadCenter(this.route, r.distance) + r.x;
     if (r.isLocal) {
       const bonus = Math.min(r.styleId === 'acrobat' ? 30 : 22, Math.round((10 + height * 4) * (r.landBonusMul || 1)));
-      r.boost = Math.min(100, (r.boost || 0) + bonus);
+      const trickBonus = trick ? 18 : 0;
+      r.boost = Math.min(100, (r.boost || 0) + bonus + trickBonus);
       if (r.isPlayer) {
         this.stats.jumps = (this.stats.jumps || 0) + 1;
         this.stats.airTime = (this.stats.airTime || 0) + air;
         this.stats.bestAir = Math.max(this.stats.bestAir || 0, height);
         this.advanceChallenge('jumps', 1);
-        this.ui?.toast?.(`🛬 ¡SALTO LIMPIO! +${bonus} NITRO`, 'pickup');
+        if (trick) {
+          this.stats.tricks = (this.stats.tricks || 0) + 1;
+          this.advanceChallenge('tricks', 1);
+          this.ui?.toast?.(`🎪 ¡TRUCO AÉREO! +${bonus + trickBonus} NITRO`, 'pickup');
+        } else {
+          this.ui?.toast?.(`🛬 ¡SALTO LIMPIO! +${bonus} NITRO`, 'pickup');
+        }
+      } else if (trick) {
+        this.fx.sparks({ x: px, y: 0.16, z: -r.distance + 0.3 }, 0xffd23f, 12, 6);
       }
       this.cameraShake = Math.max(this.cameraShake, 0.32);
       this.audio.bounce?.(0.85);
@@ -1294,7 +1308,7 @@ export class Game {
     this._ambientCd = rand(5, 9);
     this.stats = {
       hits: 0, kos: 0, pickups: 0, topSpeed: 0, crashes: 0, nearMisses: 0, comboMax: 0,
-      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0, driftTime: 0, drifts: 0, coinPickups: 0, rutaCoins: 0, jumps: 0, airTime: 0, bestAir: 0, nitroPads: 0, rams: 0, perfectStarts: 0,
+      challengeCoins: 0, challengesDone: 0, splitBonus: 0, furyCount: 0, tramos: 0, potholes: 0, potholesDodged: 0, driftTime: 0, drifts: 0, coinPickups: 0, rutaCoins: 0, jumps: 0, airTime: 0, bestAir: 0, nitroPads: 0, rams: 0, perfectStarts: 0, tricks: 0,
     };
     this.drafting = false;
     this.draftTime = 0;
@@ -1423,6 +1437,7 @@ export class Game {
       r.airborne = false; r.airY = 0; r.airVy = 0; r.airTime = 0; r.airMax = 0; r.padTurbo = 0;
       r._startEarly = false; r._startLate = false; r._perfectStart = false;
       r.combo = 0; r.comboTimer = 0; r.comboMax = 0; r.furyTimer = 0;
+      r.trickProgress = 0; r.trickDone = false;
       r.speed = 0; r.steer = 0; r.lean = 0;
       r.hp = r.maxHp; r.shield = 0; r.boost = 100; r.boosting = false;
       if (r.heldWeapon) { mountWeaponOnRider(r.riderMount, null); r.heldWeapon = null; }
@@ -2074,6 +2089,22 @@ export class Game {
       r.airY += r.airVy * dt;
       r.airTime = (r.airTime || 0) + dt;
       if (r.airY > (r.airMax || 0)) r.airMax = r.airY;
+      // Truco aéreo: mantener nitro en el aire para girar 360° y aterrizar con bonus
+      if (r.airborne && c.boost && (r.boost || 0) > 1 && r.airY > 0.12 && !r.trickDone) {
+        r.trickProgress = Math.min(1, (r.trickProgress || 0) + dt * 1.9);
+        if (r.isLocal && chance(dt * 26)) {
+          const tx = roadCenter(route, r.distance) + r.x;
+          this.fx.sparks({ x: tx, y: 0.45 + r.airY, z: -r.distance }, 0xffd23f, 2, 4);
+        }
+        if (r.trickProgress >= 1) {
+          r.trickDone = true;
+          if (r.isLocal) {
+            this.audio.whoosh?.(0.6);
+            const tx = roadCenter(route, r.distance) + r.x;
+            this.fx.sparks({ x: tx, y: 0.5 + r.airY, z: -r.distance }, 0xffd23f, 8, 5);
+          }
+        }
+      }
       if (r.airY <= 0) this.landRamp(r);
     }
     if (r.isLocal) {
@@ -2106,7 +2137,8 @@ export class Game {
     // vibración de motor + baches suaves a velocidad
     const vib = (Math.sin(r.bob * 2.3 + r.id) * 0.010 + Math.sin(r.bob * 6.1) * 0.0045) * speedRatio;
     r.group.position.set(cx + r.x, 0.02 + vib + (r.airY || 0), -r.distance);
-    r.group.rotation.y = yaw - r.steer * 0.1;
+    const trickSpin = r.airborne ? (r.trickProgress || 0) * Math.PI * 2 : 0;
+    r.group.rotation.y = yaw - r.steer * 0.1 + trickSpin;
     const b = r.bike;
     const targetLean = -r.steer * (0.22 + speedRatio * 0.3) - (r.drifting ? r.steer * 0.16 : 0) + Math.sin(r.bob * 1.3) * 0.008 * speedRatio;
     b.lean.rotation.z = damp(b.lean.rotation.z, targetLean, 6.5, dt);
@@ -3187,6 +3219,7 @@ export class Game {
     if (!target || target.crashed) return;
     target.airborne = false; target.airY = 0; target.airVy = 0; target.airTime = 0; target.airMax = 0; target.padTurbo = 0;
     if (target.isLocal && !target.isPlayer) { target.combo = 0; target.comboTimer = 0; target.furyTimer = 0; }
+    target.trickProgress = 0; target.trickDone = false;
     this.beginCrashFall(target, attacker, opts);
     if (attacker && attacker !== target) {
       attacker.kos++;
@@ -3478,7 +3511,7 @@ export class Game {
       (eliminated ? 25 : 60) + placeXp + (this.stats.kos || 0) * 22 +
       (this.stats.challengesDone || 0) * 35 + (this.stats.nearMisses || 0) * 4 +
       (this.stats.tramos || 0) * 15 + (this.stats.furyCount || 0) * 12 +
-      Math.floor(this.stats.driftTime || 0) * 3 + (this.stats.jumps || 0) * 6 + (this.stats.nitroPads || 0) * 4 + (this.stats.rams || 0) * 5 + (this.stats.perfectStarts || 0) * 8 + nemesisXp + (newRecord ? 30 : 0)
+      Math.floor(this.stats.driftTime || 0) * 3 + (this.stats.jumps || 0) * 6 + (this.stats.nitroPads || 0) * 4 + (this.stats.rams || 0) * 5 + (this.stats.perfectStarts || 0) * 8 + (this.stats.tricks || 0) * 10 + nemesisXp + (newRecord ? 30 : 0)
     ));
     const xpAfter = xpBefore + xpGained;
     const infoAfter = this.getRankInfo(xpAfter);
@@ -3508,7 +3541,7 @@ export class Game {
       driftTime: this.stats.driftTime || 0, drifts: this.stats.drifts || 0,
       jumps: this.stats.jumps || 0, bestAir: +(this.stats.bestAir || 0).toFixed(2), airTime: +(this.stats.airTime || 0).toFixed(1),
       nitroPads: this.stats.nitroPads || 0,
-      rams: this.stats.rams || 0, perfectStarts: this.stats.perfectStarts || 0,
+      rams: this.stats.rams || 0, perfectStarts: this.stats.perfectStarts || 0, tricks: this.stats.tricks || 0,
       nemesis: nem ? { name: nem.cfg.name, beaten: nemesisBeaten, bonusCoins: nemesisBonus, bonusXp: nemesisXp, dead: !!nem.dead } : null,
       nemesisBeaten, nemesisBonus, nemesisXp,
       xpGained, xpBefore, xpAfter, levelBefore: infoBefore.level, levelAfter: infoAfter.level,
@@ -3658,6 +3691,8 @@ export class Game {
       airborne: !!p?.airborne,
       airTime: p?.airTime || 0,
       airY: p?.airY || 0,
+      trickProgress: p?.trickProgress || 0,
+      trickDone: !!p?.trickDone,
       rutaCoins: this.stats.rutaCoins || 0,
       coinPickups: this.stats.coinPickups || 0,
       finalSprint: !!this.finalSprint,
@@ -3693,6 +3728,7 @@ export class Game {
         crashed: !!r.crashed, dead: !!r.dead, eliminated: !!r.eliminated, crashTimer: r.crashTimer || 0,
         finished: !!r.finished, finishPlace: r.finishPlace || 0,
         airborne: !!r.airborne, airTime: r.airTime || 0,
+        trickProgress: r.trickProgress || 0, trickDone: !!r.trickDone,
         drifting: !!r.drifting, driftTime: r.driftTime || 0,
         stun: (r.stunTimer || 0) > 0, boosting: !!r.boosting,
         charging: !!r.attackCharging, charge: r.attackCharge || 0,
