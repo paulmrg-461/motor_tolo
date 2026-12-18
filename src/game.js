@@ -7,7 +7,7 @@ import {
   RIDERS, ROUTES, DIFFICULTIES, WEAPONS, PICKUP_POOL, SPONSORS,
   FART_PHRASES, RIDER_SIZES, BODY_PROFILES, STORAGE_KEY, COP_CFG,
   UPGRADES, UPGRADE_COSTS, MAX_UPGRADE_LEVEL, CHARGE_TIME, CHARGE_HEAVY,
-  CUP_ROUTES, CUP_POINTS,
+  CUP_ROUTES, CUP_POINTS, PLAYER_STYLES,
 } from './const.js';
 import { clamp, damp, rand, randInt, chance, pick, dist2 } from './utils.js';
 import {
@@ -98,6 +98,7 @@ function loadRecords(touchDefault = false) {
         difficulty: DIFFICULTIES[raw.difficulty] ? raw.difficulty : 'normal',
         palette: Number.isInteger(raw.palette) ? clamp(raw.palette, 0, BIKE_PALETTES.length - 1) : 0,
         bikeChoice: BIKE_MODEL_INFO.some((b) => b.id === raw.bikeChoice) ? raw.bikeChoice : 'auto',
+        playerStyle: PLAYER_STYLES[raw.playerStyle] ? raw.playerStyle : 'balanced',
         localPlayers: Number.isInteger(raw.localPlayers) ? clamp(raw.localPlayers, 1, 4) : 1,
         coins: Number.isFinite(raw.coins) ? Math.max(0, Math.floor(raw.coins)) : 0,
         upgrades: {
@@ -135,7 +136,7 @@ function loadRecords(touchDefault = false) {
   } catch (e) { /* noop */ }
   return {
     races: 0, wins: 0, kos: 0, best: {}, riderWins: {},
-    lastRider: 0, lastRoute: ROUTES[0].id, difficulty: 'normal', palette: 0, bikeChoice: 'auto', localPlayers: 1,
+    lastRider: 0, lastRoute: ROUTES[0].id, difficulty: 'normal', palette: 0, bikeChoice: 'auto', playerStyle: 'balanced', localPlayers: 1,
     coins: 0, upgrades: { engine: 0, armor: 0, weapon: 0, nitro: 0 },
     settings: { music: 0.7, sfx: 0.85, voice: 0.95, subtitles: true, muted: false, autoAccel: !!touchDefault, autoAccelTouched: false },
     cups: 0, cupMode: false, cup: null, challengesDone: 0, challengeCoins: 0, xp: 0, nemesisWins: 0,
@@ -172,6 +173,7 @@ export class Game {
     this.riderIndex = this.records.lastRider || 0;
     this.bikePalette = this.records.palette || 0;
     this.bikeChoice = this.records.bikeChoice || 'auto';
+    this.playerStyle = PLAYER_STYLES[this.records.playerStyle] ? this.records.playerStyle : 'balanced';
     this.difficulty = this.records.difficulty || 'normal';
     this.localPlayersCount = this.input?.touchDevice ? 1 : clamp(this.records.localPlayers || 1, 1, 4);
     this.localPlayers = [];
@@ -420,10 +422,11 @@ export class Game {
     const armorLv = isLocal ? clamp(up.armor || 0, 0, MAX_UPGRADE_LEVEL) : 0;
     const weaponLv = isLocal ? clamp(up.weapon || 0, 0, MAX_UPGRADE_LEVEL) : 0;
     const nitroLv = isLocal ? clamp(up.nitro || 0, 0, MAX_UPGRADE_LEVEL) : 0;
+    const styleId = isLocal && PLAYER_STYLES[this.playerStyle] ? this.playerStyle : 'balanced';
     const maxHp = Math.round((size.hp + body.hp) * (isPlayer ? 1 : 1)) + armorLv * 8;
     const baseMax = 52 * size.speed * body.speed * (1 + engineLv * 0.025);
-    const stability = (size.stability ?? 1) * (body.stability ?? 1);
-    const damageMul = (size.damageTaken ?? 1) * (body.damageTaken ?? 1);
+    const stability = (size.stability ?? 1) * (body.stability ?? 1) * (styleId === 'brawler' ? 1.08 : 1);
+    const damageMul = (size.damageTaken ?? 1) * (body.damageTaken ?? 1) * (styleId === 'brawler' ? 0.92 : 1);
     const accelBase = 14.2 +
       (cfg.size === 'small' ? 1.05 : cfg.size === 'big' ? -0.85 : 0) +
       (cfg.bodyType === 'fat' ? -0.3 : cfg.bodyType === 'thin' ? 0.25 : 0);
@@ -437,12 +440,17 @@ export class Game {
       steer: 0, lean: 0, bob: rand(0, 6),
       maxHp, hp: maxHp, shield: 0,
       baseMaxSpeed: baseMax,
-      power: size.power * body.power * (1 + weaponLv * 0.07),
+      power: size.power * body.power * (1 + weaponLv * 0.07) * (styleId === 'brawler' ? 1.12 : 1),
       accel: accelBase,
+      styleId,
+      boostMul: styleId === 'speed' ? BOOST_MULT * 1.05 : BOOST_MULT,
+      airSteerMul: styleId === 'acrobat' ? 0.5 : 0.35,
+      jumpMul: styleId === 'acrobat' ? 1.15 : 1,
+      landBonusMul: styleId === 'acrobat' ? 1.25 : 1,
       stability, damageMul,
       weapon: 'fists', uses: Infinity, heldWeapon: null,
       boost: 100, boosting: false,
-      nitroLv, boostRegenMul: 1 + nitroLv * 0.12, boostDrainMul: Math.max(0.5, 1 - nitroLv * 0.05),
+      nitroLv, boostRegenMul: (1 + nitroLv * 0.12) * (styleId === 'speed' ? 1.15 : 1), boostDrainMul: Math.max(0.5, 1 - nitroLv * 0.05),
       crashed: false, crashTimer: 0, crashSide: 1,
       crashT: 0, crashSpeed: 0, crashYaw: 0, crashYawVel: 0, crashDriftX: 0,
       crashRiderDetached: false,
@@ -835,7 +843,7 @@ export class Game {
     if ((r.speed || 0) < 10) return;
     r.airborne = true;
     r.airY = 0.02;
-    r.airVy = 4.3 + Math.min(3.4, r.speed * 0.09);
+    r.airVy = (4.3 + Math.min(3.4, r.speed * 0.09)) * (r.jumpMul || 1);
     r.airTime = 0;
     r.airMax = 0;
     if (ramp) ramp._pulse = 1;
@@ -856,7 +864,7 @@ export class Game {
     r.airY = 0; r.airVy = 0; r.airTime = 0; r.airborne = false; r.airMax = 0;
     const px = roadCenter(this.route, r.distance) + r.x;
     if (r.isLocal) {
-      const bonus = Math.min(22, 10 + Math.round(height * 4));
+      const bonus = Math.min(r.styleId === 'acrobat' ? 30 : 22, Math.round((10 + height * 4) * (r.landBonusMul || 1)));
       r.boost = Math.min(100, (r.boost || 0) + bonus);
       if (r.isPlayer) {
         this.stats.jumps = (this.stats.jumps || 0) + 1;
@@ -1612,6 +1620,19 @@ export class Game {
     this.ui?.refreshMenu?.();
   }
 
+  selectPlayerStyle(id) {
+    if (!PLAYER_STYLES[id]) return false;
+    if (this.state !== 'menu' || this.cup?.active) return false;
+    this.playerStyle = id;
+    this.records.playerStyle = id;
+    this.saveRecords();
+    this.setupRacers();
+    this.setMenuVisibility();
+    this.ui?.refreshMenu?.();
+    this.audio.ui();
+    return true;
+  }
+
   selectBikeModel(id) {
     if (!BIKE_MODEL_INFO.some((b) => b.id === id)) return false;
     if (this.state !== 'menu' || this.cup?.active) return false;
@@ -1886,7 +1907,7 @@ export class Game {
     }
     const fury = r.isPlayer && this.furyTimer > 0 && !r.crashed;
     const capSpeed = targetMax * (sling ? 1.085 : 1) * statusMul * (fury ? 1.06 : 1);
-    let maxSpeed = capSpeed * (r.boosting ? BOOST_MULT : 1);
+    let maxSpeed = capSpeed * (r.boosting ? (r.boostMul || BOOST_MULT) : 1);
 
     const padBoost = (r.padTurbo || 0) > 0;
     if (r.padTurbo > 0) r.padTurbo = Math.max(0, r.padTurbo - dt);
@@ -1927,7 +1948,7 @@ export class Game {
     // manejo lateral con inercia y cabeceo de suspensión
     const targetSteer = clamp(c.steer || 0, -1, 1) * (stunned ? 0.25 : 1);
     r.steer = damp(r.steer, targetSteer, 8.5, dt);
-    r.x += r.steer * (3.45 + r.speed * 0.082) * (drifting ? 1.55 : 1) * (r.airborne ? 0.35 : 1) * dt;
+    r.x += r.steer * (3.45 + r.speed * 0.082) * (drifting ? 1.55 : 1) * (r.airborne ? (r.airSteerMul ?? 0.35) : 1) * dt;
     if (c.brake) r.pitch = damp(r.pitch, drifting ? -0.045 : -0.085, 8, dt);
     else if (c.accel) r.pitch = damp(r.pitch, r.boosting ? 0.058 : 0.024, 6, dt);
     else r.pitch = damp(r.pitch, 0, 4.5, dt);

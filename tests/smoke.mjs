@@ -137,6 +137,39 @@ const bikePick = await p.evaluate(() => {
 });
 check('garaje: selector de moto (5 modelos GLB + AUTO) cambia la moto, se pinta y se guarda', bikePick.btns === 6 && bikePick.after1.choice === 'chopper_yellow' && bikePick.after1.rec === 'chopper_yellow' && bikePick.after1.saved === 'chopper_yellow' && bikePick.after1.model === 'chopper_yellow' && bikePick.after1.active === 'chopper_yellow' && bikePick.after2.model === 'sport_futuristic' && bikePick.blue === 0x2f6df6 && bikePick.afterAuto.choice === 'auto' && bikePick.afterAuto.model === 'sport_red', JSON.stringify(bikePick));
 
+// 2a2) Estilos de piloto en el garaje (bonus de juego)
+const stylePick = await p.evaluate(() => {
+  const T = window.__TOLO__, g = T.game;
+  const base = {
+    style: g.playerStyle, buttons: document.querySelectorAll('#styleRow .style-btn').length,
+    power: g.player.power, stability: g.player.stability, damageMul: g.player.damageMul,
+    boostRegen: g.player.boostRegenMul, boostMul: g.player.boostMul,
+    jumpMul: g.player.jumpMul, landMul: g.player.landBonusMul, airSteer: g.player.airSteerMul,
+  };
+  document.querySelector('#styleRow [data-style="brawler"]').click();
+  const br = {
+    style: g.playerStyle, rec: g.records.playerStyle,
+    saved: JSON.parse(localStorage.getItem('motor_tolo_save_v1') || '{}').playerStyle,
+    active: document.querySelector('#styleRow .style-btn.active')?.dataset.style,
+    power: g.player.power, stability: g.player.stability, damageMul: g.player.damageMul,
+    card: document.getElementById('riderCard').textContent,
+    title: document.querySelector('#styleRow [data-style="brawler"]').title,
+  };
+  document.querySelector('#styleRow [data-style="speed"]').click();
+  const sp = { boostRegen: g.player.boostRegenMul, boostMul: g.player.boostMul, card: document.getElementById('riderCard').textContent, style: g.player.styleId };
+  document.querySelector('#styleRow [data-style="acrobat"]').click();
+  const ac = { jumpMul: g.player.jumpMul, landMul: g.player.landBonusMul, airSteer: g.player.airSteerMul, card: document.getElementById('riderCard').textContent, style: g.player.styleId };
+  // En pantalla dividida el estilo se aplica a todos los jugadores locales
+  g.setLocalPlayers(3); T.ui.refreshMenu();
+  const multi = { styles: g.localPlayers.map((r) => r.styleId), jumpMuls: g.localPlayers.map((r) => r.jumpMul), landMuls: g.localPlayers.map((r) => r.landBonusMul) };
+  g.setLocalPlayers(1);
+  document.querySelector('#styleRow [data-style="balanced"]').click();
+  const back = { style: g.playerStyle, rec: g.records.playerStyle, power: g.player.power, jumpMul: g.player.jumpMul, boostMul: g.player.boostMul, card: document.getElementById('riderCard').textContent };
+  T.ui.refreshMenu();
+  return { base, br, sp, ac, multi, back };
+});
+check('estilo de piloto: Equilibrado, Velocista, Matón y Acróbata con bonus, guardado y en pantalla dividida', stylePick.base.buttons === 4 && stylePick.base.style === 'balanced' && stylePick.br.style === 'brawler' && stylePick.br.rec === 'brawler' && stylePick.br.saved === 'brawler' && stylePick.br.active === 'brawler' && stylePick.br.power > stylePick.base.power * 1.11 && stylePick.br.stability > stylePick.base.stability * 1.07 && stylePick.br.damageMul < stylePick.base.damageMul * 0.93 && stylePick.br.card.toUpperCase().includes('MATÓN') && stylePick.br.title.includes('DAÑO') && stylePick.sp.style === 'speed' && stylePick.sp.boostRegen > stylePick.base.boostRegen * 1.14 && stylePick.sp.boostMul > stylePick.base.boostMul * 1.04 && stylePick.sp.card.toUpperCase().includes('VELOCISTA') && stylePick.ac.style === 'acrobat' && stylePick.ac.jumpMul > 1.14 && stylePick.ac.landMul > 1.24 && stylePick.ac.airSteer > 0.45 && stylePick.ac.card.toUpperCase().includes('ACRÓBATA') && stylePick.multi.styles.every((x) => x === 'acrobat') && stylePick.multi.jumpMuls.every((x) => x > 1.14) && stylePick.multi.landMuls.every((x) => x > 1.24) && stylePick.back.style === 'balanced' && stylePick.back.rec === 'balanced' && Math.abs(stylePick.back.power - stylePick.base.power) < 1e-9 && stylePick.back.jumpMul === 1 && stylePick.back.boostMul === stylePick.base.boostMul && stylePick.back.card.toUpperCase().includes('EQUILIBRADO'), JSON.stringify(stylePick));
+
 // Volver a Vitor, rojo automático y MercaYork para las pruebas de carrera
 await p.evaluate(() => {
   const T = window.__TOLO__, g = T.game;
@@ -773,6 +806,12 @@ const riderBikeTest = await p.evaluate(() => {
     return { dl: wl.distanceTo(gl), dr: wr.distanceTo(gr) };
   };
   // Brazos flexionados en todos los pilotos/motos (alcance < 92% del brazo)
+  for (const r of g.racers) {
+    revive(r); g.resetRacerRider(r);
+    r.attackAnim = 0; r.attackCharging = false; r.attackSide = 0; r.padTurbo = 0; r.airborne = false; r.airY = 0;
+    r.riderMount.rotation.set(0, 0, 0); r.bike.lean.rotation.set(0, 0, 0); r.bike.lean.position.y = 0;
+    g.updateRacerVisual(r, 0.016);
+  }
   const armRatios = g.racers.map((r) => {
     const rd = r.riderMount.userData.rider, arm = rd.ik.arms.left;
     T.scene.updateMatrixWorld(true); r.group.updateMatrixWorld(true);

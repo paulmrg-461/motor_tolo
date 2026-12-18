@@ -557,4 +557,27 @@ export const UPGRADES = {
   },
 };
 
+export const PLAYER_STYLES = {
+  balanced: {
+    id: 'balanced', name: 'EQUILIBRADO', short: 'EQUIL', icon: '⚖️', color: '#ffd23f',
+    desc: 'Sin bonus ni penalización: el estilo clásico del barrio.',
+    bonus: 'BASE',
+  },
+  speed: {
+    id: 'speed', name: 'VELOCISTA', short: 'VELOZ', icon: '💨', color: '#38e8ff',
+    desc: '+15% de recarga de nitro y +5% de velocidad punta cuando usás nitro.',
+    bonus: 'NITRO +15% · PUNTA +5%',
+  },
+  brawler: {
+    id: 'brawler', name: 'MATÓN', short: 'MATÓN', icon: '👊', color: '#ff6b5a',
+    desc: '+12% de daño con puños y armas, +8% de aguante y -8% de daño recibido.',
+    bonus: 'DAÑO +12% · AGUANTE +8%',
+  },
+  acrobat: {
+    id: 'acrobat', name: 'ACRÓBATA', short: 'ACRO', icon: '🛫', color: '#8df2aa',
+    desc: '+15% de altura en rampas, +25% de nitro al aterrizar y más control en el aire.',
+    bonus: 'SALTOS +15% · AIRE +CONTROL',
+  },
+};
+
 export const STORAGE_KEY = 'motor_tolo_save_v1';

@@ -4,7 +4,7 @@
 // ============================================================
 import {
   RIDERS, ROUTES, DIFFICULTIES, WEAPONS, RIDER_SIZES, BODY_PROFILES, KEY_HELP, SPONSORS,
-  UPGRADES, UPGRADE_COSTS, MAX_UPGRADE_LEVEL, CUP_ROUTES, CUP_POINTS,
+  UPGRADES, UPGRADE_COSTS, MAX_UPGRADE_LEVEL, CUP_ROUTES, CUP_POINTS, PLAYER_STYLES,
 } from './const.js';
 import { BIKE_PALETTES } from './game.js';
 import { BIKE_MODEL_INFO } from './bikeModels.js';
@@ -79,7 +79,7 @@ export class UI {
       menuChallenges: $('menuChallenges'), resultsChallenges: $('resultsChallenges'), progressWrap: $('progressWrap'),
       menuRank: $('menuRank'), resultsRank: $('resultsRank'), driftTag: $('driftTag'), driftTime: $('driftTime'),
       airTag: $('airTag'), airTime: $('airTime'),
-      bikeModelRow: $('bikeModelRow'), bikeModelName: $('bikeModelName'), hudCoins: $('hudCoins'),
+      bikeModelRow: $('bikeModelRow'), bikeModelName: $('bikeModelName'), styleRow: $('styleRow'), hudCoins: $('hudCoins'),
       splitRow: $('splitRow'), splitBtns: $('splitBtns'), splitInfo: $('splitInfo'), splitHud: $('splitHud'),
       cityModal: $('cityModal'), cityCanvas: $('cityCanvas'), cityPanel: $('cityPanel'), cityModeTag: $('cityModeTag'),
       cityHelp: $('cityHelp'), cityWalkBtn: $('cityWalkBtn'), cityRunBtn: $('cityRunBtn'), cityWalkPad: $('cityWalkPad'),
@@ -117,6 +117,12 @@ export class UI {
       });
     };
     click('startBtn', () => { g.audio.ui(); g.startRace(); });
+    this.el.styleRow?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-style]');
+      if (!btn || btn.disabled) return;
+      g.audio.unlock();
+      if (!g.selectPlayerStyle(btn.dataset.style)) g.audio.ui();
+    });
     click('riderPrev', () => g.cycleRider(-1));
     click('riderNext', () => g.cycleRider(1));
     if (this.el.riderQuick) {
@@ -293,11 +299,13 @@ export class UI {
     const pwr = size.power * body.power;
     const bar = (x, max) => Math.round(Math.max(8, Math.min(100, (x / max) * 100)));
     const bodyLabel = cfg.bodyType === 'fat' ? 'GORDITO' : cfg.bodyType === 'thin' ? 'FLACO' : 'NORMAL';
+    const stDef = PLAYER_STYLES[g.playerStyle] || PLAYER_STYLES.balanced;
     const tags = [
       `<span class="rider-tag ${cfg.size}">${size.label}</span>`,
       `<span class="rider-tag ${cfg.bodyType}">${bodyLabel}</span>`,
       `<span class="rider-tag">${cfg.gender === 'female' ? 'PILOTA' : 'PILOTO'} #${cfg.number}</span>`,
       cfg.team ? `<span class="rider-tag team">${cfg.team}</span>` : '',
+      `<span class="rider-tag style-tag" style="--style-color:${stDef.color}" title="${stDef.desc}">${stDef.icon} ${stDef.name}</span>`,
     ].join('');
     this.el.riderCard.style.setProperty('--rider-color', hexCss(cfg.bikeColor || 0xffd23f));
     this.el.riderCard.innerHTML = `
@@ -357,6 +365,17 @@ export class UI {
     });
   }
 
+  renderStyles() {
+    const g = this.game;
+    const el = this.el.styleRow;
+    if (!el) return;
+    el.innerHTML = Object.values(PLAYER_STYLES).map((st) => {
+      const active = (g.playerStyle || 'balanced') === st.id ? ' active' : '';
+      const dis = g.cup?.active ? ' disabled' : '';
+      return `<button class="style-btn${active}" data-style="${st.id}" title="${st.desc} · ${st.bonus}" style="--style-color:${st.color}"${dis}><span>${st.icon}</span>${st.short}</button>`;
+    }).join('');
+  }
+
   renderRouteTabs() {
     const g = this.game;
     this.el.routeTabs.innerHTML = ROUTES.map((r) => `
@@ -408,6 +427,7 @@ export class UI {
     document.querySelectorAll('#routeTabs .route-tab').forEach((b) => setDis(b, !!g.cupMode));
     document.querySelectorAll('#diffRow .diff-btn').forEach((b) => setDis(b, !!cup));
     document.querySelectorAll('#bikeModelRow .bike-btn').forEach((b) => setDis(b, !!cup));
+    document.querySelectorAll('#styleRow .style-btn').forEach((b) => setDis(b, !!cup));
     if (this.el.startBtn) {
       this.el.startBtn.innerHTML = cup
         ? `🏆 CONTINUAR COPA · FECHA ${cup.stage + 1}/${cup.totalStages || CUP_ROUTES.length} <small>ENTER</small>`
@@ -445,6 +465,7 @@ export class UI {
   refreshMenu() {
     this.renderRiderCard();
     this.renderBikeModels();
+    this.renderStyles();
     this.renderRouteTabs();
     this.renderDifficulties();
     this.renderCupMode();
@@ -976,6 +997,7 @@ export class UI {
       <div class="help-tip"><b>🎯 RETOS DEL BARRIO:</b> cada carrera trae 3 retos (combate, habilidad y meta) con recompensa en monedas. Progresan en el HUD y se cobran al cruzar la meta; también los ves en el menú y en resultados.</div>
       <div class="help-tip"><b>🪙 MONEDAS, SPRINT Y NITRO:</b> juntá las <b>monedas doradas</b> en líneas y arcos sobre la ruta: cada una suma +2 🪙 al premio final y +2 de nitro (el HUD muestra el contador). Al 92% de la ruta se dispara el <b>🔥 SPRINT FINAL</b>: +25 de nitro, aviso en pantalla y los rivales aprietan el acelerador. En el Taller podés mejorar también el <b>🔥 Nitro</b> (+12% recarga y -5% gasto por nivel).</div>
       <div class="help-tip"><b>👥 PANTALLA DIVIDIDA (PC / Linux / Windows):</b> en el menú, en <b>PANTALLA DIVIDIDA</b>, elegí <b>2, 3 o 4 jugadores</b> (la moto acelera con <b>W</b>/<b>↑</b>/<b>I</b>/<b>NUMPAD 8</b>). <b>P1:</b> W A S D · Q/E golpe · ESPACIO nitro · F bocina. <b>P2:</b> flechas · , y . golpe · SHIFT DER nitro · / bocina. <b>P3:</b> I/K acelerar-frenar, J/L girar · U/O golpe · Y nitro · H bocina. <b>P4:</b> NUMPAD 8/5/4/6 · 7/9 golpe · 0 nitro · + bocina. También podés conectar <b>mandos</b>: cada mando maneja un jugador en orden (1° = P1, 2° = P2…). La carrera termina cuando todos los jugadores locales cruzan la meta o quedan eliminados.</div>
+      <div class="help-tip"><b>🎭 ESTILOS DE PILOTO:</b> en el garaje elegí tu estilo (se aplica también a todos los jugadores locales en pantalla dividida). <b>⚖️ Equilibrado:</b> base. <b>💨 Velocista:</b> +15% recarga de nitro y +5% punta con nitro. <b>👊 Matón:</b> +12% daño, +8% aguante y -8% daño recibido. <b>🛫 Acróbata:</b> +15% altura en rampas, +25% nitro al aterrizar y más control en el aire.</div>
       <div class="help-tip"><b>⚡ PLACAS DE NITRO:</b> las almohadillas azules con flechas que brillan sobre el carril te dan un <b>impulso automático de nitro</b> durante ~1 segundo, +34 de nitro y un empujón de velocidad. Sirven para encadenar con rampas, adelantar o escapar de La Tomba; también avanza el reto de placas de nitro.</div>
       <div class="help-tip"><b>🛫 RAMPA Y SALTO:</b> en la ruta aparecen <b>rampas amarillas con flechas</b> y balizas. Pasá por encima a buena velocidad para <b>volar</b>: mientras estás en el aire <b>saltás baches y autos</b>, tenés menos control y al aterrizar limpio ganás <b>+NITRO</b>, XP extra y avanza el reto de saltos. ¡Podés encadenar saltos!</div>
       <div class="help-tip"><b>🗺️ BARRIO 3D:</b> en el menú abrí <b>BARRIO 3D</b> para ver los 8 barrios como una ciudad: cada distrito tiene torres deterministas (más altas en las rutas más largas), calles con autos, árboles, río y montañas. Hacé clic en un barrio para elegirlo, arrastrá para girar y usá la rueda para zoom. Con <b>🚶 CAMINAR</b> podés recorrer las calles a pie con WASD o flechas (Shift para correr), arrastrando para mirar y con el D-pad en pantalla táctil.</div>

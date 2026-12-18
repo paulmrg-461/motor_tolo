@@ -128,6 +128,16 @@ MONEDAS DE RUTA, SPRINT FINAL Y NITRO
     nivel, hasta nivel 5). Las monedas de ruta tambien cuentan para el
     premio final y el taller.
 
+ESTILOS DE PILOTO
+  En el garaje, debajo de MOTO, elegi tu ESTILO (se guarda y se aplica
+  tambien a todos los jugadores locales en pantalla dividida):
+    ⚖️ EQUILIBRADO: sin bonus ni penalizacion (base).
+    💨 VELOCISTA: +15% recarga de nitro y +5% velocidad punta con nitro.
+    👊 MATON: +12% dano, +8% aguante y -8% dano recibido.
+    🛫 ACROBATA: +15% altura en rampas, +25% nitro al aterrizar y mas
+       control en el aire.
+  El estilo activo aparece como etiqueta en la ficha del piloto.
+
 GARAJE, AUTO-ACELERAR Y NEMESIS
   - MOTO: en el garaje elegi entre AUTO o 5 modelos GLB: Deportiva,
     Futurista, SV650, Crucero y Chopper. Conserva tu pintura y se guarda.
