@@ -91,6 +91,10 @@ namespace MotorTolo
         private float lightningTimer = 5f;
         private float lightningFlash;
         public MotorFx fx;
+        private MotorCityMap cityMap;
+        public bool MapOpen { get { return cityMap != null && cityMap.IsOpen; } }
+        public bool MapWalking { get { return cityMap != null && cityMap.Walking; } }
+        public RenderTexture MapTexture { get { return cityMap != null && cityMap.IsOpen ? cityMap.Texture : null; } }
         public readonly List<MotorChallenge> challenges = new List<MotorChallenge>(3);
 
         public RouteInfo Route
@@ -148,6 +152,8 @@ namespace MotorTolo
             SetupLighting();
             fx = new MotorFx();
             fx.Init(transform);
+            cityMap = new MotorCityMap();
+            cityMap.Init(MotorData.Routes);
             lightningTimer = Random.Range(4f, 8f);
             world = new MotorWorld();
             currentRouteId = Route.id;
@@ -164,7 +170,40 @@ namespace MotorTolo
         private void OnDestroy()
         {
             if (voice != null) voice.Shutdown();
+            if (cityMap != null) cityMap.Dispose();
             if (Instance == this) Instance = null;
+        }
+
+        public void OpenCityMap()
+        {
+            if (state != "menu") return;
+            if (cityMap == null) { cityMap = new MotorCityMap(); cityMap.Init(MotorData.Routes); }
+            cityMap.Open(save.route);
+            audio.Play("ui");
+        }
+
+        public void CloseCityMap()
+        {
+            if (cityMap != null) cityMap.Close();
+            audio.Play("ui");
+        }
+
+        public void ToggleCityWalk()
+        {
+            if (cityMap != null && cityMap.IsOpen) { cityMap.ToggleWalk(); audio.Play("ui"); }
+        }
+
+        public void CityMapSelectRoute(int index)
+        {
+            if (cityMap == null || !cityMap.IsOpen) return;
+            SaveRouteIndex(index);
+            cityMap.SetSelected(save.route);
+        }
+
+        public void CityMapStartRace()
+        {
+            if (cityMap != null) cityMap.Close();
+            StartRace();
         }
 
         private void EnsureMainCamera()
@@ -696,6 +735,7 @@ namespace MotorTolo
         public void StartRace()
         {
             audio.Play("ui");
+            if (cityMap != null && cityMap.IsOpen) cityMap.Close();
             if (save.cupMode)
             {
                 save.eliminationMode = false;
@@ -1839,10 +1879,17 @@ namespace MotorTolo
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (Input.GetKeyDown(KeyCode.M)) ToggleMute();
+            if (state == "menu" && MapOpen)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape)) { CloseCityMap(); return; }
+                if (Input.GetKeyDown(KeyCode.F)) { ToggleCityWalk(); }
+                if (cityMap != null) cityMap.Update(dt);
+            }
             bool enter = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
             if (state == "menu" && enter)
             {
-                StartRace();
+                if (MapOpen) CityMapStartRace();
+                else StartRace();
                 return;
             }
             if (state == "finished" && resultShown && enter)

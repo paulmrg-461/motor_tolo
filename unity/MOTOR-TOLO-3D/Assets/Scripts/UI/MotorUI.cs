@@ -352,7 +352,7 @@ namespace MotorTolo
                 if (!hudReady) { hudReady = true; RefreshHudCache(g); }
             }
 
-            if (g.state == "menu") DrawMenu(g);
+            if (g.state == "menu") { DrawMenu(g); if (g.MapOpen) DrawCityMap(g); }
             else
             {
                 DrawHud(g);
@@ -377,7 +377,8 @@ namespace MotorTolo
             Box(new Rect(16f, 16f, 1160f, 1048f), new Color(0.03f, 0.045f, 0.09f, 0.93f));
             L(new Rect(40f, 22f, 800f, 70f), "MOTOR TOLO 3D", lTitle);
             L(new Rect(42f, 88f, 780f, 24f), "CARRERA CALLEJERA DE MOTOS A GOLPES · HECHA EN COLOMBIA", lSub);
-            L(new Rect(620f, 24f, 530f, 30f), "🪙 " + g.save.coins + " MONEDAS · 🏆 " + g.save.wins + " VICTORIAS · 🏆 " + g.save.cups + " COPAS", lSmallRight);
+            if (GUI.Button(new Rect(1420f, 22f, 230f, 44f), "🗺️ BARRIO 3D", bBtnSmall)) g.OpenCityMap();
+            L(new Rect(620f, 24f, 790f, 30f), "🪙 " + g.save.coins + " MONEDAS · 🏆 " + g.save.wins + " VICTORIAS · 🏆 " + g.save.cups + " COPAS", lSmallRight);
             L(new Rect(560f, 54f, 590f, 24f), MotorSettings.RankName(g.save) + " · NV " + MotorSettings.Level(g.save) + " · ✅ " + g.save.challengesDone + " RETOS · 👑 " + g.save.nemesisWins + " NÉMESIS · " + g.save.kos + " K.O.", lSmallRight);
 
             // --- Piloto ---
@@ -896,6 +897,43 @@ namespace MotorTolo
             }
             if (GUI.Button(new Rect(980f, 880f, 520f, 74f), "🏠 MENÚ PRINCIPAL", bBtn)) g.ToMenu();
             L(new Rect(420f, 968f, 1080f, 26f), cupNext ? "Enter: siguiente fecha · Esc: menú" : (r.cupComplete ? "Enter: nueva copa · Esc: menú" : "Enter: revancha · Esc: menú"), lCenterSmall);
+        }
+
+        private void DrawCityMap(MotorGame g)
+        {
+            Fill(new Rect(0f, 0f, 1920f, 1080f), new Color(0.01f, 0.015f, 0.035f, 0.82f));
+            Box(new Rect(210f, 60f, 1500f, 960f), new Color(0.035f, 0.055f, 0.11f, 0.98f));
+            L(new Rect(240f, 72f, 700f, 52f), "🗺️ BARRIO 3D · 8 BARRIOS", lH1);
+            if (g.MapWalking) L(new Rect(900f, 80f, 780f, 30f), "MODO CAMINATA · W/S avanzar · A/D lateral · Q/E o ←/→ girar · SHIFT correr · F vista aérea", lSmallRight);
+            else L(new Rect(900f, 80f, 780f, 30f), "VISTA AÉREA · A/D o ←/→ girar · W/S o rueda zoom · F caminar", lSmallRight);
+            RenderTexture tex = g.MapTexture;
+            if (tex != null) GUI.DrawTexture(new Rect(240f, 132f, 1080f, 608f), tex, ScaleMode.ScaleToFit, false);
+            else Box(new Rect(240f, 132f, 1080f, 608f), new Color(0.02f, 0.03f, 0.06f, 1f));
+
+            // Lista de barrios a la derecha
+            for (int i = 0; i < MotorData.Routes.Length; i++)
+            {
+                RouteInfo rt = MotorData.Routes[i];
+                bool sel = i == g.save.route;
+                int col = i % 2;
+                int row = i / 2;
+                if (GUI.Button(new Rect(1350f + col * 172f, 140f + row * 58f, 164f, 48f), rt.name, sel ? bBtnSelect : bBtnSmall))
+                    g.CityMapSelectRoute(i);
+            }
+            RouteInfo cur = g.Route;
+            Box(new Rect(1350f, 390f, 336f, 214f), new Color(0.055f, 0.08f, 0.145f, 0.95f));
+            L(new Rect(1364f, 398f, 310f, 30f), cur.name, lGold);
+            L(new Rect(1364f, 430f, 310f, 24f), cur.sub, lSmall);
+            L(new Rect(1364f, 456f, 310f, 22f), (cur.length / 1000f).ToString("0.0") + " KM · " + cur.weather.ToUpper() + " · " + cur.scenery.ToUpper(), lTiny);
+            L(new Rect(1364f, 480f, 310f, 60f), cur.desc, lTiny);
+            L(new Rect(1364f, 548f, 310f, 44f), (cur.rain ? "LLUVIA · " : "") + (cur.night ? "NOCHE · " : "") + (cur.snowCaps ? "NIEVE · " : "") + "TRAFICO " + cur.traffic, lTiny);
+            if (GUI.Button(new Rect(1350f, 628f, 164f, 42f), g.MapWalking ? "🛰️ VISTA AÉREA" : "🚶 CAMINAR", bBtnSmall)) g.ToggleCityWalk();
+            if (GUI.Button(new Rect(1522f, 628f, 164f, 42f), "🏁 CORRER ACÁ", bBtnGreen)) g.CityMapStartRace();
+            if (GUI.Button(new Rect(1350f, 684f, 336f, 44f), "CERRAR MAPA (ESC)", bBtn)) g.CloseCityMap();
+
+            L(new Rect(240f, 760f, 1080f, 26f), "Elegí un barrio con los botones o hacé clic en CORRER ACÁ. El mapa usa una cámara y texturas procedurales sin assets externos.", lSmall);
+            L(new Rect(240f, 794f, 1080f, 24f), "Cada barrio muestra sus torres, árboles, río, neón, montañas o lluvia según la ruta. La selección queda guardada.", lTiny);
+            L(new Rect(240f, 840f, 1080f, 24f), "Rutas: " + MotorData.Routes[0].name + " · " + MotorData.Routes[1].name + " · " + MotorData.Routes[2].name + " · " + MotorData.Routes[3].name + " · " + MotorData.Routes[4].name + " · " + MotorData.Routes[5].name + " · " + MotorData.Routes[6].name + " · " + MotorData.Routes[7].name, lTiny);
         }
 
         private static Rect ViewportRect(int index, int count)

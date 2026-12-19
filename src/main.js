@@ -80,7 +80,7 @@ async function boot() {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({
-      canvas, antialias: !lowQuality, powerPreference: 'high-performance', alpha: false,
+      canvas, antialias: !lowQuality, powerPreference: 'high-performance', alpha: false, desynchronized: true,
     });
   } catch (err) {
     fail('No se pudo iniciar WebGL. Actualizá la tarjeta gráfica o abrí el juego en Chrome/Edge actualizado.\n\n' + err);

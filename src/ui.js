@@ -73,6 +73,7 @@ export class UI {
     this._eventBusy = false;
     this._eventTimer = null;
     this._lastChallengeKey = '';
+    this._lastChallengeStateKey = '';
 
     this.el = {
       loading: $('loading'), menu: $('menu'), hud: $('hud'),
@@ -1722,20 +1723,25 @@ export class UI {
       const list = game.challenges || [];
       if (list.length) {
         const nem = h.nemesis;
-        const nemRow = nem ? `
+        let stateKey = nem ? `${nem.name}|${nem.rank}|${nem.beaten ? 1 : 0};` : ';';
+        for (let i = 0; i < list.length; i++) {
+          const c = list[i];
+          stateKey += `${c.id}:${Math.min(c.target, Math.floor(c.progress || 0))}:${c.done ? 1 : c.failed ? 2 : 0};`;
+        }
+        if (stateKey !== this._lastChallengeStateKey) {
+          this._lastChallengeStateKey = stateKey;
+          const nemRow = nem ? `
           <div class="nemesis-row${nem.beaten ? ' done' : ''}">
             <span class="ch-ic">👑</span>
             <span class="ch-txt">NÉMESIS: ${nem.name}</span>
             <span class="ch-prog">${nem.beaten ? 'VENCIDO' : `${nem.rank}°`}</span>
           </div>` : '';
-        const html = nemRow + list.map((c) => `
+          const html = nemRow + list.map((c) => `
           <div class="challenge-row${c.done ? ' done' : ''}${c.failed ? ' failed' : ''}">
             <span class="ch-ic">${c.icon}</span>
             <span class="ch-txt">${c.label}</span>
             <span class="ch-prog">${c.done ? '✅' : c.failed ? '✖' : `${Math.min(c.target, Math.floor(c.progress || 0))}/${c.target}`}</span>
           </div>`).join('');
-        if (html !== this._lastChallengeKey) {
-          this._lastChallengeKey = html;
           this.el.challengeHud.innerHTML = html;
         }
       }

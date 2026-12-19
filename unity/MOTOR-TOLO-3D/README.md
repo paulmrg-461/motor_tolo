@@ -160,6 +160,10 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   allocations (`MotorFx`: chispas, humo, confeti, nitro y derrape).
 - **Tráfico variado**: 5 siluetas (sedán, hatchback, SUV, pickup y taxi con
   letrero) con velocidades propias.
+- **Barrio 3D interactivo**: mapa urbano procedural de los 8 barrios con torres,
+  árboles, río, montañas, lluvia/neón y etiquetas 3D; cámara orbital (girar/zoom)
+  y modo caminata en primera persona (WASD/Q-E/Shift), selección de ruta y botón
+  CORRER ACÁ renderizado con RenderTexture + IMGUI.
 - **Pilotos y garaje**: 42 pilotos, 8 rutas, 21 objetos, 4 estilos, 7 neones,
   5 motos con stats, taller de 4 mejoras, monedas/XP/rango.
 
@@ -173,9 +177,8 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   (`com.unity.cloud.gltfast`), copiarlos a `Assets/StreamingAssets/Models/` y
   cargarlos desde `Application.streamingAssetsPath`; `link.xml` preserva todo
   `Assembly-CSharp` para IL2CPP.
-- **Multijugador en red Android** (WiFi/LAN/Bluetooth) y **Barrio 3D caminable**
-  quedan como siguientes iteraciones (la red requiere sockets/Bluetooth nativos
-  y pruebas en dispositivos reales).
+- **Multijugador en red Android** (WiFi/LAN/Bluetooth) queda como siguiente
+  iteración (requiere sockets/Bluetooth nativos y pruebas en dispositivos reales).
 - **Voz grabada de la web**: la banca de 455 clips Opus no se importa a Unity;
   en Unity se usa TTS nativo + subtítulos.
 

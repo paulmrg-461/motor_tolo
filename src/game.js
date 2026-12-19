@@ -805,6 +805,10 @@ export class Game {
         boostTimer: rand(1, 5),
         attackTimer: rand(0.5, 2),
         aggro: 0.45 + Math.random() * 0.4,
+        desireX: grid.x,
+        danger: false,
+        thinkTimer: 0,
+        boostingUntil: 0,
         out: { accel: false, brake: false, steer: 0, boost: false },
       },
       _worldPos: new THREE.Vector3(),
@@ -1449,6 +1453,25 @@ export class Game {
         line.pattern = randInt(0, 2);
         for (let i = 0; i < line.coins.length; i++) { const c = line.coins[i]; c.active = true; c.mesh.visible = true; }
       }
+      const nearLine = line.distance + line.count * 1.9 >= refs.back - 30 && line.distance <= refs.front + 540;
+      if (!nearLine) {
+        if (line._near !== false) {
+          line._near = false;
+          for (let i = 0; i < line.coins.length; i++) {
+            const cc = line.coins[i];
+            if (cc.active && cc.mesh.visible) cc.mesh.visible = false;
+          }
+        }
+        continue;
+      }
+      if (line._near !== true) {
+        line._near = true;
+        for (let i = 0; i < line.coins.length; i++) {
+          const cc = line.coins[i];
+          if (cc.active && !cc.mesh.visible) cc.mesh.visible = true;
+        }
+      }
+      const locals = this.localPlayers && this.localPlayers.length ? this.localPlayers : (player ? [player] : []);
       for (let i = 0; i < line.coins.length; i++) {
         const c = line.coins[i];
         if (!c.active) { if (c.mesh.visible) c.mesh.visible = false; continue; }
@@ -1460,8 +1483,8 @@ export class Game {
         c.mesh.rotation.y += dt * 3.2;
         c.x = x; c.distance = dist;
         if (this.state === 'race') {
-          const locals = this.localPlayers && this.localPlayers.length ? this.localPlayers : (player ? [player] : []);
-          for (const lr of locals) {
+          for (let li = 0; li < locals.length; li++) {
+            const lr = locals[li];
             if (lr.crashed || lr.finished || lr.dead) continue;
             if (Math.abs(lr.distance - dist) < 1.35 && Math.abs(lr.x - x) < 1.4) {
               c.active = false;
@@ -1784,6 +1807,7 @@ export class Game {
 
   resetHitReaction(r) {
     if (!r) return;
+    r.lean = 0; r.pitch = 0; r.steer = 0;
     r.hitReact = 0; r.hitPower = 0; r.hitSide = 1; r.hitStun = 0; r.knockX = 0;
     r.hitRoll = 0; r.hitRollVel = 0; r.hitYaw = 0; r.hitYawVel = 0;
     r.hitPitch = 0; r.hitPitchVel = 0;
@@ -2790,10 +2814,6 @@ export class Game {
     const diff = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
     const ai = r.ai;
     const out = ai.out || (ai.out = { accel: false, brake: false, steer: 0, boost: false });
-    ai.laneTimer -= dt;
-    ai.attackTimer -= dt;
-    ai.boostTimer -= dt;
-
     if (r.finished) {
       out.accel = false; out.brake = true; out.steer = 0; out.boost = false;
       return out;
@@ -2802,150 +2822,145 @@ export class Game {
       out.accel = false; out.brake = false; out.steer = 0; out.boost = false;
       return out;
     }
+    ai.laneTimer -= dt;
+    ai.attackTimer -= dt;
+    ai.boostTimer -= dt;
+    ai.thinkTimer = (ai.thinkTimer || 0) - dt;
 
-    // elegir carril objetivo: esquivar tráfico, buscar armas o adelantar
-    let desiredX = ai.targetX;
-    if (ai.laneTimer <= 0) {
-      ai.laneTimer = rand(1.5, 3.4);
-      let lane = randInt(0, lanes.length - 1);
-      const maxLane = lanes.length - 1;
-      // buscar pickup cercano
-      let bestPickup = null, bestPd = 70;
-      for (let i = 0; i < this.pickups.length; i++) {
-        const p = this.pickups[i];
-        if (!p.active) continue;
-        const pd = p.distance - r.distance;
-        if (pd > 10 && pd < bestPd) {
-          const ld = Math.abs(p.x - (lanes[ai.lane] ?? 0));
-          if (ld < 5) { bestPd = pd; bestPickup = p; }
+    // Decisiones caras (objetos, tráfico, baches, ataque) a 20 Hz.
+    if (ai.thinkTimer <= 0) {
+      ai.thinkTimer = 0.05;
+      let desiredX = ai.desireX != null ? ai.desireX : ai.targetX;
+      if (ai.laneTimer <= 0) {
+        ai.laneTimer = rand(1.5, 3.4);
+        let lane = randInt(0, lanes.length - 1);
+        const maxLane = lanes.length - 1;
+        let bestPickup = null, bestPd = 70;
+        for (let i = 0; i < this.pickups.length; i++) {
+          const p = this.pickups[i];
+          if (!p.active) continue;
+          const pd = p.distance - r.distance;
+          if (pd > 10 && pd < bestPd) {
+            const ld = Math.abs(p.x - (lanes[ai.lane] ?? 0));
+            if (ld < 5) { bestPd = pd; bestPickup = p; }
+          }
         }
-      }
-      if (bestPickup) {
-        let bestI = 0, bd = 999;
-        for (let i = 0; i < lanes.length; i++) {
-          const dd = Math.abs(lanes[i] - bestPickup.x);
-          if (dd < bd) { bd = dd; bestI = i; }
-        }
-        lane = bestI;
-      } else if (chance(0.45)) {
-        // intentar cerrar al jugador o buscar hueco
-        const p = this.player;
-        if (p && !p.crashed && Math.abs(p.distance - r.distance) < 80) {
+        if (bestPickup) {
           let bestI = 0, bd = 999;
           for (let i = 0; i < lanes.length; i++) {
-            const dd = Math.abs(lanes[i] - p.x);
+            const dd = Math.abs(lanes[i] - bestPickup.x);
             if (dd < bd) { bd = dd; bestI = i; }
           }
-          if (ai.aggro > 0.55) lane = bestI;
-        }
-      }
-      ai.lane = clamp(lane, 0, maxLane);
-      desiredX = lanes[ai.lane] + rand(-0.4, 0.4);
-    }
-
-    // esquivar tráfico, baches y rivales lentos delante
-    let danger = false;
-    for (let i = 0; i < this.traffic.length; i++) {
-      const car = this.traffic[i];
-      if (!car.active) continue;
-      const dS = car.distance - r.distance;
-      const halfW = car.halfW || 0.95, halfL = car.halfL || 2.25;
-      const look = car.dir === -1 ? 60 : 30;
-      if (dS > 2 && dS < look + halfL * 3 && Math.abs(car.x - r.x) < halfW + 1.05) { danger = true; break; }
-    }
-    if (!danger) {
-      for (let i = 0; i < this.potholes.length; i++) {
-        const p = this.potholes[i];
-        if (!p.active) continue;
-        const dS = p.distance - r.distance;
-        if (dS > 2 && dS < 28 && Math.abs(p.x - r.x) < p.radius + 1.0) { danger = true; break; }
-      }
-    }
-    if (!danger) {
-      for (let i = 0; i < this.racers.length; i++) {
-        const o = this.racers[i];
-        if (o === r || o.crashed) continue;
-        const dS = o.distance - r.distance;
-        if (dS > 1 && dS < 9 && Math.abs(o.x - r.x) < 1.7 && o.speed < r.speed - 1) { danger = true; break; }
-      }
-    }
-    if (danger) {
-      // buscar carril libre
-      let bestI = 0, bestScore = -1e9;
-      for (let i = 0; i < lanes.length; i++) {
-        let score = -Math.abs(lanes[i] - r.x) * 0.3 + (Math.abs(lanes[i] - ai.targetX) < 1 ? 1 : 0);
-        for (let j = 0; j < this.traffic.length; j++) {
-          const car = this.traffic[j];
-          if (!car.active) continue;
-          const dS = car.distance - r.distance;
-          const halfW = car.halfW || 0.95, halfL = car.halfL || 2.25;
-          const carLook = car.dir === -1 ? 64 : 34;
-          if (dS > 1 && dS < carLook + halfL * 3) {
-            if (Math.abs(car.x - lanes[i]) < halfW + 1.15) score -= 6;
+          lane = bestI;
+        } else if (chance(0.45)) {
+          const p = this.player;
+          if (p && !p.crashed && Math.abs(p.distance - r.distance) < 80) {
+            let bestI = 0, bd = 999;
+            for (let i = 0; i < lanes.length; i++) {
+              const dd = Math.abs(lanes[i] - p.x);
+              if (dd < bd) { bd = dd; bestI = i; }
+            }
+            if (ai.aggro > 0.55) lane = bestI;
           }
         }
-        for (let j = 0; j < this.potholes.length; j++) {
-          const p = this.potholes[j];
+        ai.lane = clamp(lane, 0, maxLane);
+        desiredX = lanes[ai.lane] + rand(-0.4, 0.4);
+      }
+
+      let danger = false;
+      for (let i = 0; i < this.traffic.length; i++) {
+        const car = this.traffic[i];
+        if (!car.active) continue;
+        const dS = car.distance - r.distance;
+        const halfW = car.halfW || 0.95, halfL = car.halfL || 2.25;
+        const look = car.dir === -1 ? 60 : 30;
+        if (dS > 2 && dS < look + halfL * 3 && Math.abs(car.x - r.x) < halfW + 1.05) { danger = true; break; }
+      }
+      if (!danger) {
+        for (let i = 0; i < this.potholes.length; i++) {
+          const p = this.potholes[i];
           if (!p.active) continue;
           const dS = p.distance - r.distance;
-          if (dS > 0.5 && dS < 30 && Math.abs(p.x - lanes[i]) < p.radius + 1.1) score -= 4;
+          if (dS > 2 && dS < 28 && Math.abs(p.x - r.x) < p.radius + 1.0) { danger = true; break; }
         }
-        for (let j = 0; j < this.racers.length; j++) {
-          const o = this.racers[j];
+      }
+      if (!danger) {
+        for (let i = 0; i < this.racers.length; i++) {
+          const o = this.racers[i];
           if (o === r || o.crashed) continue;
           const dS = o.distance - r.distance;
-          if (dS > 0.5 && dS < 10 && Math.abs(o.x - lanes[i]) < 1.8) score -= 3;
+          if (dS > 1 && dS < 9 && Math.abs(o.x - r.x) < 1.7 && o.speed < r.speed - 1) { danger = true; break; }
         }
-        if (score > bestScore) { bestScore = score; bestI = i; }
       }
-      ai.lane = clamp(bestI, 0, lanes.length - 1);
-      ai.targetX = lanes[ai.lane];
-      ai.laneTimer = Math.max(ai.laneTimer, 0.65);
+      if (danger) {
+        let bestI = 0, bestScore = -1e9;
+        for (let i = 0; i < lanes.length; i++) {
+          let score = -Math.abs(lanes[i] - r.x) * 0.3 + (Math.abs(lanes[i] - ai.targetX) < 1 ? 1 : 0);
+          for (let j = 0; j < this.traffic.length; j++) {
+            const car = this.traffic[j];
+            if (!car.active) continue;
+            const dS = car.distance - r.distance;
+            const halfW = car.halfW || 0.95, halfL = car.halfL || 2.25;
+            const carLook = car.dir === -1 ? 64 : 34;
+            if (dS > 1 && dS < carLook + halfL * 3 && Math.abs(car.x - lanes[i]) < halfW + 1.15) score -= 6;
+          }
+          for (let j = 0; j < this.potholes.length; j++) {
+            const p = this.potholes[j];
+            if (!p.active) continue;
+            const dS = p.distance - r.distance;
+            if (dS > 0.5 && dS < 30 && Math.abs(p.x - lanes[i]) < p.radius + 1.1) score -= 4;
+          }
+          for (let j = 0; j < this.racers.length; j++) {
+            const o = this.racers[j];
+            if (o === r || o.crashed) continue;
+            const dS = o.distance - r.distance;
+            if (dS > 0.5 && dS < 10 && Math.abs(o.x - lanes[i]) < 1.8) score -= 3;
+          }
+          if (score > bestScore) { bestScore = score; bestI = i; }
+        }
+        ai.lane = clamp(bestI, 0, lanes.length - 1);
+        desiredX = lanes[ai.lane];
+        ai.laneTimer = Math.max(ai.laneTimer, 0.65);
+      }
+      ai.danger = danger;
+      ai.desireX = desiredX;
+
+      if (ai.boostTimer <= 0) {
+        ai.boostTimer = rand(4, 9);
+        if (chance(0.55 * ai.aggro) && !danger && r.boost > 45) {
+          ai.boostingUntil = this.raceTime + rand(0.9, 1.8);
+        }
+      }
+
+      if (r.attackCd <= 0 && ai.attackTimer <= 0 && !danger) {
+        let target = null, best = 1e9;
+        for (let i = 0; i < this.racers.length; i++) {
+          const o = this.racers[i];
+          if (o === r || o.crashed || o.finished) continue;
+          const dS = o.distance - r.distance;
+          const dX = o.x - r.x;
+          if (Math.abs(dS) < 2.4 && Math.abs(dX) < 2.5 && Math.abs(dX) > 0.2) {
+            const dist = Math.abs(dX) + Math.abs(dS);
+            if (dist < best && (o.isPlayer || chance(0.28))) { best = dist; target = o; }
+          }
+        }
+        if (target) {
+          ai.attackTimer = rand(0.7, 1.6) / Math.max(0.3, diff.aiAggro);
+          if (chance(Math.min(0.95, 0.35 + ai.aggro * 0.6))) {
+            this.attemptAttack(r, target.x >= r.x ? 1 : -1);
+          }
+        } else {
+          ai.attackTimer = rand(0.35, 1.0);
+        }
+      }
     }
-    ai.targetX = damp(ai.targetX, desiredX, 1.8, dt);
+
+    const desiredX2 = ai.desireX != null ? ai.desireX : ai.targetX;
+    ai.targetX = damp(ai.targetX, desiredX2, 1.8, dt);
     let steer = clamp((ai.targetX - r.x) * 0.55, -1, 1);
-    // si está por fuera del asfalto, volver
     if (Math.abs(r.x) > route.roadHalf - 1.4) steer = -Math.sign(r.x);
-
-    // nitro de la IA
-    let boost = false;
-    if (ai.boostTimer <= 0) {
-      ai.boostTimer = rand(4, 9);
-      if (chance(0.55 * ai.aggro)) boost = true;
-    }
-    if (r.boost > 45 && boost && !danger) {
-      // mantener boost mientras haya reserva (se setea un flag temporal)
-      ai.boostingUntil = this.raceTime + rand(0.9, 1.8);
-    }
-    const useBoost = r.boost > 8 && ai.boostingUntil > this.raceTime && !danger;
-    // si queda muy atrás, un empujoncito de nitro
+    const useBoost = r.boost > 8 && ai.boostingUntil > this.raceTime && !ai.danger;
     const behindBoost = this.player && this.player.distance - r.distance > 160 && r.boost > 40;
-
-    // agresión: golpear al que tenga al lado
-    if (r.attackCd <= 0 && ai.attackTimer <= 0 && !danger) {
-      let target = null, best = 1e9;
-      for (let i = 0; i < this.racers.length; i++) {
-        const o = this.racers[i];
-        if (o === r || o.crashed || o.finished) continue;
-        const dS = o.distance - r.distance;
-        const dX = o.x - r.x;
-        if (Math.abs(dS) < 2.4 && Math.abs(dX) < 2.5 && Math.abs(dX) > 0.2) {
-          const dist = Math.abs(dX) + Math.abs(dS);
-          if (dist < best && (o.isPlayer || chance(0.28))) { best = dist; target = o; }
-        }
-      }
-      if (target) {
-        const aggroChance = r.isPlayer ? 1 : ai.aggro * oChance(target, r);
-        ai.attackTimer = rand(0.7, 1.6) / Math.max(0.3, diff.aiAggro);
-        if (chance(Math.min(0.95, 0.35 + ai.aggro * 0.6))) {
-          this.attemptAttack(r, target.x >= r.x ? 1 : -1);
-        }
-      } else {
-        ai.attackTimer = rand(0.35, 1.0);
-      }
-    }
-
-    // acelerar: los líderes administran un poco si van muy adelante
     const accel = r.speed < r.baseMaxSpeed * diff.aiSpeed * 1.02 || r.boosting;
     out.accel = accel;
     out.brake = false;
@@ -4331,13 +4346,6 @@ export class Game {
         rank: this.nemesis.rank, dead: !!this.nemesis.dead, crashed: !!this.nemesis.crashed,
         beaten: this._nemesisDownByPlayer || !!this.nemesis.dead,
       } : null,
-      racers: (this.sortedRacers || this.racers).map((r) => ({
-        name: r.cfg.name, short: r.cfg.short || r.cfg.name.split(' ')[0], rank: r.rank,
-        hp: r.hp, maxHp: r.maxHp, crashed: r.crashed, dead: !!r.dead, isPlayer: r.isPlayer,
-        isLocal: !!r.isLocal, localIdx: r.localIdx ?? -1,
-        finished: r.finished, finishPlace: r.finishPlace, accent: r.cfg.bikeAccent,
-        distance: r.distance,
-      })),
     };
   }
 
