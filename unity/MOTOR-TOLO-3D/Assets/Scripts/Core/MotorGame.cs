@@ -91,6 +91,8 @@ namespace MotorTolo
         private float lightningTimer = 5f;
         private float lightningFlash;
         public MotorFx fx;
+        private static readonly int[] PaintColors = { 0x2f6df6, 0xe8352f, 0x2fa84f, 0xffd23f, 0xff5b8d, 0x8a2be2, 0xff8a2a, 0x38e8ff, 0xf5f5f5 };
+        private static readonly int[] PaintAccents = { 0xffd23f, 0xf5f5f5, 0xffd23f, 0x1b2440, 0x38e8ff, 0xffd23f, 0x1b2440, 0x1b2440, 0xe8352f };
         private MotorCityMap cityMap;
         public bool MapOpen { get { return cityMap != null && cityMap.IsOpen; } }
         public bool MapWalking { get { return cityMap != null && cityMap.Walking; } }
@@ -315,6 +317,39 @@ namespace MotorTolo
         // ---------------------------------------------------------
         //  Menu / seleccion
         // ---------------------------------------------------------
+        public int PaintCount { get { return PaintColors.Length + 1; } }
+
+        public string PaintName()
+        {
+            if (save.paint < 0 || save.paint >= PaintColors.Length) return "AUTO";
+            return "COLOR " + (save.paint + 1) + "/" + PaintColors.Length;
+        }
+
+        public void CyclePaint(int dir)
+        {
+            if (CupLocked) { ShowToast("🔒 En Copa el garaje está bloqueado", "info"); return; }
+            int n = PaintColors.Length + 1;
+            int cur = Mathf.Clamp(save.paint + 1, 0, n - 1);
+            cur = ((cur + dir) % n + n) % n;
+            save.paint = cur - 1;
+            MotorSettings.Save(save);
+            audio.Play("ui");
+            SetupRacers();
+            SetMenuVisibility();
+        }
+
+        private static RiderInfo WithPaint(RiderInfo cfg, int color, int accent)
+        {
+            RiderInfo r = new RiderInfo();
+            r.id = cfg.id; r.name = cfg.name; r.full = cfg.full; r.team = cfg.team; r.gender = cfg.gender;
+            r.size = cfg.size; r.bodyType = cfg.bodyType; r.hairStyle = cfg.hairStyle; r.bikeStyle = cfg.bikeStyle;
+            r.bikeModel = cfg.bikeModel; r.bio = cfg.bio; r.skin = cfg.skin; r.hair = cfg.hair;
+            r.shirt = cfg.shirt; r.shorts = cfg.shorts; r.accent = cfg.accent;
+            r.bikeColor = color; r.bikeAccent = accent; r.build = cfg.build;
+            r.beard = cfg.beard; r.mustache = cfg.mustache; r.bigTeeth = cfg.bigTeeth; r.camisilla = cfg.camisilla;
+            return r;
+        }
+
         public void CycleRider(int dir)
         {
             if (CupLocked) { ShowToast("🔒 En Copa el garaje está bloqueado", "info"); return; }
@@ -1003,7 +1038,10 @@ namespace MotorTolo
 
             NeonOption neon = local ? MotorData.Neon(save.neon) : null;
             string bikeModel = local ? save.bikeModel : "auto";
-            r.visual = MotorVisuals.BuildBike(racersRoot, cfg, local ? localIdx : 99, styleId, neon, bikeModel, isCopRacer);
+            RiderInfo paintCfg = cfg;
+            if (local && save.paint >= 0 && save.paint < PaintColors.Length)
+                paintCfg = WithPaint(cfg, PaintColors[save.paint], PaintAccents[save.paint]);
+            r.visual = MotorVisuals.BuildBike(racersRoot, paintCfg, local ? localIdx : 99, styleId, neon, bikeModel, isCopRacer);
             if (r.visual != null && r.visual.root != null)
             {
                 r.visual.root.gameObject.SetActive(false);

@@ -1615,16 +1615,20 @@ export class UI {
     setText(this.el.hudPos, `${h.rank}°/${h.total}`);
     const heat = game.heat || 0;
     const copActive = !!(game.cop && game.cop.active && !game.cop.crashed);
-    if (this.el.hudHeat) {
-      if (heat > 0 || (game.cop && game.cop.active)) {
-        this.el.hudHeat.classList.remove('hidden');
-        this.el.hudHeat.classList.toggle('active', copActive);
-        setText(this.el.hudHeat, copActive
-          ? `🚨 TOMBA · ${'★'.repeat(Math.max(1, heat))}`
-          : `🚨 ${heat} AVISO${heat > 1 ? 'S' : ''}`);
-      } else {
-        this.el.hudHeat.classList.add('hidden');
-        this.el.hudHeat.classList.remove('active');
+    const heatKey = `${heat}|${copActive ? 1 : 0}|${game.cop && game.cop.active ? 1 : 0}`;
+    if (heatKey !== this._hudHeatKey) {
+      this._hudHeatKey = heatKey;
+      if (this.el.hudHeat) {
+        if (heat > 0 || (game.cop && game.cop.active)) {
+          this.el.hudHeat.classList.remove('hidden');
+          this.el.hudHeat.classList.toggle('active', copActive);
+          setText(this.el.hudHeat, copActive
+            ? `🚨 TOMBA · ${'★'.repeat(Math.max(1, heat))}`
+            : `🚨 ${heat} AVISO${heat > 1 ? 'S' : ''}`);
+        } else {
+          this.el.hudHeat.classList.add('hidden');
+          this.el.hudHeat.classList.remove('active');
+        }
       }
     }
     setText(this.el.hudTime, formatTime(game.raceTime));
@@ -1639,7 +1643,11 @@ export class UI {
       this.el.hudFuga.classList.toggle('hidden', !showFuga);
       if (showFuga) setText(this.el.hudFuga, `🚔 FUGA · ${Math.max(0, h.fugaLives || 0)}/3`);
     }
-    setText(this.el.hudRoute, `${h.route.name} · ${DIFFICULTIES[game.difficulty].label} · T${h.tramo || 1}/4${h.finalSprint ? ' · 🔥 SPRINT' : ''}`);
+    const routeKey = `${h.route.id}|${game.difficulty}|${h.tramo || 1}|${h.finalSprint ? 1 : 0}`;
+    if (routeKey !== this._hudRouteKey) {
+      this._hudRouteKey = routeKey;
+      setText(this.el.hudRoute, `${h.route.name} · ${DIFFICULTIES[game.difficulty].label} · T${h.tramo || 1}/4${h.finalSprint ? ' · 🔥 SPRINT' : ''}`);
+    }
     if (this.el.hudNet) {
       const showNet = !!game.netMode && (h.state === 'race' || h.state === 'countdown' || h.state === 'finished');
       this.el.hudNet.classList.toggle('hidden', !showNet);
@@ -1659,9 +1667,15 @@ export class UI {
     const shieldRatio = Math.max(0, Math.min(1, h.shield / 35));
     setWidth(this.el.shieldFill, (shieldRatio * 100).toFixed(1) + '%');
     setWidth(this.el.nitroFill, Math.max(0, Math.min(100, h.boost)).toFixed(1) + '%');
-    setText(this.el.weaponIcon, h.weapon.icon || '👊');
-    setText(this.el.weaponName, (h.weapon.name || 'Puños').toUpperCase());
-    setText(this.el.weaponUses, Number.isFinite(h.uses) ? `${h.uses} USOS` : 'SIEMPRE');
+    if (h.weapon !== this._hudWeaponRef) {
+      this._hudWeaponRef = h.weapon;
+      setText(this.el.weaponIcon, h.weapon.icon || '👊');
+      setText(this.el.weaponName, (h.weapon.name || 'Puños').toUpperCase());
+    }
+    if (h.uses !== this._hudWeaponUses) {
+      this._hudWeaponUses = h.uses;
+      setText(this.el.weaponUses, Number.isFinite(h.uses) ? `${h.uses} USOS` : 'SIEMPRE');
+    }
     if (this.el.chargeMeter) {
       const charging = !!h.attackCharging;
       const charge = h.attackCharge || 0;
@@ -1700,8 +1714,12 @@ export class UI {
       const combo = game.combo || 0;
       if (h.state === 'race' && combo >= 2 && (game.comboTimer || 0) > 0) {
         this.el.comboTag.classList.remove('hidden');
-        setText(this.el.comboTag, fury ? `🔥 x${combo} FURIA` : `x${combo} RACHA CALLEJERA`);
-        this.el.comboTag.classList.toggle('fury', fury);
+        const comboKey = `${combo}|${fury ? 1 : 0}`;
+        if (comboKey !== this._hudComboKey) {
+          this._hudComboKey = comboKey;
+          setText(this.el.comboTag, fury ? `🔥 x${combo} FURIA` : `x${combo} RACHA CALLEJERA`);
+          this.el.comboTag.classList.toggle('fury', fury);
+        }
       } else {
         this.el.comboTag.classList.add('hidden');
         this.el.comboTag.classList.remove('fury');
@@ -1784,6 +1802,13 @@ export class UI {
   updateLeaderboard(game) {
     const list = game.sortedRacers || game.racers;
     if (!list) return;
+    let stateKey = '';
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      stateKey += `${i}${r.isPlayer ? 1 : 0}${r.crashed ? 1 : 0}${r.dead ? 1 : 0}${r.isNemesis ? 1 : 0}${r.finished ? r.finishPlace : 0}:${Math.round((r.hp / r.maxHp) * 100)};`;
+    }
+    if (stateKey === this._lastLeaderStateKey) return;
+    this._lastLeaderStateKey = stateKey;
     const html = list.map((r, i) => {
       const hpPct = Math.max(0, Math.min(100, (r.hp / r.maxHp) * 100));
       const accent = r.isPlayer ? '#ffd23f' : hexCss(r.cfg.bikeColor);
@@ -1802,14 +1827,22 @@ export class UI {
   updateProgress(game) {
     const rd = game.raceDistance || 1;
     const list = game.sortedRacers || game.racers || [];
-    const html = list.map((r) => {
+    let stateKey = '';
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      stateKey += `${r.isPlayer ? 1 : 0}${r.finished ? 1 : 0}${(Math.max(0, Math.min(100, (r.distance / rd) * 100))).toFixed(1)};`;
+    }
+    if (stateKey !== this._lastProgressStateKey) {
+      this._lastProgressStateKey = stateKey;
+      const html = list.map((r) => {
       const pct = Math.max(0, Math.min(100, (r.distance / rd) * 100));
       const color = r.isPlayer ? '' : `background:${hexCss(r.cfg.bikeAccent)}`;
       return `<div class="prog-dot${r.isPlayer ? ' player' : ''}${r.finished ? ' done' : ''}" style="left:${pct.toFixed(2)}%;${color}" title="${r.cfg.name}"></div>`;
     }).join('');
-    if (html !== this._lastProgressKey) {
-      this._lastProgressKey = html;
-      this.el.progressMarkers.innerHTML = html;
+      if (html !== this._lastProgressKey) {
+        this._lastProgressKey = html;
+        this.el.progressMarkers.innerHTML = html;
+      }
     }
     if (game.player) {
       const pct = Math.max(0, Math.min(100, (game.player.distance / rd) * 100));

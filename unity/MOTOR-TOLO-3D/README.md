@@ -160,6 +160,8 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   allocations (`MotorFx`: chispas, humo, confeti, nitro y derrape).
 - **Tráfico variado**: 5 siluetas (sedán, hatchback, SUV, pickup y taxi con
   letrero) con velocidades propias.
+- **Pintura de moto**: 9 paletas de color+acento (más AUTO) con botones ◀ ▶
+  en la ficha del piloto, aplicadas a la moto y persistidas en el guardado.
 - **Barrio 3D interactivo**: mapa urbano procedural de los 8 barrios con torres,
   árboles, río, montañas, lluvia/neón y etiquetas 3D; cámara orbital (girar/zoom)
   y modo caminata en primera persona (WASD/Q-E/Shift), selección de ruta y botón

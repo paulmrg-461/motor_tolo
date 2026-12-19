@@ -91,6 +91,7 @@ namespace MotorTolo
                         if (string.IsNullOrEmpty(s.style)) s.style = "balanced";
                         if (string.IsNullOrEmpty(s.neon)) s.neon = "cyan";
                         if (string.IsNullOrEmpty(s.bikeModel)) s.bikeModel = "auto";
+                        s.paint = Mathf.Clamp(s.paint, -1, 8);
                         s.upgrades.engine = Mathf.Clamp(s.upgrades.engine, 0, MotorData.MaxUpgradeLevel);
                         s.upgrades.armor = Mathf.Clamp(s.upgrades.armor, 0, MotorData.MaxUpgradeLevel);
                         s.upgrades.weapon = Mathf.Clamp(s.upgrades.weapon, 0, MotorData.MaxUpgradeLevel);

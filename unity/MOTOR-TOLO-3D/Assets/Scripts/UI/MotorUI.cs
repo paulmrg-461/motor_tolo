@@ -393,6 +393,9 @@ namespace MotorTolo
             BodyProfileInfo body = FindBody(r.bodyType);
             L(new Rect(760f, 208f, 360f, 24f), "AGUANTE " + Mathf.RoundToInt(size.hp + body.hp) + " · VEL " + (size.speed * body.speed).ToString("0.00") + " · FUERZA " + (size.power * body.power).ToString("0.00"), lTiny);
             L(new Rect(760f, 232f, 360f, 24f), "MOTO ELEGIDA: " + MotorData.Style(g.save.style).name + " · NEÓN " + MotorData.Neon(g.save.neon).label, lTiny);
+            if (GUI.Button(new Rect(760f, 260f, 36f, 30f), "◀", bBtnSmall)) g.CyclePaint(-1);
+            L(new Rect(800f, 260f, 240f, 30f), "🎨 PINTURA: " + g.PaintName(), lGold);
+            if (GUI.Button(new Rect(1044f, 260f, 36f, 30f), "▶", bBtnSmall)) g.CyclePaint(1);
 
             // --- Ruta ---
             Box(new Rect(40f, 308f, 1110f, 166f), new Color(0.055f, 0.08f, 0.145f, 0.95f));

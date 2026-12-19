@@ -103,6 +103,9 @@ async function boot() {
   if (!lowQuality) {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Las sombras se refrescan a 30 Hz (20 Hz en movil), no en cada frame.
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
   }
 
   const scene = new THREE.Scene();
@@ -454,11 +457,19 @@ async function boot() {
     else renderer.render(scene, camera);
   }
   let last = performance.now();
-  let perfAcc = 0, perfFrames = 0, perfSlow = 0;
+  let perfAcc = 0, perfFrames = 0, perfSlow = 0, shadowAcc = 1;
   function frame(now) {
     const rawDt = Math.max(0.001, (now - last) / 1000);
     const dt = Math.min(0.05, rawDt);
     last = now;
+    if (renderer.shadowMap.enabled) {
+      shadowAcc += dt;
+      const shadowEvery = lowQuality ? 1 / 20 : (game.state === 'menu' || game.state === 'paused' ? 1 / 10 : 1 / 30);
+      if (shadowAcc >= shadowEvery) {
+        shadowAcc = 0;
+        renderer.shadowMap.needsUpdate = true;
+      }
+    }
     game.update(dt);
     ui.update(dt, game);
     audio.update(dt, game.state !== 'paused');
