@@ -1136,22 +1136,23 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     const cloudGroup = skyDecor.userData?.cloudGroup;
     if (cloudGroup) cloudGroup.rotation.y += dt * 0.0045;
     if (rain) {
-      const p = rain.geometry.attributes.position;
-      const n = p.count / 2;
+      const attr = rain.geometry.attributes.position;
+      const arr = attr.array;
+      const n = attr.count / 2;
       for (let i = 0; i < n; i++) {
-        const a = i * 2, b = a + 1;
-        let x = p.getX(a) - dt * 4.2;
-        let y = p.getY(a) - dt * 31;
-        let z = p.getZ(a) + dt * 9.2;
+        const o = i * 6;
+        let x = arr[o] - dt * 4.2;
+        let y = arr[o + 1] - dt * 31;
+        let z = arr[o + 2] + dt * 9.2;
         if (y < 0) {
           y = 14 + Math.random() * 6;
           x = cx + (Math.random() - 0.5) * 68;
           z = cz + (Math.random() - 0.5) * 60;
         }
-        p.setXYZ(a, x, y, z);
-        p.setXYZ(b, x + 0.16, y - 0.82, z + 0.22);
+        arr[o] = x; arr[o + 1] = y; arr[o + 2] = z;
+        arr[o + 3] = x + 0.16; arr[o + 4] = y - 0.82; arr[o + 5] = z + 0.22;
       }
-      p.needsUpdate = true;
+      attr.needsUpdate = true;
     }
   };
 
