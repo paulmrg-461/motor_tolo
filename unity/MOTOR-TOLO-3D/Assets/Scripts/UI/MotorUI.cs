@@ -1,0 +1,661 @@
+using UnityEngine;
+
+namespace MotorTolo
+{
+    // Interfaz completa con IMGUI (estilos y texturas cacheadas, sin allocations
+    // de GUIStyle por frame): menu/garaje, HUD de carrera y pantalla dividida,
+    // pausa, cuenta regresiva, banners/subtitulos y resultados.
+    public class MotorUI : MonoBehaviour
+    {
+        private Texture2D texWhite;
+        private Texture2D texBtn;
+        private Texture2D texBtnHover;
+        private Texture2D texBtnActive;
+        private Texture2D texGold;
+        private Texture2D texGoldHover;
+        private Texture2D texGoldActive;
+        private Texture2D texDanger;
+        private Texture2D texDangerHover;
+        private Texture2D texGreen;
+        private Texture2D texGreenHover;
+
+        private GUIStyle lTitle, lSub, lH1, lH2, lBody, lSmall, lSmallRight, lTiny;
+        private GUIStyle lGold, lCyan, lRed, lGreen, lDim;
+        private GUIStyle lCenterBig, lCenterMid, lCenterSmall, lWhiteCenter;
+        private GUIStyle bBtn, bBtnGold, bBtnSelect, bBtnDanger, bBtnGreen, bBtnBig, bBtnSmall;
+        private GUIStyle lHudBig, lHudMid, lHudSmall, lHudRightBig;
+        private GUIStyle lResultTitle, lResultSub, lBoard;
+        private bool stylesReady;
+
+        private void Awake()
+        {
+            texWhite = MakeTex(Color.white);
+            texBtn = MakeTex(new Color(0.11f, 0.16f, 0.27f, 0.98f));
+            texBtnHover = MakeTex(new Color(0.18f, 0.26f, 0.42f, 1f));
+            texBtnActive = MakeTex(new Color(0.99f, 0.79f, 0.22f, 1f));
+            texGold = MakeTex(new Color(0.95f, 0.71f, 0.13f, 1f));
+            texGoldHover = MakeTex(new Color(1f, 0.82f, 0.3f, 1f));
+            texGoldActive = MakeTex(new Color(0.75f, 0.52f, 0.08f, 1f));
+            texDanger = MakeTex(new Color(0.55f, 0.16f, 0.18f, 0.98f));
+            texDangerHover = MakeTex(new Color(0.78f, 0.24f, 0.25f, 1f));
+            texGreen = MakeTex(new Color(0.12f, 0.42f, 0.28f, 0.98f));
+            texGreenHover = MakeTex(new Color(0.18f, 0.58f, 0.38f, 1f));
+        }
+
+        private static Texture2D MakeTex(Color c)
+        {
+            Texture2D t = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            t.SetPixel(0, 0, c);
+            t.Apply();
+            t.hideFlags = HideFlags.HideAndDontSave;
+            return t;
+        }
+
+        private void EnsureStyles()
+        {
+            if (stylesReady) return;
+            stylesReady = true;
+            Color white = new Color(0.95f, 0.97f, 1f, 1f);
+            Color dim = new Color(0.66f, 0.73f, 0.84f, 1f);
+            Color gold = new Color(1f, 0.82f, 0.25f, 1f);
+            Color cyan = new Color(0.5f, 0.9f, 1f, 1f);
+            Color red = new Color(1f, 0.42f, 0.36f, 1f);
+            Color green = new Color(0.42f, 0.95f, 0.56f, 1f);
+
+            lTitle = Label(58, FontStyle.Bold, white, TextAnchor.UpperLeft);
+            lSub = Label(17, FontStyle.Bold, gold, TextAnchor.UpperLeft);
+            lH1 = Label(30, FontStyle.Bold, white, TextAnchor.MiddleLeft);
+            lH2 = Label(22, FontStyle.Bold, white, TextAnchor.MiddleLeft);
+            lBody = Label(18, FontStyle.Normal, white, TextAnchor.UpperLeft, true);
+            lSmall = Label(15, FontStyle.Normal, dim, TextAnchor.MiddleLeft);
+            lSmallRight = Label(15, FontStyle.Normal, dim, TextAnchor.MiddleRight);
+            lTiny = Label(13, FontStyle.Normal, dim, TextAnchor.MiddleLeft);
+            lGold = Label(22, FontStyle.Bold, gold, TextAnchor.MiddleLeft);
+            lCyan = Label(18, FontStyle.Bold, cyan, TextAnchor.MiddleLeft);
+            lRed = Label(18, FontStyle.Bold, red, TextAnchor.MiddleLeft);
+            lGreen = Label(18, FontStyle.Bold, green, TextAnchor.MiddleLeft);
+            lDim = Label(16, FontStyle.Normal, dim, TextAnchor.MiddleLeft, true);
+            lCenterBig = Label(34, FontStyle.Bold, white, TextAnchor.MiddleCenter, true);
+            lCenterMid = Label(24, FontStyle.Bold, white, TextAnchor.MiddleCenter, true);
+            lCenterSmall = Label(17, FontStyle.Bold, dim, TextAnchor.MiddleCenter, true);
+            lWhiteCenter = Label(20, FontStyle.Bold, white, TextAnchor.MiddleCenter, true);
+
+            bBtn = ButtonStyle(texBtn, texBtnHover, texBtnActive, white, 17);
+            bBtnGold = ButtonStyle(texBtn, texBtnHover, texBtnActive, gold, 17);
+            bBtnSelect = ButtonStyle(texBtnActive, texGoldHover, texGoldActive, new Color(0.09f, 0.07f, 0.03f, 1f), 17);
+            bBtnDanger = ButtonStyle(texDanger, texDangerHover, texDangerHover, white, 17);
+            bBtnGreen = ButtonStyle(texGreen, texGreenHover, texGreenHover, white, 17);
+            bBtnBig = ButtonStyle(texGold, texGoldHover, texGoldActive, new Color(0.09f, 0.07f, 0.03f, 1f), 34);
+            bBtnSmall = ButtonStyle(texBtn, texBtnHover, texBtnActive, white, 14);
+
+            lHudBig = Label(76, FontStyle.Bold, white, TextAnchor.MiddleRight);
+            lHudMid = Label(26, FontStyle.Bold, white, TextAnchor.MiddleLeft);
+            lHudSmall = Label(16, FontStyle.Bold, white, TextAnchor.MiddleLeft);
+            lHudRightBig = Label(26, FontStyle.Bold, white, TextAnchor.MiddleRight);
+            lResultTitle = Label(56, FontStyle.Bold, white, TextAnchor.MiddleCenter);
+            lResultSub = Label(19, FontStyle.Normal, white, TextAnchor.MiddleCenter, true);
+            lBoard = Label(18, FontStyle.Bold, white, TextAnchor.MiddleLeft);
+        }
+
+        private static GUIStyle Label(int size, FontStyle fs, Color color, TextAnchor anchor, bool wrap = false)
+        {
+            GUIStyle s = new GUIStyle();
+            s.fontSize = size;
+            s.fontStyle = fs;
+            s.alignment = anchor;
+            s.wordWrap = wrap;
+            s.richText = false;
+            s.normal.textColor = color;
+            s.padding = new RectOffset(0, 0, 0, 0);
+            s.clipping = TextClipping.Overflow;
+            return s;
+        }
+
+        private static GUIStyle ButtonStyle(Texture2D normal, Texture2D hover, Texture2D active, Color text, int size)
+        {
+            GUIStyle s = new GUIStyle();
+            s.fontSize = size;
+            s.fontStyle = FontStyle.Bold;
+            s.alignment = TextAnchor.MiddleCenter;
+            s.normal.background = normal;
+            s.hover.background = hover;
+            s.active.background = active;
+            s.focused.background = normal;
+            s.normal.textColor = text;
+            s.hover.textColor = text;
+            s.active.textColor = text;
+            s.focused.textColor = text;
+            s.border = new RectOffset(1, 1, 1, 1);
+            s.padding = new RectOffset(8, 8, 4, 4);
+            return s;
+        }
+
+        private void Fill(Rect r, Color c)
+        {
+            Color old = GUI.color;
+            GUI.color = c;
+            GUI.DrawTexture(r, texWhite);
+            GUI.color = old;
+        }
+
+        private void Box(Rect r, Color c)
+        {
+            Fill(r, c);
+            Color old = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, 0.08f);
+            GUI.DrawTexture(new Rect(r.x, r.y, r.width, 2f), texWhite);
+            GUI.DrawTexture(new Rect(r.x, r.yMax - 2f, r.width, 2f), texWhite);
+            GUI.color = old;
+        }
+
+        private static void L(Rect r, string text, GUIStyle style)
+        {
+            GUI.Label(r, text, style);
+        }
+
+        private void OnGUI()
+        {
+            MotorGame g = MotorGame.Instance;
+            if (g == null) return;
+            EnsureStyles();
+            float sx = Screen.width / 1920f;
+            float sy = Screen.height / 1080f;
+            Matrix4x4 old = GUI.matrix;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(sx, sy, 1f));
+
+            if (g.state == "menu") DrawMenu(g);
+            else
+            {
+                DrawHud(g);
+                if (g.state == "countdown") DrawCountdown(g);
+                if (g.state == "paused") DrawPause(g);
+                if (g.state == "finished")
+                {
+                    if (g.resultShown && g.results.valid) DrawResults(g);
+                    else DrawFinishBanner(g);
+                }
+            }
+            GUI.matrix = old;
+        }
+
+        // ---------------------------------------------------------
+        //  Menu / garaje
+        // ---------------------------------------------------------
+        private void DrawMenu(MotorGame g)
+        {
+            Box(new Rect(16f, 16f, 1160f, 1048f), new Color(0.03f, 0.045f, 0.09f, 0.93f));
+            L(new Rect(40f, 22f, 800f, 70f), "MOTOR TOLO 3D", lTitle);
+            L(new Rect(42f, 88f, 780f, 24f), "CARRERA CALLEJERA DE MOTOS A GOLPES · HECHA EN COLOMBIA", lSub);
+            L(new Rect(720f, 28f, 430f, 34f), "🪙 " + g.save.coins + " MONEDAS · 🏆 " + g.save.wins + " VICTORIAS", lSmallRight);
+            L(new Rect(700f, 62f, 450f, 24f), MotorSettings.RankName(g.save) + " · NV " + MotorSettings.Level(g.save) + " · " + g.save.races + " CARRERAS · " + g.save.kos + " K.O.", lSmallRight);
+
+            // --- Piloto ---
+            Box(new Rect(40f, 126f, 1110f, 172f), new Color(0.055f, 0.08f, 0.145f, 0.95f));
+            RiderInfo r = MotorData.Riders[Mathf.Clamp(g.save.rider, 0, MotorData.Riders.Length - 1)];
+            if (GUI.Button(new Rect(54f, 160f, 52f, 52f), "◀", bBtn)) g.CycleRider(-1);
+            if (GUI.Button(new Rect(1084f, 160f, 52f, 52f), "▶", bBtn)) g.CycleRider(1);
+            L(new Rect(122f, 140f, 940f, 40f), r.full.ToUpper() + "   (" + (g.save.rider + 1) + "/" + MotorData.Riders.Length + ")", lH1);
+            L(new Rect(122f, 180f, 940f, 26f), "EQUIPO: " + r.team + " · " + SizeLabel(r.size) + " · " + BodyLabel(r.bodyType) + " · MOTO: " + r.bikeStyle.ToUpper(), lSmall);
+            L(new Rect(122f, 208f, 610f, 70f), string.IsNullOrEmpty(r.bio) ? "Piloto callejero del barrio." : r.bio, lDim);
+            RiderSizeInfo size = FindSize(r.size);
+            BodyProfileInfo body = FindBody(r.bodyType);
+            L(new Rect(760f, 208f, 360f, 24f), "AGUANTE " + Mathf.RoundToInt(size.hp + body.hp) + " · VEL " + (size.speed * body.speed).ToString("0.00") + " · FUERZA " + (size.power * body.power).ToString("0.00"), lTiny);
+            L(new Rect(760f, 232f, 360f, 24f), "MOTO ELEGIDA: " + MotorData.Style(g.save.style).name + " · NEÓN " + MotorData.Neon(g.save.neon).label, lTiny);
+
+            // --- Ruta ---
+            Box(new Rect(40f, 308f, 1110f, 166f), new Color(0.055f, 0.08f, 0.145f, 0.95f));
+            RouteInfo route = g.Route;
+            if (GUI.Button(new Rect(54f, 340f, 42f, 34f), "◀", bBtnSmall)) g.CycleRoute(-1);
+            if (GUI.Button(new Rect(1094f, 340f, 42f, 34f), "▶", bBtnSmall)) g.CycleRoute(1);
+            L(new Rect(104f, 334f, 860f, 40f), route.name + "   (" + (g.save.route + 1) + "/" + MotorData.Routes.Length + ")  ·  " + route.sub, lH1);
+            L(new Rect(104f, 374f, 980f, 24f), (route.length / 1000f).ToString("0.0") + " KM · " + route.weather.ToUpper() + " · " + route.scenery.ToUpper() + " · TRAFICO " + route.traffic + (route.rain ? " · LLUVIA" : "") + (route.night ? " · NOCHE" : ""), lSmall);
+            L(new Rect(104f, 398f, 1010f, 30f), route.desc, lDim);
+            float bx = 54f;
+            for (int i = 0; i < MotorData.Routes.Length; i++)
+            {
+                bool sel = i == g.save.route;
+                if (GUI.Button(new Rect(bx + i * 136f, 438f, 130f, 28f), MotorData.Routes[i].name, sel ? bBtnSelect : bBtnSmall))
+                {
+                    if (!sel)
+                    {
+                        g.SaveRouteIndex(i);
+                    }
+                }
+            }
+
+            // --- Opciones ---
+            Box(new Rect(40f, 484f, 1110f, 218f), new Color(0.055f, 0.08f, 0.145f, 0.95f));
+            L(new Rect(54f, 488f, 300f, 22f), "DIFICULTAD", lTiny);
+            for (int i = 0; i < MotorData.Difficulties.Length; i++)
+            {
+                bool sel = g.save.difficulty == i;
+                if (GUI.Button(new Rect(54f + i * 160f, 512f, 150f, 32f), MotorData.Difficulties[i].label, sel ? bBtnSelect : bBtnSmall))
+                    g.SetDifficulty(i);
+            }
+            L(new Rect(560f, 488f, 560f, 22f), "JUGADORES LOCALES · PANTALLA DIVIDIDA", lTiny);
+            for (int i = 1; i <= 4; i++)
+            {
+                bool sel = g.save.humans == i;
+                bool dis = g.InFuga || g.InElimination;
+                GUI.enabled = !dis;
+                if (GUI.Button(new Rect(560f + (i - 1) * 82f, 512f, 74f, 32f), i + (i == 1 ? " JUG" : " JUG"), sel ? bBtnSelect : bBtnSmall))
+                    g.SetHumans(i);
+                GUI.enabled = true;
+            }
+
+            L(new Rect(54f, 552f, 300f, 22f), "ESTILO DE PILOTO", lTiny);
+            PlayerStyleInfo[] styles = MotorData.PlayerStyles;
+            for (int i = 0; i < styles.Length; i++)
+            {
+                bool sel = g.save.style == styles[i].id;
+                bool dis = g.InElimination || g.InFuga;
+                GUI.enabled = !dis;
+                if (GUI.Button(new Rect(54f + i * 172f, 576f, 164f, 32f), styles[i].shortName, sel ? bBtnSelect : bBtnSmall))
+                    g.SetStyle(styles[i].id);
+                GUI.enabled = true;
+            }
+
+            L(new Rect(760f, 552f, 200f, 22f), "NEÓN", lTiny);
+            for (int i = 0; i < MotorData.NeonOptions.Length; i++)
+            {
+                bool sel = g.save.neon == MotorData.NeonOptions[i].id;
+                if (GUI.Button(new Rect(760f + i * 55f, 576f, 52f, 32f), MotorData.NeonOptions[i].label, sel ? bBtnSelect : bBtnSmall))
+                    g.SetNeon(MotorData.NeonOptions[i].id);
+            }
+
+            L(new Rect(54f, 616f, 300f, 22f), "MOTO DEL GARAJE", lTiny);
+            string[] modelIds = { "auto", "sport_red", "sport_futuristic", "naked_blue", "cruiser_blue", "chopper_yellow" };
+            string[] modelLabels = { "AUTO", "DEPORTIVA", "FUTURISTA", "SV650", "CRUCERO", "CHOPPER" };
+            for (int i = 0; i < modelIds.Length; i++)
+            {
+                bool sel = g.save.bikeModel == modelIds[i];
+                if (GUI.Button(new Rect(54f + i * 182f, 640f, 174f, 32f), modelLabels[i], sel ? bBtnSelect : bBtnSmall))
+                    g.SetBikeModel(modelIds[i]);
+            }
+
+            // --- Modos ---
+            Box(new Rect(40f, 710f, 1110f, 62f), new Color(0.055f, 0.08f, 0.145f, 0.95f));
+            bool normal = !g.InElimination && !g.InFuga;
+            if (GUI.Button(new Rect(54f, 722f, 220f, 36f), "🎯 AMISTOSO", normal ? bBtnSelect : bBtnSmall)) g.SetModeNormal();
+            if (GUI.Button(new Rect(282f, 722f, 260f, 36f), "💀 ELIMINACIÓN", g.InElimination ? bBtnSelect : bBtnSmall)) g.ToggleElimination();
+            if (GUI.Button(new Rect(550f, 722f, 260f, 36f), "🚔 FUGA CALLEJERA", g.InFuga ? bBtnSelect : bBtnSmall)) g.ToggleFuga();
+            L(new Rect(826f, 718f, 314f, 44f), g.InFuga ? "3 vidas de fuga · escapá de La Tomba" : g.InElimination ? "Cada 30 s vuela el último · 1 jugador" : "Carrera rápida de 6 motos a meta", lTiny);
+
+            // --- Mejoras ---
+            Box(new Rect(40f, 780f, 1110f, 120f), new Color(0.055f, 0.08f, 0.145f, 0.95f));
+            UpgradeInfo[] ups = MotorData.Upgrades;
+            for (int i = 0; i < ups.Length; i++)
+            {
+                UpgradeInfo u = ups[i];
+                int lv = MotorSettings.UpgradeLevel(g.save, u.id);
+                int cost = MotorSettings.UpgradeCost(g.save, u.id);
+                float x = 54f + i * 272f;
+                L(new Rect(x, 786f, 250f, 24f), u.name + "  Nv " + lv + "/" + MotorData.MaxUpgradeLevel, lGold);
+                L(new Rect(x, 810f, 254f, 22f), MotorSettings.UpgradeEffect(g.save, u.id), lTiny);
+                L(new Rect(x, 832f, 254f, 22f), u.desc, lTiny);
+                bool can = cost >= 0 && g.save.coins >= cost && !g.InElimination && !g.InFuga;
+                GUI.enabled = can;
+                string label = cost < 0 ? "MAX" : ("🪙 " + cost);
+                if (GUI.Button(new Rect(x, 858f, 150f, 32f), label, bBtnGold)) g.BuyUpgrade(u.id);
+                GUI.enabled = true;
+            }
+
+            if (GUI.Button(new Rect(40f, 912f, 1110f, 74f), "¡A CORRER!  ▶    (Enter)", bBtnBig))
+                g.StartRace();
+
+            // --- Panel derecho: controles / records / ajustes ---
+            Box(new Rect(1196f, 804f, 708f, 260f), new Color(0.03f, 0.045f, 0.09f, 0.88f));
+            L(new Rect(1214f, 812f, 500f, 28f), "CONTROLES", lGold);
+            L(new Rect(1214f, 840f, 672f, 24f), "P1: W/S acelerar-frenar · A/D manejar · Q/E golpear", lTiny);
+            L(new Rect(1214f, 862f, 672f, 24f), "ESPACIO/SHIFT nitro · F bocina-pedo · P/ESC pausa · M silencio", lTiny);
+            L(new Rect(1214f, 884f, 672f, 24f), "P2: flechas + , . + SHIFT DER + /   ·   P3: I K J L + U O + Y + H", lTiny);
+            L(new Rect(1214f, 906f, 672f, 24f), "P4: NUMPAD 8 5 4 6 + 7 9 + 0 + +   ·   Mandos en orden de conexión", lTiny);
+            if (g.save.bestRoute >= 0 && g.save.bestTime > 0f)
+                L(new Rect(1214f, 934f, 672f, 24f), "MEJOR MARCA: " + MotorData.Routes[Mathf.Clamp(g.save.bestRoute, 0, MotorData.Routes.Length - 1)].name + " · " + MotorMath.FormatTime(g.save.bestTime), lCyan);
+            else
+                L(new Rect(1214f, 934f, 672f, 24f), "SIN MEJOR MARCA TODAVÍA", lSmall);
+            if (GUI.Button(new Rect(1214f, 968f, 280f, 38f), g.save.muted ? "🔇 SONIDO: OFF" : "🔊 SONIDO: ON", bBtnSmall))
+                g.ToggleMute();
+            if (GUI.Button(new Rect(1504f, 968f, 280f, 38f), "☠ BORRAR PROGRESO", bBtnDanger))
+                g.ResetProgress();
+            L(new Rect(1214f, 1014f, 672f, 22f), "MOTOR TOLO 3D · Unity 6 / C# · 42 pilotos · 8 rutas · 21 objetos", lTiny);
+        }
+
+        private static RiderSizeInfo FindSize(string id)
+        {
+            for (int i = 0; i < MotorData.RiderSizes.Length; i++)
+                if (MotorData.RiderSizes[i].id == id) return MotorData.RiderSizes[i];
+            return MotorData.RiderSizes[MotorData.RiderSizes.Length - 1];
+        }
+
+        private static BodyProfileInfo FindBody(string id)
+        {
+            for (int i = 0; i < MotorData.BodyProfiles.Length; i++)
+                if (MotorData.BodyProfiles[i].id == id) return MotorData.BodyProfiles[i];
+            return MotorData.BodyProfiles[MotorData.BodyProfiles.Length - 1];
+        }
+
+        private static string SizeLabel(string id)
+        {
+            for (int i = 0; i < MotorData.RiderSizes.Length; i++)
+                if (MotorData.RiderSizes[i].id == id) return MotorData.RiderSizes[i].label;
+            return id.ToUpper();
+        }
+
+        private static string BodyLabel(string id)
+        {
+            if (id == "fat") return "GORDITO";
+            if (id == "thin") return "FLACUCHO";
+            return "NORMAL";
+        }
+
+        // ---------------------------------------------------------
+        //  HUD de carrera
+        // ---------------------------------------------------------
+        private void DrawHud(MotorGame g)
+        {
+            if (g.player == null) return;
+            int count = Mathf.Max(1, g.localPlayers.Count);
+            if (count <= 1) DrawSingleHud(g, g.player);
+            else
+            {
+                for (int i = 0; i < count && i < g.localPlayers.Count; i++)
+                    DrawSplitHud(g, g.localPlayers[i], i, count);
+            }
+            DrawProgressBar(g);
+            DrawOverlays(g);
+        }
+
+        private void DrawSingleHud(MotorGame g, MotorRacer p)
+        {
+            // Panel superior izquierdo
+            Box(new Rect(18f, 18f, 540f, 112f), new Color(0.03f, 0.045f, 0.09f, 0.76f));
+            L(new Rect(34f, 24f, 510f, 26f), g.Route.name + " · " + g.Difficulty().label + (g.InFuga ? " · 🚔 FUGA" : g.InElimination ? " · 💀 ELIMINACIÓN" : ""), lHudSmall);
+            L(new Rect(34f, 50f, 250f, 40f), MotorMath.FormatTime(g.raceTime), lHudMid);
+            L(new Rect(300f, 50f, 244f, 40f), p.rank + "° / " + g.racers.Count, lHudRightBig);
+            string modeLine = "";
+            if (g.InFuga) modeLine = "🚔 FUGA · " + g.fugaLives + "/3 VIDAS";
+            else if (g.InElimination) modeLine = "💀 ELIMINA EN " + Mathf.Max(0f, g.elimTimer).ToString("0") + "s";
+            else if (g.cop != null && g.cop.active) modeLine = "🚨 ¡LA TOMBA TE PERSIGUE!";
+            else modeLine = "META: " + (g.Route.length / 1000f).ToString("0.0") + " KM";
+            L(new Rect(34f, 92f, 510f, 26f), modeLine, g.InFuga || g.InElimination || (g.cop != null && g.cop.active) ? lRed : lSmall);
+
+            // Monedas de ruta
+            Box(new Rect(1698f, 18f, 204f, 54f), new Color(0.03f, 0.045f, 0.09f, 0.76f));
+            L(new Rect(1708f, 26f, 184f, 36f), "🪙 " + g.stats.rutaCoins, lGold);
+
+            // Panel inferior izquierdo: vida, nitro, arma
+            Box(new Rect(18f, 892f, 660f, 170f), new Color(0.03f, 0.045f, 0.09f, 0.82f));
+            L(new Rect(34f, 898f, 400f, 30f), p.cfg.full.ToUpper(), lHudMid);
+            if (g.furyTimer > 0f) L(new Rect(430f, 898f, 230f, 30f), "🔥 FURIA " + g.furyTimer.ToString("0.0") + "s", lRed);
+            else if (g.combo >= 2f) L(new Rect(430f, 898f, 230f, 30f), "x" + ((int)g.combo) + " RACHA CALLEJERA", lCyan);
+            // Vida
+            float hpRatio = Mathf.Clamp01((float)p.hp / Mathf.Max(1, p.maxHp));
+            Fill(new Rect(34f, 938f, 420f, 22f), new Color(0.12f, 0.14f, 0.2f, 1f));
+            Fill(new Rect(34f, 938f, 420f * hpRatio, 22f), hpRatio > 0.55f ? new Color(0.29f, 0.89f, 0.48f, 1f) : hpRatio > 0.28f ? new Color(1f, 0.82f, 0.25f, 1f) : new Color(1f, 0.33f, 0.27f, 1f));
+            L(new Rect(42f, 938f, 240f, 22f), "VIDA " + p.hp + "/" + p.maxHp, lHudSmall);
+            if (p.shield > 0f)
+            {
+                float sr = Mathf.Clamp01(p.shield / 35f);
+                Fill(new Rect(34f, 964f, 420f, 8f), new Color(0.12f, 0.14f, 0.2f, 1f));
+                Fill(new Rect(34f, 964f, 420f * sr, 8f), new Color(0.4f, 0.85f, 1f, 1f));
+            }
+            // Nitro
+            float nitroRatio = Mathf.Clamp01(p.boost / 100f);
+            Fill(new Rect(470f, 938f, 190f, 22f), new Color(0.12f, 0.14f, 0.2f, 1f));
+            Fill(new Rect(470f, 938f, 190f * nitroRatio, 22f), p.boosting ? new Color(0.45f, 0.95f, 1f, 1f) : new Color(0.25f, 0.6f, 0.95f, 1f));
+            L(new Rect(476f, 938f, 180f, 22f), "NITRO " + Mathf.RoundToInt(p.boost) + "%", lTiny);
+
+            // Arma
+            WeaponInfo w = null;
+            if (p.weapon != "fists") WeaponInfoFor(p.weapon, out w);
+            string wname = w != null ? w.name.ToUpper() : "PUÑOS";
+            string wuses = p.weapon != "fists" && p.uses >= 0 ? " · " + p.uses + " USOS" : " · SIEMPRE";
+            string wicon = w != null ? w.icon + " " : "👊 ";
+            L(new Rect(34f, 986f, 640f, 28f), "ARMA: " + wicon + wname + wuses, lWhiteCenter);
+            L(new Rect(34f, 1018f, 640f, 26f), "VEL MAX " + Mathf.RoundToInt(p.speed * 3.6f) + " KM/H · K.O. " + p.kos + " · RECORRIDO " + (p.distance / 1000f).ToString("0.00") + " KM", lTiny);
+
+            // Velocimetro
+            Box(new Rect(1566f, 862f, 336f, 200f), new Color(0.03f, 0.045f, 0.09f, 0.82f));
+            lHudBig.normal.textColor = p.boosting ? new Color(0.45f, 0.92f, 1f, 1f) : p.crashed ? new Color(1f, 0.45f, 0.38f, 1f) : new Color(1f, 0.85f, 0.3f, 1f);
+            L(new Rect(1580f, 874f, 306f, 100f), Mathf.RoundToInt(p.speed * 3.6f).ToString(), lHudBig);
+            L(new Rect(1640f, 976f, 246f, 30f), p.boosting ? "KM/H · ¡NITRO!" : "KM/H", lHudRightBig);
+            Fill(new Rect(1586f, 1018f, 296f, 14f), new Color(0.12f, 0.14f, 0.2f, 1f));
+            Fill(new Rect(1586f, 1018f, 296f * nitroRatio, 14f), p.boosting ? new Color(0.45f, 0.95f, 1f, 1f) : new Color(0.3f, 0.7f, 0.98f, 1f));
+        }
+
+        private void DrawSplitHud(MotorGame g, MotorRacer p, int idx, int count)
+        {
+            Rect vp = ViewportRect(idx, count);
+            // Panel compacto en la esquina inferior izquierda de cada viewport
+            float x = vp.x + 12f;
+            float y = vp.yMax - 148f;
+            float w = Mathf.Min(480f, vp.width - 24f);
+            Box(new Rect(x, y, w, 136f), new Color(0.03f, 0.045f, 0.09f, 0.78f));
+            L(new Rect(x + 12f, y + 6f, w - 240f, 28f), "P" + (idx + 1) + " · " + p.cfg.name, lHudMid);
+            L(new Rect(x + w - 190f, y + 6f, 178f, 28f), p.rank + "° / " + g.racers.Count, lHudRightBig);
+            float hpRatio = Mathf.Clamp01((float)p.hp / Mathf.Max(1, p.maxHp));
+            Fill(new Rect(x + 12f, y + 40f, w - 24f, 18f), new Color(0.12f, 0.14f, 0.2f, 1f));
+            Fill(new Rect(x + 12f, y + 40f, (w - 24f) * hpRatio, 18f), hpRatio > 0.55f ? new Color(0.29f, 0.89f, 0.48f, 1f) : hpRatio > 0.28f ? new Color(1f, 0.82f, 0.25f, 1f) : new Color(1f, 0.33f, 0.27f, 1f));
+            L(new Rect(x + 18f, y + 40f, 200f, 18f), "VIDA " + p.hp + "/" + p.maxHp, lTiny);
+            float nitroRatio = Mathf.Clamp01(p.boost / 100f);
+            Fill(new Rect(x + 12f, y + 64f, w - 24f, 12f), new Color(0.12f, 0.14f, 0.2f, 1f));
+            Fill(new Rect(x + 12f, y + 64f, (w - 24f) * nitroRatio, 12f), p.boosting ? new Color(0.45f, 0.95f, 1f, 1f) : new Color(0.25f, 0.6f, 0.95f, 1f));
+            WeaponInfo wi = null;
+            if (p.weapon != "fists") WeaponInfoFor(p.weapon, out wi);
+            string wtext = wi != null ? wi.icon + " " + wi.name + (p.uses >= 0 ? " x" + p.uses : "") : "👊 PUÑOS";
+            L(new Rect(x + 12f, y + 82f, w - 24f, 24f), wtext, lSmall);
+            L(new Rect(x + 12f, y + 106f, w - 24f, 24f), "VEL " + Mathf.RoundToInt(p.speed * 3.6f) + " KM/H · " + (p.distance / 1000f).ToString("0.00") + " KM", lTiny);
+        }
+
+        private void DrawProgressBar(MotorGame g)
+        {
+            if (g.player == null) return;
+            float x = 600f;
+            float y = 22f;
+            float w = 720f;
+            if (g.localPlayers.Count > 1) { x = 500f; w = 920f; }
+            Fill(new Rect(x, y, w, 16f), new Color(0.08f, 0.1f, 0.16f, 0.85f));
+            float prog = Mathf.Clamp01(g.f4Progress(g.player.distance));
+            Fill(new Rect(x, y, w * prog, 16f), new Color(1f, 0.82f, 0.25f, 0.95f));
+            for (int i = 0; i < g.localPlayers.Count; i++)
+            {
+                MotorRacer lp = g.localPlayers[i];
+                float pp = Mathf.Clamp01(g.f4Progress(lp.distance));
+                Fill(new Rect(x + w * pp - 3f, y - 4f, 6f, 24f), LocalColor(i));
+            }
+            L(new Rect(x, y + 18f, w, 20f), g.Route.name + " · " + MotorMath.FormatTime(g.raceTime) + " · " + (prog * 100f).ToString("0") + "%", lCenterSmall);
+        }
+
+        private static Color LocalColor(int idx)
+        {
+            switch (idx)
+            {
+                case 0: return new Color(0.3f, 0.55f, 1f, 1f);
+                case 1: return new Color(1f, 0.82f, 0.25f, 1f);
+                case 2: return new Color(1f, 0.36f, 0.55f, 1f);
+                default: return new Color(0.6f, 1f, 0.35f, 1f);
+            }
+        }
+
+        private static void WeaponInfoFor(string id, out WeaponInfo info)
+        {
+            for (int i = 0; i < MotorData.Weapons.Length; i++)
+            {
+                if (MotorData.Weapons[i].id == id)
+                {
+                    info = MotorData.Weapons[i];
+                    return;
+                }
+            }
+            info = null;
+        }
+
+        private void DrawOverlays(MotorGame g)
+        {
+            // Flash rojo al recibir daño
+            if (g.hurtFlash > 0.01f)
+                Fill(new Rect(0f, 0f, 1920f, 1080f), new Color(1f, 0.1f, 0.08f, Mathf.Clamp01(g.hurtFlash * 0.36f)));
+
+            // Subtitulo de voz
+            if (!string.IsNullOrEmpty(g.voice.subtitle) && g.voice.subtitleTimer > 0f)
+            {
+                float a = Mathf.Clamp01(g.voice.subtitleTimer * 2.5f);
+                Box(new Rect(600f, 838f, 720f, 52f), new Color(0.02f, 0.03f, 0.06f, 0.78f * a));
+                L(new Rect(616f, 848f, 688f, 32f), g.voice.subtitle, lCenterMid);
+            }
+
+            // Aviso corto (toast)
+            if (g.toastTimer > 0f && !string.IsNullOrEmpty(g.toastText))
+            {
+                float a = Mathf.Clamp01(g.toastTimer * 2f);
+                Color c = new Color(0.04f, 0.06f, 0.11f, 0.86f * a);
+                Box(new Rect(620f, 780f, 680f, 46f), c);
+                GUIStyle st = g.toastKind == "danger" ? lRed : (g.toastKind == "go" ? lGreen : (g.toastKind == "pickup" ? lCyan : lWhiteCenter));
+                GUIStyle tmp = st;
+                Color old = tmp.normal.textColor;
+                tmp.normal.textColor = new Color(old.r, old.g, old.b, a);
+                L(new Rect(632f, 790f, 656f, 28f), g.toastText, tmp);
+                tmp.normal.textColor = old;
+            }
+
+            // Banner de evento
+            if (g.bannerTimer > 0f && !string.IsNullOrEmpty(g.bannerText))
+            {
+                float a = Mathf.Clamp01(g.bannerTimer * 2.2f);
+                Box(new Rect(440f, 106f, 1040f, 92f), new Color(0.03f, 0.045f, 0.09f, 0.82f * a));
+                GUIStyle ts = lCenterBig;
+                Color old = ts.normal.textColor;
+                ts.normal.textColor = new Color(1f, 0.85f, 0.3f, a);
+                L(new Rect(460f, 116f, 1000f, 46f), g.bannerText, ts);
+                ts.normal.textColor = old;
+                if (!string.IsNullOrEmpty(g.bannerSub))
+                {
+                    GUIStyle ss = lCenterMid;
+                    Color old2 = ss.normal.textColor;
+                    ss.normal.textColor = new Color(0.82f, 0.9f, 1f, a);
+                    L(new Rect(470f, 158f, 980f, 32f), g.bannerSub, ss);
+                    ss.normal.textColor = old2;
+                }
+            }
+        }
+
+        private void DrawCountdown(MotorGame g)
+        {
+            int n = Mathf.Max(1, Mathf.CeilToInt(g.countdown));
+            if (g.countdown > 0.001f)
+            {
+                Box(new Rect(760f, 360f, 400f, 260f), new Color(0.03f, 0.045f, 0.09f, 0.78f));
+                lResultTitle.fontSize = 150;
+                L(new Rect(760f, 380f, 400f, 200f), n.ToString(), lResultTitle);
+                lResultTitle.fontSize = 56;
+                L(new Rect(660f, 630f, 600f, 40f), "¡PREPARATE PARA LARGAR!", lCenterMid);
+            }
+        }
+
+        private void DrawPause(MotorGame g)
+        {
+            Fill(new Rect(0f, 0f, 1920f, 1080f), new Color(0.01f, 0.015f, 0.035f, 0.72f));
+            Box(new Rect(560f, 230f, 800f, 620f), new Color(0.035f, 0.055f, 0.11f, 0.97f));
+            L(new Rect(560f, 260f, 800f, 70f), "PAUSA", lResultTitle);
+            L(new Rect(620f, 340f, 680f, 30f), g.Route.name + " · " + g.Difficulty().label + " · " + MotorMath.FormatTime(g.raceTime), lCenterMid);
+            if (GUI.Button(new Rect(660f, 400f, 600f, 64f), "▶  REANUDAR  (P / ESC)", bBtnBig)) g.TogglePause();
+            if (GUI.Button(new Rect(660f, 480f, 292f, 54f), "🔄 REINICIAR", bBtn)) g.RestartRace();
+            if (GUI.Button(new Rect(968f, 480f, 292f, 54f), "🏠 MENÚ PRINCIPAL", bBtn)) g.ToMenu();
+            if (GUI.Button(new Rect(660f, 550f, 292f, 54f), g.save.muted ? "🔇 SONIDO OFF" : "🔊 SONIDO ON", bBtn)) g.ToggleMute();
+            if (GUI.Button(new Rect(968f, 550f, 292f, 54f), "🎮 MANTENER: " + g.save.humans + " JUG", bBtn)) g.SetHumans(g.save.humans >= 4 ? 1 : g.save.humans + 1);
+            L(new Rect(620f, 630f, 680f, 26f), "W/S acelerar-frenar · A/D manejar · Q/E golpear · ESPACIO nitro · F bocina", lCenterSmall);
+            L(new Rect(620f, 660f, 680f, 26f), "M: silenciar · P/ESC: pausa · La partida queda congelada", lCenterSmall);
+            L(new Rect(620f, 710f, 680f, 26f), "MOTOR TOLO 3D · Unity 6 / C#", lCenterSmall);
+        }
+
+        private void DrawFinishBanner(MotorGame g)
+        {
+            Box(new Rect(700f, 420f, 520f, 160f), new Color(0.03f, 0.045f, 0.09f, 0.85f));
+            L(new Rect(700f, 452f, 520f, 80f), g.results.eliminated ? "¡K.O.!" : "¡META!", lResultTitle);
+            L(new Rect(700f, 530f, 520f, 34f), "Calculando resultados...", lCenterMid);
+        }
+
+        private void DrawResults(MotorGame g)
+        {
+            MotorRaceResult r = g.results;
+            Fill(new Rect(0f, 0f, 1920f, 1080f), new Color(0.01f, 0.015f, 0.035f, 0.74f));
+            Box(new Rect(260f, 50f, 1400f, 980f), new Color(0.035f, 0.055f, 0.11f, 0.98f));
+
+            string title;
+            Color titleColor;
+            if (r.fuga && r.eliminated) { title = r.fugaArrested ? "🚔 LA TOMBA TE ATRAPÓ" : "¡QUEDASTE FUERA!"; titleColor = new Color(1f, 0.45f, 0.38f, 1f); }
+            else if (r.fuga) { title = "🏁 ¡ESCAPASTE DE LA TOMBA!"; titleColor = new Color(0.45f, 0.95f, 0.58f, 1f); }
+            else if (r.elimination && r.eliminated) { title = "💀 ELIMINADO"; titleColor = new Color(1f, 0.45f, 0.38f, 1f); }
+            else if (r.place == 1) { title = "🥇 ¡PRIMER PUESTO!"; titleColor = new Color(1f, 0.84f, 0.28f, 1f); }
+            else if (r.place == 2) { title = "🥈 ¡SEGUNDO PUESTO!"; titleColor = new Color(0.85f, 0.9f, 0.98f, 1f); }
+            else if (r.place == 3) { title = "🥉 ¡TERCER PUESTO!"; titleColor = new Color(1f, 0.65f, 0.36f, 1f); }
+            else { title = "PUESTO " + r.place + "°"; titleColor = new Color(0.88f, 0.93f, 1f, 1f); }
+            Color oldTitle = lResultTitle.normal.textColor;
+            lResultTitle.normal.textColor = titleColor;
+            L(new Rect(300f, 78f, 1320f, 72f), title, lResultTitle);
+            lResultTitle.normal.textColor = oldTitle;
+
+            L(new Rect(340f, 154f, 1240f, 28f), r.rider + " · " + r.route + " · " + r.difficulty + (r.newRecord ? " · ¡NUEVO RÉCORD!" : ""), lResultSub);
+            TextAnchor oldGoldAlign = lGold.alignment;
+            lGold.alignment = TextAnchor.MiddleCenter;
+            L(new Rect(340f, 184f, 1240f, 30f), "+" + r.coinsEarned + " 🪙 ganadas · total " + r.coinsTotal + " 🪙 · +" + r.xpGained + " XP · " + r.rankName, lGold);
+            lGold.alignment = oldGoldAlign;
+
+            // Resumen de estadisticas en dos columnas
+            float sx = 340f;
+            float sy = 232f;
+            L(new Rect(sx, sy, 560f, 26f), "TIEMPO: " + MotorMath.FormatTime(r.time) + "   ·   MEJOR: " + MotorMath.FormatTime(r.bestTime), lSmall);
+            L(new Rect(sx, sy + 28f, 560f, 26f), "PUESTO: " + (r.eliminated ? "ELIMINADO" : r.place + "° de " + r.total) + "   ·   K.O.: " + r.kos + "   ·   GOLPES: " + r.hits, lSmall);
+            L(new Rect(sx, sy + 56f, 560f, 26f), "OBJETOS: " + r.pickups + "   ·   VELOCIDAD MAX: " + r.topSpeed + " KM/H   ·   RACHA MAX: x" + r.comboMax, lSmall);
+            L(new Rect(sx, sy + 84f, 560f, 26f), "MONEDAS EN RUTA: " + r.rutaCoins + "   ·   SALTOS: " + r.jumps + "   ·   MEJOR AIRE: " + r.bestAir.ToString("0.0") + " m", lSmall);
+            if (r.elimination) L(new Rect(sx, sy + 112f, 560f, 26f), "ELIMINACIÓN CALLEJERA · " + r.elimCount + " eliminados", lCyan);
+            if (r.fuga) L(new Rect(sx, sy + 112f, 560f, 26f), r.eliminated ? "FUGA CALLEJERA · La Tomba te atrapó" : ("FUGA CALLEJERA · escapaste con " + r.fugaLives + " vida(s) · +" + r.fugaBonus + " 🪙"), lCyan);
+            if (!string.IsNullOrEmpty(r.nemesisName))
+                L(new Rect(sx, sy + 140f, 560f, 26f), r.nemesisBeaten ? ("👑 NÉMESIS VENCIDO: " + r.nemesisName + " (+120 🪙)") : ("EL NÉMESIS " + r.nemesisName + " TE GANÓ"), r.nemesisBeaten ? lGreen : lRed);
+
+            // Tabla de posiciones
+            float tx = 980f;
+            float ty = 226f;
+            L(new Rect(tx, ty, 560f, 28f), "TABLA DE LA CARRERA", lGold);
+            for (int i = 0; i < r.board.Count && i < 6; i++)
+            {
+                MotorBoardRow row = r.board[i];
+                float y = ty + 34f + i * 34f;
+                Fill(new Rect(tx, y, 600f, 30f), row.isPlayer ? new Color(0.2f, 0.16f, 0.05f, 0.9f) : new Color(0.07f, 0.1f, 0.17f, 0.85f));
+                string ptag = row.dead ? "☠" : row.place + "°";
+                string ttag = row.finished ? MotorMath.FormatTime(row.time) : (row.dead ? "K.O." : "...");
+                L(new Rect(tx + 12f, y + 2f, 44f, 26f), ptag, lBoard);
+                L(new Rect(tx + 62f, y + 2f, 360f, 26f), (row.isPlayer ? "▶ " : "") + row.name, lBoard);
+                L(new Rect(tx + 430f, y + 2f, 156f, 26f), ttag, lHudSmall);
+            }
+
+            // Retos / resumen inferior
+            L(new Rect(340f, 660f, 1240f, 26f), "Placas nitro: " + r.nitroPads + " · Embestidas: " + r.rams + " · La Tomba derribada: " + r.cops + " · Copiloto: " + (g.save.humans > 1 ? g.save.humans + " jugadores locales" : "1 jugador"), lSmall);
+            L(new Rect(340f, 690f, 1240f, 26f), "Próximo objetivo: subí de rango en el garaje y mejorá motor, carrocería, mano dura y nitro.", lSmall);
+
+            if (GUI.Button(new Rect(420f, 880f, 520f, 74f), "🔄 REVANCHA  (Enter)", bBtnBig)) g.RestartRace();
+            if (GUI.Button(new Rect(980f, 880f, 520f, 74f), "🏠 MENÚ PRINCIPAL", bBtn)) g.ToMenu();
+            L(new Rect(420f, 968f, 1080f, 26f), "Enter: revancha · Esc: menú", lCenterSmall);
+        }
+
+        private static Rect ViewportRect(int index, int count)
+        {
+            if (count <= 1) return new Rect(0f, 0f, 1920f, 1080f);
+            if (count == 2) return index == 0 ? new Rect(0f, 0f, 960f, 1080f) : new Rect(960f, 0f, 960f, 1080f);
+            if (count == 3)
+            {
+                if (index == 0) return new Rect(0f, 0f, 960f, 1080f);
+                if (index == 1) return new Rect(960f, 540f, 960f, 540f);
+                return new Rect(960f, 0f, 960f, 540f);
+            }
+            switch (index)
+            {
+                case 0: return new Rect(0f, 540f, 960f, 540f);
+                case 1: return new Rect(960f, 540f, 960f, 540f);
+                case 2: return new Rect(0f, 0f, 960f, 540f);
+                default: return new Rect(960f, 0f, 960f, 540f);
+            }
+        }
+    }
+}

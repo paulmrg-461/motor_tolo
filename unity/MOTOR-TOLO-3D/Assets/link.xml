@@ -1,0 +1,4 @@
+<linker>
+  <!-- Conserva todo el codigo del juego si se compila con IL2CPP y se recorta. -->
+  <assembly fullname="Assembly-CSharp" preserve="all" />
+</linker>

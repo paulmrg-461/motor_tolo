@@ -24,6 +24,16 @@ pelean por llegar primeros a la meta, golpeándose con lo que encuentren en la c
 |---|---|
 | ![Menú móvil actualizado con moto, estilo, neón y EN RED](capturas/movil-menu.png) | ![Carrera táctil con auto-acelerar, GOLPE, BOCINA, NITRO y FRENO](capturas/movil-carrera.png) |
 
+
+## Versión Unity 6 / C# (migración nativa)
+
+Además de la versión web/Electron/Android, el proyecto incluye una migración nativa a **Unity 6.3 LTS (`6000.3.29f1`) con C#** en `unity/MOTOR-TOLO-3D/`:
+
+- Abrila con **Unity Hub → Add project from disk** usando Unity `6000.3.29f1` con **Windows Build Support (Mono)** (ver `unity/MOTOR-TOLO-3D/README.md`).
+- Escena `Assets/Scenes/Main.unity` + arranque automático (`MotorBootstrap`): menú/garaje, 42 pilotos, 8 rutas, 21 objetos, tráfico, rampas, placas de nitro, La Tomba, Eliminación y Fuga Callejera, pantalla dividida local 1–4, audio procedural y HUD/resultados IMGUI.
+- Compilación desde el menú **MOTOR TOLO → Compilar Windows x64**.
+- La carpeta `unity/MOTOR-TOLO-3D/ModelosGLB/` conserva los GLB y licencias fuera de `Assets/` para no inflar el build.
+
 ## Cómo jugar
 
 - **Web/offline:** abrí `index.html` (o ejecutá `./JUGAR.sh` / `JUGAR.bat`), o levantá un servidor con `npm run serve` y entrá a `http://127.0.0.1:8099`.

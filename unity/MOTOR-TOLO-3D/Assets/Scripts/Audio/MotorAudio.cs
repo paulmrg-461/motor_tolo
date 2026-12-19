@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace MotorTolo
+{
+    // Audio 100% procedural en runtime (sin archivos externos): motor, golpes,
+    // choques, nitro, bocina, monedas, cuenta regresiva y ambiente.
+    public class MotorAudio
+    {
+        private readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
+        private AudioSource sfx;
+        private AudioSource engine;
+        private AudioSource ambient;
+        private const int Rate = 22050;
+        public bool muted;
+        public float volume = 0.85f;
+
+        public void Init(GameObject host)
+        {
+            sfx = host.AddComponent<AudioSource>();
+            sfx.playOnAwake = false;
+            sfx.spatialBlend = 0f;
+            engine = host.AddComponent<AudioSource>();
+            engine.playOnAwake = false;
+            engine.loop = true;
+            engine.spatialBlend = 0f;
+            engine.volume = 0f;
+            ambient = host.AddComponent<AudioSource>();
+            ambient.playOnAwake = false;
+            ambient.loop = true;
+            ambient.spatialBlend = 0f;
+
+            clips["hit"] = MakeTone("hit", 170f, 70f, 0.11f, 0.55f, false, 0.16f);
+            clips["crash"] = MakeNoise("crash", 0.38f, 0.6f, 650f);
+            clips["pickup"] = MakeTone("pickup", 620f, 1240f, 0.12f, 0.35f, false, 0f);
+            clips["coin"] = MakeTone("coin", 950f, 1450f, 0.07f, 0.3f, false, 0f);
+            clips["horn"] = MakeChord("horn", 0.32f, 196f, 247f, 294f, 0.28f);
+            clips["nitro"] = MakeNoise("nitro", 0.45f, 0.4f, 1600f);
+            clips["tick"] = MakeTone("tick", 900f, 900f, 0.06f, 0.26f, false, 0f);
+            clips["go"] = MakeChord("go", 0.6f, 392f, 523f, 659f, 0.3f);
+            clips["win"] = MakeChord("win", 1.2f, 392f, 494f, 587f, 0.28f);
+            clips["lose"] = MakeChord("lose", 1.0f, 196f, 165f, 147f, 0.28f);
+            clips["hornfar"] = MakeChord("hornfar", 0.4f, 131f, 165f, 196f, 0.18f);
+            clips["fart"] = MakeTone("fart", 150f, 62f, 0.3f, 0.45f, true, 0.22f);
+            clips["heal"] = MakeChord("heal", 0.4f, 523f, 659f, 784f, 0.22f);
+            clips["thunder"] = MakeNoise("thunder", 0.9f, 0.5f, 160f);
+            clips["ui"] = MakeTone("ui", 760f, 880f, 0.05f, 0.22f, false, 0f);
+
+            engine.clip = MakeEngine();
+            ambient.clip = MakeAmbient();
+        }
+
+        public void StartAmbient()
+        {
+            if (ambient != null && ambient.clip != null && !ambient.isPlaying)
+            {
+                ambient.volume = muted ? 0f : 0.12f * volume;
+                ambient.Play();
+            }
+        }
+
+        public void StopAmbient()
+        {
+            if (ambient != null && ambient.isPlaying) ambient.Stop();
+        }
+
+        public void SetMuted(bool m)
+        {
+            muted = m;
+            if (ambient != null) ambient.volume = muted ? 0f : 0.12f * volume;
+            if (engine != null) engine.volume = muted ? 0f : engine.volume;
+        }
+
+        public void Play(string name, float vol = 1f)
+        {
+            if (muted || sfx == null) return;
+            AudioClip clip;
+            if (!clips.TryGetValue(name, out clip) || clip == null) return;
+            sfx.PlayOneShot(clip, Mathf.Clamp01(vol * volume));
+        }
+
+        public void UpdateEngine(float ratio, bool active)
+        {
+            if (engine == null || engine.clip == null) return;
+            if (!active || muted)
+            {
+                engine.volume = Mathf.MoveTowards(engine.volume, 0f, Time.unscaledDeltaTime * 2f);
+                if (engine.volume <= 0.001f && engine.isPlaying) engine.Stop();
+                return;
+            }
+            if (!engine.isPlaying) engine.Play();
+            engine.pitch = 0.55f + Mathf.Clamp01(ratio) * 1.25f;
+            engine.volume = Mathf.MoveTowards(engine.volume, 0.065f * volume + Mathf.Clamp01(ratio) * 0.06f * volume, Time.unscaledDeltaTime * 0.6f);
+        }
+
+        private static AudioClip Build(string name, float seconds, Func<float, int, float> sample)
+        {
+            int n = Mathf.Max(1, Mathf.RoundToInt(seconds * Rate));
+            float[] data = new float[n];
+            float peak = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float v = sample((float)i / Rate, i);
+                data[i] = v;
+                if (Mathf.Abs(v) > peak) peak = Mathf.Abs(v);
+            }
+            if (peak > 0.98f)
+            {
+                float k = 0.98f / peak;
+                for (int i = 0; i < n; i++) data[i] *= k;
+            }
+            AudioClip clip = AudioClip.Create(name, n, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip MakeTone(string name, float f0, float f1, float dur, float vol, bool square, float noise, float vibrato = 0f)
+        {
+            float phase = 0f;
+            System.Random rnd = new System.Random(name.GetHashCode() + 7);
+            return Build(name, dur, delegate(float t, int i)
+            {
+                float k = t / Mathf.Max(0.001f, dur);
+                float f = Mathf.Lerp(f0, f1, k);
+                if (vibrato > 0f) f *= 1f + Mathf.Sin(t * 52f) * vibrato;
+                phase += f / Rate * Mathf.PI * 2f;
+                float w = Mathf.Sin(phase);
+                if (square) w = w > 0f ? 0.7f : -0.7f;
+                float env = Mathf.Min(1f, t / 0.006f) * Mathf.Pow(1f - k, 1.4f);
+                float nz = noise > 0f ? ((float)rnd.NextDouble() * 2f - 1f) * noise : 0f;
+                return (w * (1f - noise * 0.5f) + nz) * vol * env;
+            });
+        }
+
+        private static AudioClip MakeNoise(string name, float dur, float vol, float cutoff)
+        {
+            System.Random rnd = new System.Random(name.GetHashCode() + 23);
+            float lp = 0f;
+            float a = Mathf.Clamp01(cutoff / (Rate * 0.5f));
+            return Build(name, dur, delegate(float t, int idx)
+            {
+                float k = t / Mathf.Max(0.001f, dur);
+                float nz = (float)rnd.NextDouble() * 2f - 1f;
+                lp += (nz - lp) * a;
+                float env = Mathf.Min(1f, t / 0.008f) * Mathf.Pow(1f - k, 1.2f);
+                return lp * vol * env;
+            });
+        }
+
+        private static AudioClip MakeChord(string name, float dur, float f1, float f2, float f3, float vol)
+        {
+            return Build(name, dur, delegate(float t, int i)
+            {
+                float k = t / dur;
+                float env = Mathf.Min(1f, t / 0.012f) * Mathf.Pow(1f - k, 0.8f);
+                float s = Mathf.Sin(t * f1 * 2f * Mathf.PI) * 0.45f +
+                          Mathf.Sin(t * f2 * 2f * Mathf.PI) * 0.32f +
+                          Mathf.Sin(t * f3 * 2f * Mathf.PI) * 0.23f;
+                return s * vol * env;
+            });
+        }
+
+        private static AudioClip MakeEngine()
+        {
+            float phase = 0f;
+            return Build("engine", 0.5f, delegate(float t, int i)
+            {
+                phase += 62f / Rate * Mathf.PI * 2f;
+                float thump = Mathf.Sin(phase) * 0.5f + Mathf.Sin(phase * 2f) * 0.22f + Mathf.Sin(phase * 3f) * 0.12f;
+                float pulse = 0.72f + 0.28f * Mathf.Sin(t * 2f * Mathf.PI * 4f);
+                return thump * pulse * 0.55f;
+            });
+        }
+
+        private static AudioClip MakeAmbient()
+        {
+            System.Random rnd = new System.Random(4242);
+            float lp = 0f;
+            return Build("ambient", 2f, delegate(float t, int i)
+            {
+                float nz = (float)rnd.NextDouble() * 2f - 1f;
+                lp += (nz - lp) * 0.025f;
+                return lp * 0.5f + Mathf.Sin(t * 110f * Mathf.PI * 2f) * 0.03f;
+            });
+        }
+    }
+}
