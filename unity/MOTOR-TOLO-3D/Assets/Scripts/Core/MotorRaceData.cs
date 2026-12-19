@@ -35,6 +35,19 @@ namespace MotorTolo
         }
     }
 
+    public class MotorChallenge
+    {
+        public string id;
+        public string icon;
+        public string label;
+        public float target;
+        public float progress;
+        public int reward;
+        public bool done;
+        public bool failed;
+        public bool awarded;
+    }
+
     public class MotorBoardRow
     {
         public int place;
@@ -81,6 +94,14 @@ namespace MotorTolo
         public int cops;
         public bool nemesisBeaten;
         public string nemesisName;
+        public bool cupActive;
+        public bool cupComplete;
+        public bool cupChampion;
+        public int cupStage;
+        public int cupPoints;
+        public string cupNextRoute;
+        public int challengesDone;
+        public int challengeCoins;
         public readonly List<MotorBoardRow> board = new List<MotorBoardRow>(8);
     }
 }

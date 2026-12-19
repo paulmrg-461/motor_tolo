@@ -85,6 +85,13 @@ namespace MotorTolo
         private string currentRouteId = "";
         private float copSideFlip;
         private Light sunLight;
+        private float sunBaseIntensity = 1f;
+        private Color sunBaseColor = Color.white;
+        private Color skyBaseColor = Color.white;
+        private float lightningTimer = 5f;
+        private float lightningFlash;
+        public MotorFx fx;
+        public readonly List<MotorChallenge> challenges = new List<MotorChallenge>(3);
 
         public RouteInfo Route
         {
@@ -106,6 +113,16 @@ namespace MotorTolo
             get { return save.eliminationMode && !save.fugaMode; }
         }
 
+        public bool InCup
+        {
+            get { return save.cupMode && save.cup != null && save.cup.active; }
+        }
+
+        private bool CupLocked
+        {
+            get { return save.cupMode && save.cup != null && save.cup.active; }
+        }
+
         private void Awake()
         {
             Instance = this;
@@ -117,6 +134,7 @@ namespace MotorTolo
             save = MotorSettings.Load();
             input = new MotorInput();
             voice = new MotorVoice();
+            voice.SetMuted(save.muted);
             audio = new MotorAudio();
             audio.Init(gameObject);
             audio.SetMuted(save.muted);
@@ -128,6 +146,9 @@ namespace MotorTolo
 
             EnsureMainCamera();
             SetupLighting();
+            fx = new MotorFx();
+            fx.Init(transform);
+            lightningTimer = Random.Range(4f, 8f);
             world = new MotorWorld();
             currentRouteId = Route.id;
             world.Build(Route, transform);
@@ -142,6 +163,7 @@ namespace MotorTolo
 
         private void OnDestroy()
         {
+            if (voice != null) voice.Shutdown();
             if (Instance == this) Instance = null;
         }
 
@@ -181,7 +203,9 @@ namespace MotorTolo
         private void ApplyLighting()
         {
             if (sunLight == null) return;
+            lightningFlash = 0f;
             RouteInfo r = Route;
+            skyBaseColor = MotorVisuals.C(r.skyBottom);
             if (r.night)
             {
                 sunLight.color = new Color(0.55f, 0.66f, 1f, 1f);
@@ -206,6 +230,47 @@ namespace MotorTolo
                 sunLight.intensity = 1.15f;
                 sunLight.transform.rotation = Quaternion.Euler(48f, -30f, 0f);
             }
+            sunBaseColor = sunLight.color;
+            sunBaseIntensity = sunLight.intensity;
+            ApplyLightningVisual();
+        }
+
+        private void ApplyLightningVisual()
+        {
+            float f = Mathf.Clamp01(lightningFlash);
+            if (sunLight != null)
+            {
+                sunLight.intensity = sunBaseIntensity + f * 2.4f;
+                sunLight.color = Color.Lerp(sunBaseColor, Color.white, f);
+            }
+            Color bg = Color.Lerp(skyBaseColor, Color.white, f * 0.62f);
+            if (mainCamera != null) mainCamera.backgroundColor = bg;
+            for (int i = 0; i < extraRigs.Count; i++)
+            {
+                if (extraRigs[i] != null && extraRigs[i].cam != null && extraRigs[i].cam.enabled)
+                    extraRigs[i].cam.backgroundColor = bg;
+            }
+            RenderSettings.fogColor = Color.Lerp(MotorVisuals.C(Route.fog), Color.white, f * 0.5f);
+        }
+
+        private void UpdateLightning(float dt)
+        {
+            if (state == "race" && Route.rain)
+            {
+                lightningTimer -= dt;
+                if (lightningTimer <= 0f && lightningFlash <= 0f)
+                {
+                    lightningTimer = Random.Range(4.5f, 8.5f);
+                    lightningFlash = 1f;
+                    audio.Play("thunder");
+                    AddCameraTrauma(0.22f);
+                }
+            }
+            if (lightningFlash > 0f)
+            {
+                lightningFlash = Mathf.Max(0f, lightningFlash - dt * 3.4f);
+                ApplyLightningVisual();
+            }
         }
 
         // ---------------------------------------------------------
@@ -213,6 +278,7 @@ namespace MotorTolo
         // ---------------------------------------------------------
         public void CycleRider(int dir)
         {
+            if (CupLocked) { ShowToast("🔒 En Copa el garaje está bloqueado", "info"); return; }
             save.rider = ((save.rider + dir) % MotorData.Riders.Length + MotorData.Riders.Length) % MotorData.Riders.Length;
             MotorSettings.Save(save);
             audio.Play("ui");
@@ -223,6 +289,7 @@ namespace MotorTolo
 
         public void CycleRoute(int dir)
         {
+            if (CupLocked) { ShowToast("🔒 En Copa la ruta está fijada", "info"); return; }
             save.route = ((save.route + dir) % MotorData.Routes.Length + MotorData.Routes.Length) % MotorData.Routes.Length;
             MotorSettings.Save(save);
             audio.Play("ui");
@@ -234,6 +301,7 @@ namespace MotorTolo
 
         public void SetDifficulty(int index)
         {
+            if (CupLocked) { ShowToast("🔒 En Copa la dificultad está fijada", "info"); return; }
             save.difficulty = Mathf.Clamp(index, 0, MotorData.Difficulties.Length - 1);
             MotorSettings.Save(save);
             audio.Play("ui");
@@ -249,6 +317,7 @@ namespace MotorTolo
 
         public void SetStyle(string id)
         {
+            if (CupLocked) { ShowToast("🔒 En Copa el estilo está fijado", "info"); return; }
             save.style = id;
             MotorSettings.Save(save);
             audio.Play("ui");
@@ -256,6 +325,7 @@ namespace MotorTolo
 
         public void SetNeon(string id)
         {
+            if (CupLocked) { ShowToast("🔒 En Copa el garaje está bloqueado", "info"); return; }
             save.neon = id;
             MotorSettings.Save(save);
             audio.Play("ui");
@@ -265,6 +335,7 @@ namespace MotorTolo
 
         public void SetBikeModel(string id)
         {
+            if (CupLocked) { ShowToast("🔒 En Copa el garaje está bloqueado", "info"); return; }
             save.bikeModel = id;
             MotorSettings.Save(save);
             audio.Play("ui");
@@ -272,39 +343,242 @@ namespace MotorTolo
 
         public void SetModeNormal()
         {
+            bool wasCup = save.cupMode || save.cup != null;
             save.eliminationMode = false;
             save.fugaMode = false;
+            save.cupMode = false;
+            save.cup = null;
             MotorSettings.Save(save);
             audio.Play("ui");
+            if (wasCup && state == "menu") { SetupRacers(); ResetEntities(); SetMenuVisibility(); }
             ShowToast("🎯 MODO AMISTOSO", "info");
         }
 
         public void ToggleElimination()
         {
+            bool wasCup = save.cupMode || save.cup != null;
             save.eliminationMode = !save.eliminationMode;
-            if (save.eliminationMode) save.fugaMode = false;
-            if (save.eliminationMode && save.humans > 1) save.humans = 1;
+            if (save.eliminationMode)
+            {
+                save.fugaMode = false;
+                save.cupMode = false;
+                save.cup = null;
+                if (save.humans > 1) save.humans = 1;
+            }
             MotorSettings.Save(save);
             audio.Play("ui");
+            if (wasCup && save.eliminationMode && state == "menu") { SetupRacers(); ResetEntities(); SetMenuVisibility(); }
             ShowToast(save.eliminationMode ? "💀 ELIMINACIÓN CALLEJERA activada" : "🎯 MODO AMISTOSO", "info");
         }
 
         public void ToggleFuga()
         {
+            bool wasCup = save.cupMode || save.cup != null;
             save.fugaMode = !save.fugaMode;
-            if (save.fugaMode) { save.eliminationMode = false; save.humans = 1; }
+            if (save.fugaMode)
+            {
+                save.eliminationMode = false;
+                save.cupMode = false;
+                save.cup = null;
+                save.humans = 1;
+            }
             MotorSettings.Save(save);
             audio.Play("ui");
+            if (wasCup && save.fugaMode && state == "menu") { SetupRacers(); ResetEntities(); SetMenuVisibility(); }
             ShowToast(save.fugaMode ? "🚔 FUGA CALLEJERA: escapá de La Tomba con 3 vidas" : "🎯 MODO AMISTOSO", "info");
         }
 
-        public bool BuyUpgrade(string id)
+        public void ToggleCup()
         {
-            if (save.eliminationMode || save.fugaMode) return false;
-            bool ok = MotorSettings.BuyUpgrade(save, id);
-            if (ok) audio.Play("pickup");
-            else audio.Play("ui");
-            return ok;
+            if (CupLocked) { ShowToast("🏆 Copa en curso · usa ABANDONAR COPA en el panel derecho", "info"); return; }
+            save.eliminationMode = false;
+            save.fugaMode = false;
+            save.humans = 1;
+            BeginCup();
+        }
+
+        public void AbandonCup()
+        {
+            save.cupMode = false;
+            if (save.cup != null) save.cup.active = false;
+            save.cup = null;
+            MotorSettings.Save(save);
+            audio.Play("ui");
+            if (state == "menu") { SetupRacers(); ResetEntities(); SetMenuVisibility(); }
+            ShowToast("🏆 Copa abandonada · modo amistoso", "info");
+        }
+
+        public void BeginCup()
+        {
+            if (state != "menu" && state != "finished") return;
+            save.eliminationMode = false;
+            save.fugaMode = false;
+            save.humans = 1;
+            if (racers.Count == 0) SetupRacers();
+            MotorCupState cup = new MotorCupState();
+            cup.active = true;
+            cup.stage = 0;
+            cup.standings = new MotorCupStanding[6];
+            cup.history = new string[0];
+            int idx = 0;
+            MotorRacer local = null;
+            for (int i = 0; i < racers.Count; i++) if (racers[i].isLocal) { local = racers[i]; break; }
+            if (local == null) local = CreateMenuRacerInfo();
+            cup.standings[idx] = new MotorCupStanding { id = local.cfg.id, name = local.cfg.full, isPlayer = true, points = 0 };
+            idx++;
+            for (int i = 0; i < racers.Count && idx < 6; i++)
+            {
+                MotorRacer r = racers[i];
+                if (r.isLocal) continue;
+                bool dup = false;
+                for (int j = 0; j < idx; j++) if (cup.standings[j].id == r.cfg.id) dup = true;
+                if (dup) continue;
+                cup.standings[idx] = new MotorCupStanding { id = r.cfg.id, name = r.cfg.full, isPlayer = false, points = 0 };
+                idx++;
+            }
+            for (int k = 0; k < MotorData.Riders.Length && idx < 6; k++)
+            {
+                RiderInfo ri = MotorData.Riders[k];
+                bool dup = false;
+                for (int j = 0; j < idx; j++) if (cup.standings[j].id == ri.id) dup = true;
+                if (dup) continue;
+                cup.standings[idx] = new MotorCupStanding { id = ri.id, name = ri.full, isPlayer = false, points = 0 };
+                idx++;
+            }
+            save.cup = cup;
+            save.cupMode = true;
+            save.route = Mathf.Clamp(FindRouteIndex(MotorData.CupRouteIds[0]), 0, MotorData.Routes.Length - 1);
+            MotorSettings.Save(save);
+            RebuildWorld();
+            SetupRacers();
+            ResetEntities();
+            SetMenuVisibility();
+            audio.Play("ui");
+            ShowToast("🏆 COPA DEL BARRIO: 4 fechas · puntos 10-7-5-3-2-1", "info");
+        }
+
+        private MotorRacer CreateMenuRacerInfo()
+        {
+            RiderInfo ri = MotorData.Riders[Mathf.Clamp(save.rider, 0, MotorData.Riders.Length - 1)];
+            RiderSizeInfo size = FindSize(ri.size);
+            BodyProfileInfo body = FindBody(ri.bodyType);
+            MotorRacer r = new MotorRacer();
+            r.cfg = ri;
+            r.isPlayer = true;
+            r.isLocal = true;
+            r.localIdx = 0;
+            r.maxHp = Mathf.Max(40, Mathf.RoundToInt(size.hp + body.hp));
+            r.hp = r.maxHp;
+            r.baseMaxSpeed = 52f;
+            r.power = size.power * body.power;
+            r.stability = size.stability * body.stability;
+            return r;
+        }
+
+        public void NextCupStage()
+        {
+            if (save.cup == null || !CupLocked) return;
+            if (save.cup.stage >= MotorData.CupRouteIds.Length - 1) return;
+            save.cup.stage++;
+            int ri = FindRouteIndex(MotorData.CupRouteIds[save.cup.stage]);
+            if (ri >= 0) save.route = ri;
+            MotorSettings.Save(save);
+            RebuildWorld();
+            SetupRacers();
+            ResetEntities();
+            SetMenuVisibility();
+            StartRace();
+        }
+
+        public void NewCup()
+        {
+            save.cup = null;
+            save.cupMode = false;
+            save.route = Mathf.Clamp(FindRouteIndex(MotorData.CupRouteIds[0]), 0, MotorData.Routes.Length - 1);
+            state = "menu";
+            RebuildWorld();
+            SetupRacers();
+            ResetEntities();
+            SetMenuVisibility();
+            BeginCup();
+            StartRace();
+        }
+
+        private int FindRouteIndex(string id)
+        {
+            for (int i = 0; i < MotorData.Routes.Length; i++)
+                if (MotorData.Routes[i].id == id) return i;
+            return -1;
+        }
+
+        private int FindRiderIndex(string id)
+        {
+            for (int i = 0; i < MotorData.Riders.Length; i++)
+                if (MotorData.Riders[i].id == id) return i;
+            return -1;
+        }
+
+        // ---------------------------------------------------------
+        //  Retos del Barrio
+        // ---------------------------------------------------------
+        private void AddChallenge(string id, string icon, string label, float target, int reward)
+        {
+            MotorChallenge c = new MotorChallenge();
+            c.id = id; c.icon = icon; c.label = label; c.target = target; c.reward = reward;
+            challenges.Add(c);
+        }
+
+        private void PrepareChallenges()
+        {
+            challenges.Clear();
+            int m = Mathf.Clamp(save.difficulty, 0, 2);
+            int routeIdx = Mathf.Clamp(save.route, 0, MotorData.Routes.Length - 1);
+            int seed = (save.races * 3 + routeIdx * 2 + save.rider + m * 5) & 0x7fffffff;
+            int ci = seed % 5;
+            if (ci == 0) AddChallenge("kos", "💥", "Tumbá a " + (1 + m) + (m == 0 ? " rival" : " rivales"), 1 + m, 55 + m * 15);
+            else if (ci == 1) AddChallenge("combo", "🔥", "Alcanzá racha x" + (3 + m), 3 + m, 50 + m * 15);
+            else if (ci == 2) AddChallenge("hits", "👊", "Conectá " + (6 + m * 4) + " golpes", 6 + m * 4, 40 + m * 10);
+            else if (ci == 3) AddChallenge("weaponsHit", "🪵", "Golpeá " + (1 + m) + (m == 0 ? " vez" : " veces") + " con objeto", 1 + m, 45 + m * 10);
+            else AddChallenge("fury", "⚡", "Activá FURIA " + (1 + m) + (m == 0 ? " vez" : " veces"), 1 + m, 50 + m * 10);
+
+            int si = (seed + routeIdx + seed / 3 + 1) % 7;
+            if (si == 0) AddChallenge("pickups", "🎁", "Agarrá " + (2 + m) + " objetos", 2 + m, 45 + m * 10);
+            else if (si == 1) AddChallenge("potholesDodged", "🕳️", "Esquivá " + (2 + m * 2) + " baches", 2 + m * 2, 45 + m * 10);
+            else if (si == 2) AddChallenge("topSpeed", "🏎️", "Llegá a " + (150 + m * 20) + " km/h", 150 + m * 20, 40 + m * 10);
+            else if (si == 3) AddChallenge("drift", "💫", "Derrapá " + (3 + m * 2) + " segundos", 3 + m * 2, 50 + m * 10);
+            else if (si == 4) AddChallenge("jumps", "🛫", "Saltá " + (1 + m) + (m == 0 ? " rampa" : " rampas"), 1 + m, 55 + m * 10);
+            else if (si == 5) AddChallenge("nitroPads", "⚡", "Agarrá " + (1 + m) + (m == 0 ? " placa" : " placas") + " de nitro", 1 + m, 50 + m * 10);
+            else AddChallenge("rams", "💥", "Embestí " + (1 + m) + (m == 0 ? " rival" : " rivales") + " con nitro", 1 + m, 55 + m * 10);
+
+            int mi = (seed + save.rider + routeIdx + 1) % 2;
+            if (mi == 0) AddChallenge("finishTop", "🏁", "Terminá entre los " + (m == 2 ? 2 : 3) + " primeros", m == 2 ? 2 : 3, 80 + m * 15);
+            else AddChallenge("noDeath", "🛡️", "Terminá vivo, sin morir", 1, 75);
+        }
+
+        public void AdvanceChallenge(string id, float amount, bool absolute = false)
+        {
+            if (string.IsNullOrEmpty(id) || state != "race") return;
+            for (int i = 0; i < challenges.Count; i++)
+            {
+                MotorChallenge c = challenges[i];
+                if (c.id != id || c.done || c.failed) continue;
+                if (absolute) c.progress = Mathf.Max(c.progress, amount);
+                else c.progress += amount;
+                if (c.progress >= c.target) AwardChallenge(c);
+                return;
+            }
+        }
+
+        private void AwardChallenge(MotorChallenge c)
+        {
+            if (c == null || c.awarded) return;
+            c.awarded = true;
+            c.done = true;
+            c.progress = c.target;
+            stats.challengeCoins += c.reward;
+            stats.challengesDone++;
+            ShowToast("✅ RETO: " + c.label + " · +" + c.reward + " 🪙", "pickup");
+            audio.Play("pickup");
         }
 
         public float f4Progress(float distance)
@@ -315,6 +589,7 @@ namespace MotorTolo
 
         public void SaveRouteIndex(int index)
         {
+            if (CupLocked) { ShowToast("🔒 En Copa la ruta está fijada", "info"); return; }
             index = Mathf.Clamp(index, 0, MotorData.Routes.Length - 1);
             if (index == save.route) return;
             save.route = index;
@@ -324,6 +599,15 @@ namespace MotorTolo
             SetupRacers();
             ResetEntities();
             SetMenuVisibility();
+        }
+
+        public bool BuyUpgrade(string id)
+        {
+            if (save.eliminationMode || save.fugaMode || CupLocked) return false;
+            bool ok = MotorSettings.BuyUpgrade(save, id);
+            if (ok) audio.Play("pickup");
+            else audio.Play("ui");
+            return ok;
         }
 
         public void ResetProgress()
@@ -337,10 +621,17 @@ namespace MotorTolo
             save.bestTime = 0f;
             save.eliminationMode = false;
             save.fugaMode = false;
+            save.cupMode = false;
+            save.cup = null;
+            save.cups = 0;
+            save.challengesDone = 0;
+            save.challengeCoins = 0;
+            save.nemesisWins = 0;
             save.humans = 1;
             save.upgrades = new MotorUpgrades();
             MotorSettings.Save(save);
             audio.Play("ui");
+            if (state == "menu") { SetupRacers(); ResetEntities(); SetMenuVisibility(); }
             ShowToast("Progreso reiniciado", "info");
         }
 
@@ -348,6 +639,7 @@ namespace MotorTolo
         {
             save.muted = !save.muted;
             audio.SetMuted(save.muted);
+            if (voice != null) voice.SetMuted(save.muted);
             MotorSettings.Save(save);
             audio.Play("ui");
         }
@@ -404,6 +696,22 @@ namespace MotorTolo
         public void StartRace()
         {
             audio.Play("ui");
+            if (save.cupMode)
+            {
+                save.eliminationMode = false;
+                save.fugaMode = false;
+                save.humans = 1;
+                if (!InCup)
+                {
+                    state = "menu";
+                    BeginCup();
+                }
+                else
+                {
+                    int wantRoute = FindRouteIndex(MotorData.CupRouteIds[Mathf.Clamp(save.cup.stage, 0, MotorData.CupRouteIds.Length - 1)]);
+                    if (wantRoute >= 0 && save.route != wantRoute) save.route = wantRoute;
+                }
+            }
             if (InFuga) save.humans = 1;
             save.humans = Mathf.Clamp(save.humans, 1, 4);
             MotorSettings.Save(save);
@@ -431,8 +739,11 @@ namespace MotorTolo
             copCooldown = 0f;
             copSirenTimer = 0f;
             stats.Reset();
+            PrepareChallenges();
             toastTimer = 0f;
             bannerTimer = 0f;
+            lightningTimer = Random.Range(4f, 8f);
+            lightningFlash = 0f;
 
             SetupRacers();
             PlaceRacersOnGrid(true);
@@ -444,6 +755,7 @@ namespace MotorTolo
             audio.StartAmbient();
             if (InElimination) ShowBanner("💀 ELIMINACIÓN CALLEJERA", "cada 30 s vuela el último", 2.4f);
             else if (InFuga) ShowBanner("🚔 FUGA CALLEJERA", "escapá de La Tomba · 3 vidas de fuga", 2.6f);
+            else if (InCup) ShowBanner("🏆 COPA DEL BARRIO · FECHA " + (save.cup.stage + 1) + "/" + MotorData.CupRouteIds.Length, Route.name, 2.3f);
             else if (nemesis != null) ShowBanner("👑 NÉMESIS: " + nemesis.cfg.name, "vencelo para +120 monedas y +80 XP", 2.2f);
             ShowToast("¡Abrance la carrera!", "info");
             if (voice != null) voice.Say("¡Que comience la carrera en " + Route.name + "!");
@@ -493,11 +805,24 @@ namespace MotorTolo
             gridX[5] = (gridX[2] + gridX[3]) * 0.5f; gridD[5] = -4.4f;
 
             int localN = Mathf.Clamp(save.humans, 1, 4);
-            if (InFuga) localN = 1;
+            if (InFuga || InCup) localN = 1;
 
             RiderInfo[] localCfgs = new RiderInfo[4];
             localCfgs[0] = MotorData.Riders[Mathf.Clamp(save.rider, 0, MotorData.Riders.Length - 1)];
+            if (InCup && save.cup != null && save.cup.standings != null)
+            {
+                for (int i = 0; i < save.cup.standings.Length; i++)
+                {
+                    if (save.cup.standings[i] != null && save.cup.standings[i].isPlayer)
+                    {
+                        int prIdx = FindRiderIndex(save.cup.standings[i].id);
+                        if (prIdx >= 0) localCfgs[0] = MotorData.Riders[prIdx];
+                        break;
+                    }
+                }
+            }
             int localCount = 1;
+            if (InCup) localN = 1;
             for (int k = 1; k < MotorData.Riders.Length && localCount < localN; k++)
             {
                 RiderInfo cand = MotorData.Riders[(save.rider + k) % MotorData.Riders.Length];
@@ -510,6 +835,20 @@ namespace MotorTolo
             int needRivals = 6 - localN;
             RiderInfo[] rivalCfgs = new RiderInfo[6];
             int rivalCount = 0;
+            if (InCup && save.cup != null && save.cup.standings != null)
+            {
+                for (int i = 0; i < save.cup.standings.Length && rivalCount < needRivals; i++)
+                {
+                    MotorCupStanding st = save.cup.standings[i];
+                    if (st == null || st.isPlayer) continue;
+                    int rIdx = FindRiderIndex(st.id);
+                    if (rIdx < 0) continue;
+                    bool dupCup = false;
+                    for (int j = 0; j < localCount; j++) if (localCfgs[j].id == MotorData.Riders[rIdx].id) dupCup = true;
+                    for (int j = 0; j < rivalCount; j++) if (rivalCfgs[j].id == MotorData.Riders[rIdx].id) dupCup = true;
+                    if (!dupCup) rivalCfgs[rivalCount++] = MotorData.Riders[rIdx];
+                }
+            }
             for (int step = 1; step < MotorData.Riders.Length * 2 && rivalCount < needRivals; step++)
             {
                 RiderInfo cand = MotorData.Riders[(save.rider + step * 2) % MotorData.Riders.Length];
@@ -936,29 +1275,48 @@ namespace MotorTolo
             return go;
         }
 
-        private GameObject BuildTrafficVisual()
+        private GameObject BuildTrafficVisual(int style)
         {
-            GameObject go = new GameObject("Traffic");
+            GameObject go = new GameObject("Traffic_" + style);
             go.transform.SetParent(entitiesRoot, false);
             int[] palette = Route.cityPalette;
-            int hex = palette != null && palette.Length > 0 ? palette[Random.Range(0, palette.Length)] : 0x2f6df6;
-            Color body = MotorVisuals.C(hex);
-            MotorVisuals.Prim(go.transform, PrimitiveType.Cube, "Carroceria", new Vector3(0f, 0.72f, 0f),
-                new Vector3(1.85f, 0.72f, 4.1f), body, 0.25f, 0.55f);
-            MotorVisuals.Prim(go.transform, PrimitiveType.Cube, "Cabina", new Vector3(0f, 1.3f, -0.15f),
-                new Vector3(1.6f, 0.62f, 2.1f), MotorVisuals.C(0x1b2534), 0.35f, 0.72f);
+            int hex = style == 4 ? 0xffd23f : (palette != null && palette.Length > 0 ? palette[Random.Range(0, palette.Length)] : 0x2f6df6);
+            Color bodyCol = MotorVisuals.C(hex);
+            float len = 4.0f, bw = 1.8f, bh = 0.68f, by = 0.72f, cabW = 1.6f, cabH = 0.56f, cabL = 2.0f, cabZ = -0.1f, cabY = 1.28f;
+            if (style == 1) { len = 3.5f; bw = 1.72f; bh = 0.7f; by = 0.72f; cabW = 1.55f; cabH = 0.6f; cabL = 1.8f; cabZ = -0.15f; cabY = 1.3f; }
+            else if (style == 2) { len = 4.4f; bw = 1.95f; bh = 0.86f; by = 0.84f; cabW = 1.78f; cabH = 0.64f; cabL = 2.4f; cabZ = -0.1f; cabY = 1.56f; }
+            else if (style == 3) { len = 4.7f; bw = 1.9f; bh = 0.76f; by = 0.78f; cabW = 1.72f; cabH = 0.62f; cabL = 1.55f; cabZ = 0.62f; cabY = 1.44f; }
+            else if (style == 4) { len = 4.1f; bw = 1.84f; bh = 0.7f; by = 0.75f; cabW = 1.62f; cabH = 0.56f; cabL = 2.05f; cabZ = -0.1f; cabY = 1.32f; }
+            MotorVisuals.Prim(go.transform, PrimitiveType.Cube, "Carroceria", new Vector3(0f, by, 0f),
+                new Vector3(bw, bh, len), bodyCol, 0.25f, 0.55f);
+            MotorVisuals.Prim(go.transform, PrimitiveType.Cube, "Cabina", new Vector3(0f, cabY, cabZ),
+                new Vector3(cabW, cabH, cabL), MotorVisuals.C(0x1b2534), 0.35f, 0.72f);
+            if (style == 3)
+            {
+                MotorVisuals.Prim(go.transform, PrimitiveType.Cube, "Platon", new Vector3(0f, 1.12f, -1.35f),
+                    new Vector3(1.68f, 0.4f, 1.75f), MotorVisuals.C(0x232a36), 0.2f, 0.45f);
+                MotorVisuals.Prim(go.transform, PrimitiveType.Cube, "Carga", new Vector3(0f, 1.36f, -1.35f),
+                    new Vector3(1.3f, 0.32f, 1.2f), MotorVisuals.C(0xb07a45), 0f, 0.25f);
+            }
+            if (style == 4)
+            {
+                MotorVisuals.Prim(go.transform, PrimitiveType.Cube, "TaxiSign", new Vector3(0f, cabY + cabH * 0.5f + 0.14f, cabZ),
+                    new Vector3(0.56f, 0.18f, 0.32f), MotorVisuals.C(0xfff2c9), 0.1f, 0.55f);
+            }
+            float wheelX = bw * 0.5f + 0.02f;
+            float wheelZ = len * 0.33f;
             for (int sx = -1; sx <= 1; sx += 2)
             {
                 for (int sz = -1; sz <= 1; sz += 2)
                 {
-                    MotorVisuals.Prim(go.transform, PrimitiveType.Cube, "Rueda", new Vector3(sx * 0.95f, 0.36f, sz * 1.35f),
+                    MotorVisuals.Prim(go.transform, PrimitiveType.Cube, "Rueda", new Vector3(sx * wheelX, 0.36f, sz * wheelZ),
                         new Vector3(0.22f, 0.66f, 0.66f), MotorVisuals.C(0x111318), 0f, 0.25f);
                 }
             }
-            MotorVisuals.Prim(go.transform, PrimitiveType.Cube, "LuzDel", new Vector3(0f, 0.72f, 2.08f),
-                new Vector3(1.2f, 0.22f, 0.08f), MotorVisuals.C(0xfff2c9), 0.2f, 0.65f);
-            MotorVisuals.Prim(go.transform, PrimitiveType.Cube, "LuzTra", new Vector3(0f, 0.74f, -2.08f),
-                new Vector3(1.2f, 0.2f, 0.08f), MotorVisuals.C(0xff3b3b), 0.2f, 0.55f);
+            MotorVisuals.Prim(go.transform, PrimitiveType.Cube, "LuzDel", new Vector3(0f, by, len * 0.5f + 0.03f),
+                new Vector3(bw * 0.65f, 0.2f, 0.08f), MotorVisuals.C(0xfff2c9), 0.2f, 0.65f);
+            MotorVisuals.Prim(go.transform, PrimitiveType.Cube, "LuzTra", new Vector3(0f, by + 0.02f, -len * 0.5f - 0.03f),
+                new Vector3(bw * 0.65f, 0.18f, 0.08f), MotorVisuals.C(0xff3b3b), 0.2f, 0.55f);
             return go;
         }
 
@@ -1062,9 +1420,10 @@ namespace MotorTolo
                 c.x = laneCenters[Random.Range(0, laneCount)];
                 c.distance = s + Random.Range(-20f, 20f);
                 c.dir = Random.value < 0.42f ? -1 : 1;
-                c.speed = c.dir > 0 ? Random.Range(15f, 24f) : Random.Range(-24f, -14f);
+                c.style = Random.Range(0, 5);
+                c.speed = c.dir > 0 ? (c.style == 4 ? Random.Range(19f, 28f) : Random.Range(15f, 24f)) : Random.Range(-24f, -14f);
                 c.active = true;
-                c.go = BuildTrafficVisual();
+                c.go = BuildTrafficVisual(c.style);
                 PlaceEntity(c.go, c.distance, c.x, 0f, c.dir > 0);
                 traffic.Add(c);
                 s += Random.Range(150f, 260f);
@@ -1228,11 +1587,16 @@ namespace MotorTolo
                     audio.Play("pickup");
                 }
             }
+            if (fx != null) fx.Sparks(new Vector3(MotorMath.RoadCenter(Route, p.distance) + p.x, 1.1f, -p.distance), 0xffd23f, 8, 4.5f);
             if (r.isLocal)
             {
                 r.pickups++;
                 stats.pickups++;
-                if (r.isPlayer) AddCameraTrauma(0.05f);
+                if (r.isPlayer)
+                {
+                    AddCameraTrauma(0.05f);
+                    AdvanceChallenge("pickups", 1f);
+                }
             }
             p.active = false;
             p.respawn = 5f;
@@ -1251,7 +1615,7 @@ namespace MotorTolo
                     c.distance = frontDist + Random.Range(260f, 450f);
                     c.x = laneCenters[Random.Range(0, laneCount)];
                     c.dir = Random.value < 0.42f ? -1 : 1;
-                    c.speed = c.dir > 0 ? Random.Range(15f, 24f) : Random.Range(-24f, -14f);
+                    c.speed = c.dir > 0 ? (c.style == 4 ? Random.Range(19f, 28f) : Random.Range(15f, 24f)) : Random.Range(-24f, -14f);
                 }
                 PlaceEntity(c.go, c.distance, c.x, 0f, c.dir > 0);
                 if (state != "race") continue;
@@ -1261,6 +1625,7 @@ namespace MotorTolo
                     if (r.crashed || r.finished || r.dead || r.carCd > 0f || r.invuln > 0f) continue;
                     if (Mathf.Abs(r.distance - c.distance) > c.halfL || Mathf.Abs(r.x - c.x) > c.halfW + 0.35f) continue;
                     r.carCd = 2.4f;
+                    if (fx != null) fx.Crash(new Vector3(MotorMath.RoadCenter(Route, c.distance) + c.x, 0.8f, -c.distance));
                     if (r.isLocal)
                     {
                         stats.crashes++;
@@ -1284,6 +1649,8 @@ namespace MotorTolo
                 if (!p.active) continue;
                 if (p.distance < backDist - 110f || p.distance > frontDist + 1000f)
                 {
+                    if (p.distance < backDist - 110f && !p.hitByPlayer && state == "race") AdvanceChallenge("potholesDodged", 1f);
+                    p.hitByPlayer = false;
                     float ns = Mathf.Min(Route.length - 40f, frontDist + Random.Range(200f, 340f));
                     if (ns < 80f) ns = 80f;
                     p.distance = ns;
@@ -1302,10 +1669,12 @@ namespace MotorTolo
                     r.speed *= p.deep ? 0.46f : 0.66f;
                     if (r.isPlayer)
                     {
+                        p.hitByPlayer = true;
                         stats.crashes++;
                         AddCameraTrauma(p.deep ? 0.55f : 0.4f);
                         hurtFlash = Mathf.Max(hurtFlash, 0.3f);
                         audio.Play("crash");
+                        if (fx != null) fx.SmokePuff(RacerFxPos(r, 0.2f), 0xbfae94, 3);
                         ShowToast(p.deep ? "🕳️ ¡BACHE HONDO! FRENAZO" : "🕳️ ¡BACHE! PERDISTE VELOCIDAD", "danger");
                     }
                 }
@@ -1350,11 +1719,13 @@ namespace MotorTolo
                 if (r.isPlayer)
                 {
                     stats.jumps++;
+                    AdvanceChallenge("jumps", 1f);
                     stats.airTime += air;
                     stats.bestAir = Mathf.Max(stats.bestAir, height);
                     if (trick)
                     {
                         stats.tricks++;
+                        AdvanceChallenge("tricks", 1f);
                         ShowToast("🎪 ¡TRUCO AÉREO! +" + (bonus + trickBonus) + " NITRO", "pickup");
                     }
                     else
@@ -1364,6 +1735,7 @@ namespace MotorTolo
                 }
                 AddCameraTrauma(0.16f);
                 audio.Play("pickup");
+                if (fx != null) fx.SmokePuff(RacerFxPos(r, 0.15f), 0xcfd9e2, 4);
             }
         }
 
@@ -1406,9 +1778,11 @@ namespace MotorTolo
             if (p.go != null) p.go.SetActive(false);
             r.boost = Mathf.Min(100f, r.boost + 34f);
             r.padTurbo = Mathf.Max(r.padTurbo, 1.8f);
+            if (fx != null) fx.Sparks(new Vector3(MotorMath.RoadCenter(Route, p.distance) + p.x, 0.5f, -p.distance), 0x38e8ff, 10, 5f);
             if (r.isPlayer)
             {
                 stats.nitroPads++;
+                AdvanceChallenge("nitroPads", 1f);
                 audio.Play("nitro");
                 AddCameraTrauma(0.12f);
                 ShowToast("⚡ ¡PLACA DE NITRO! +34", "pickup");
@@ -1473,7 +1847,9 @@ namespace MotorTolo
             }
             if (state == "finished" && resultShown && enter)
             {
-                RestartRace();
+                if (results.cupActive && !results.cupComplete && save.cup != null && save.cup.active) NextCupStage();
+                else if (results.cupComplete) NewCup();
+                else RestartRace();
                 return;
             }
             if (state == "finished" && resultShown && Input.GetKeyDown(KeyCode.Escape))
@@ -1481,7 +1857,7 @@ namespace MotorTolo
                 ToMenu();
                 return;
             }
-            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P))
+            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P) || MotorInput.GamepadStartPressed())
             {
                 if (state == "race" || state == "countdown" || state == "paused") TogglePause();
             }
@@ -1491,6 +1867,9 @@ namespace MotorTolo
                 voice.Update(dt);
                 return;
             }
+            if (fx != null) fx.Update(dt);
+            UpdateLightning(dt);
+            if (world != null) world.UpdateWeather(dt, player != null ? player.distance : 0f);
             if (state == "menu")
             {
                 UpdateMenu(dt);
@@ -1658,6 +2037,20 @@ namespace MotorTolo
             }
             if (state != "race") return;
 
+            // Efectos de estela de nitro y derrape (solo jugadores locales)
+            if (fx != null)
+            {
+                for (int i = 0; i < localPlayers.Count; i++)
+                {
+                    MotorRacer lp = localPlayers[i];
+                    if (lp.crashed || lp.finished) continue;
+                    if (lp.boosting && Random.value < dt * 22f)
+                        fx.Sparks(new Vector3(MotorMath.RoadCenter(Route, lp.distance) + lp.x, 0.35f, -lp.distance + 0.9f), 0x66d9ff, 1, 2.4f);
+                    if (lp.drifting && Random.value < dt * 18f)
+                        fx.SmokePuff(new Vector3(MotorMath.RoadCenter(Route, lp.distance) + lp.x, 0.16f, -lp.distance + 0.5f), 0xcfd9e2, 1);
+                }
+            }
+
             // 2) Entidades y mundo
             UpdateRamps(dt);
             UpdateNitroPads(dt);
@@ -1789,7 +2182,7 @@ namespace MotorTolo
                     r.boost = Mathf.Min(100f, r.boost + 5f * dt);
                     r.driftSndCd -= dt;
                     if (r.driftSndCd <= 0f) { r.driftSndCd = 0.35f; audio.Play("crash"); }
-                    if (r.isPlayer) stats.driftTime += dt;
+                    if (r.isPlayer) { stats.driftTime += dt; AdvanceChallenge("drift", dt); }
                 }
             }
             else
@@ -1896,6 +2289,7 @@ namespace MotorTolo
             if (r.isPlayer)
             {
                 stats.topSpeed = Mathf.Max(stats.topSpeed, r.speed * 3.6f);
+                AdvanceChallenge("topSpeed", Mathf.RoundToInt(r.speed * 3.6f), true);
             }
         }
 
@@ -2061,6 +2455,11 @@ namespace MotorTolo
         // ---------------------------------------------------------
         //  Combate y objetos
         // ---------------------------------------------------------
+        private Vector3 RacerFxPos(MotorRacer r, float y = 1.05f)
+        {
+            return new Vector3(MotorMath.RoadCenter(Route, r.distance) + r.x, y, -r.distance);
+        }
+
         private bool WeaponInfoFor(string id, out WeaponInfo info)
         {
             for (int i = 0; i < MotorData.Weapons.Length; i++)
@@ -2147,6 +2546,8 @@ namespace MotorTolo
                 if (r.isPlayer)
                 {
                     stats.hits++;
+                    AdvanceChallenge("hits", 1f);
+                    if (info != null) AdvanceChallenge("weaponsHit", 1f);
                     combo++;
                     comboTimer = 4f;
                     if (combo > comboMax)
@@ -2154,10 +2555,12 @@ namespace MotorTolo
                         comboMax = (int)combo;
                         stats.comboMax = comboMax;
                     }
+                    AdvanceChallenge("combo", combo, true);
                     if (combo >= 4f && furyTimer <= 0f)
                     {
                         furyTimer = 8f;
                         stats.furyCount++;
+                        AdvanceChallenge("fury", 1f);
                         ShowToast("🔥 ¡FURIA CALLEJERA!", "pickup");
                     }
                 }
@@ -2193,6 +2596,11 @@ namespace MotorTolo
             float finalDmg = dmg;
             if (attacker.isPlayer && furyTimer > 0f) finalDmg *= 1.15f;
             bool didHit = DamageRacer(target, finalDmg, attacker, info, dir, false);
+            if (didHit && fx != null)
+            {
+                bool heavy = attacker.isPlayer && (furyTimer > 0f || (info != null && info.knock >= 1.2f));
+                fx.Hit(RacerFxPos(target), heavy ? 0xffb347 : 0xffe08a, heavy);
+            }
             return didHit;
         }
 
@@ -2309,6 +2717,12 @@ namespace MotorTolo
             r.attackAnim = 0f;
             r.crashSide = r.x >= 0f ? -1 : 1;
             r.crashRoll = 0f;
+            if (fx != null)
+            {
+                Vector3 cpos = RacerFxPos(r, 0.7f);
+                fx.Crash(cpos);
+                if (dies && attacker != null && attacker.isPlayer) fx.Confetti(RacerFxPos(r, 1.4f), 10);
+            }
 
             if (attacker != null && attacker != r)
             {
@@ -2316,6 +2730,7 @@ namespace MotorTolo
                 if (attacker.isPlayer)
                 {
                     stats.kos++;
+                    AdvanceChallenge("kos", 1f);
                     audio.Play("crash");
                     if (r.isCop) ShowToast("🚨 ¡TOMBA AL PISO!", "ko");
                     else if (r.isNemesis) ShowToast("👑 ¡NÉMESIS DERRIBADO!", "ko");
@@ -2450,6 +2865,7 @@ namespace MotorTolo
                         if (a.isPlayer || b.isPlayer)
                         {
                             stats.rams++;
+                            AdvanceChallenge("rams", 1f);
                             AddCameraTrauma(0.16f);
                             if (a.isPlayer) audio.Play("hit");
                         }
@@ -2694,15 +3110,86 @@ namespace MotorTolo
             DeactivateCop();
             audio.UpdateEngine(0f, false);
 
+            bool cupAtStart = InCup;
             bool fugaWin = InFuga && !eliminated;
             int fugaBonus = fugaWin ? 120 : 0;
-            bool newRecord = !eliminated && !InFuga && !InElimination &&
+            bool newRecord = !eliminated && !InFuga && !InElimination && !cupAtStart &&
                              (save.bestRoute != save.route || save.bestTime <= 0f || raceTime < save.bestTime);
             if (newRecord)
             {
                 save.bestRoute = save.route;
                 save.bestTime = raceTime;
             }
+
+            // Retos del Barrio: cerrar los meta y marcar los no cumplidos
+            for (int i = 0; i < challenges.Count; i++)
+            {
+                MotorChallenge ch = challenges[i];
+                if (ch.done || ch.failed) continue;
+                if (ch.id == "finishTop" && !eliminated && place <= Mathf.RoundToInt(ch.target)) AwardChallenge(ch);
+                else if (ch.id == "noDeath" && !eliminated && !p.dead) AwardChallenge(ch);
+                else ch.failed = true;
+            }
+            int challengeCoins = stats.challengeCoins;
+            int challengesDoneCount = stats.challengesDone;
+
+            // Copa del Barrio: puntos por fecha, tabla general y campeon
+            bool cupActiveRes = false, cupComplete = false, cupChampion = false;
+            int cupStage = 0, cupPoints = 0;
+            string cupNextRoute = "";
+            if (cupAtStart && save.cup != null && save.cup.standings != null)
+            {
+                MotorCupState cup = save.cup;
+                cupStage = cup.stage;
+                for (int i = 0; i < sorted.Count && i < cup.standings.Length; i++)
+                {
+                    MotorRacer r = sorted[i];
+                    int pts = MotorData.CupPoints[Mathf.Min(i, MotorData.CupPoints.Length - 1)];
+                    for (int j = 0; j < cup.standings.Length; j++)
+                    {
+                        MotorCupStanding st = cup.standings[j];
+                        if (st != null && st.id == r.cfg.id) { st.points += pts; break; }
+                    }
+                }
+                for (int i = 0; i < cup.standings.Length; i++)
+                {
+                    MotorCupStanding st = cup.standings[i];
+                    if (st != null && st.isPlayer) { cupPoints = st.points; break; }
+                }
+                if (eliminated)
+                {
+                    cup.active = false;
+                    save.cupMode = false;
+                }
+                else if (cup.stage >= MotorData.CupRouteIds.Length - 1)
+                {
+                    cupComplete = true;
+                    MotorCupStanding bestSt = null;
+                    for (int i = 0; i < cup.standings.Length; i++)
+                    {
+                        MotorCupStanding st = cup.standings[i];
+                        if (st == null) continue;
+                        if (bestSt == null || st.points > bestSt.points ||
+                            (st.points == bestSt.points && st.isPlayer && !bestSt.isPlayer)) bestSt = st;
+                    }
+                    cupChampion = bestSt != null && bestSt.isPlayer;
+                    cup.active = false;
+                    save.cupMode = false;
+                    if (cupChampion) save.cups++;
+                }
+                else
+                {
+                    cupActiveRes = true;
+                    int nextRi = FindRouteIndex(MotorData.CupRouteIds[cup.stage + 1]);
+                    if (nextRi >= 0) cupNextRoute = MotorData.Routes[nextRi].name;
+                }
+                string[] oldHist = cup.history ?? new string[0];
+                string[] newHist = new string[oldHist.Length + 1];
+                for (int i = 0; i < oldHist.Length; i++) newHist[i] = oldHist[i];
+                newHist[oldHist.Length] = "Fecha " + (cup.stage + 1) + ": " + place + "° · +" + cupPoints + " pts";
+                cup.history = newHist;
+            }
+
             bool nemesisBeaten = false;
             if (nemesis != null && !eliminated)
             {
@@ -2710,13 +3197,17 @@ namespace MotorTolo
                 else if (p.finished) nemesisBeaten = !nemesis.finished || p.finishPlace < nemesis.finishPlace;
             }
             int nemesisBonus = nemesisBeaten ? 120 : 0;
+            if (nemesisBeaten) save.nemesisWins++;
             int coinsEarned = PlaceBonus(place) + stats.kos * 25 + stats.hits * 3 + stats.pickups * 5 +
-                              stats.rutaCoins + comboMax * 8 + (newRecord ? 25 : 0) + fugaBonus + nemesisBonus;
+                              stats.rutaCoins + comboMax * 8 + (newRecord ? 25 : 0) + fugaBonus + nemesisBonus + challengeCoins;
             int xpGained = Mathf.Max(10, (eliminated ? 25 : 60) + PlaceXp(place) + stats.kos * 22 +
-                              stats.rutaCoins * 2 + comboMax * 4 + (newRecord ? 30 : 0) + (fugaWin ? 45 : 0) + (nemesisBeaten ? 80 : 0));
+                              stats.rutaCoins * 2 + comboMax * 4 + (newRecord ? 30 : 0) + (fugaWin ? 45 : 0) +
+                              (nemesisBeaten ? 80 : 0) + challengesDoneCount * 35 + (cupComplete ? 60 : 0));
             save.races++;
             if (place == 1 && !eliminated) save.wins++;
             save.kos += stats.kos;
+            save.challengesDone += challengesDoneCount;
+            save.challengeCoins += challengeCoins;
             save.coins += coinsEarned;
             save.xp += xpGained;
             MotorSettings.Save(save);
@@ -2756,6 +3247,14 @@ namespace MotorTolo
             res.cops = stats.cops;
             res.nemesisBeaten = nemesisBeaten;
             res.nemesisName = nemesis != null ? nemesis.cfg.name : "";
+            res.cupActive = cupAtStart;
+            res.cupComplete = cupComplete;
+            res.cupChampion = cupChampion;
+            res.cupStage = cupStage;
+            res.cupPoints = cupPoints;
+            res.cupNextRoute = cupNextRoute;
+            res.challengesDone = challengesDoneCount;
+            res.challengeCoins = challengeCoins;
             res.board.Clear();
             for (int i = 0; i < sorted.Count; i++)
             {
@@ -2771,6 +3270,11 @@ namespace MotorTolo
             }
             ResetCamerasToMain();
             mainRig.Reset();
+            if (fx != null)
+            {
+                if (!eliminated) fx.Confetti(RacerFxPos(p, 1.6f), 26);
+                else fx.Crash(RacerFxPos(p, 0.8f));
+            }
             audio.Play(eliminated ? "lose" : "win");
             if (voice != null)
             {

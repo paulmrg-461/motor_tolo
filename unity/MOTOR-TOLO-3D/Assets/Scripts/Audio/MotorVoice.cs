@@ -6,12 +6,33 @@ namespace MotorTolo
     // etapa posterior; el juego funciona igual con avisos en pantalla).
     public class MotorVoice
     {
+        private NativeTts tts;
+        public bool voiceEnabled = true;
         public string subtitle = "";
         public float subtitleTimer;
         public string banner = "";
         public string bannerSub = "";
         public float bannerTimer;
         public float bannerDuration = 2.2f;
+
+        public void SetMuted(bool muted)
+        {
+            voiceEnabled = !muted;
+            if (tts != null) tts.Enabled = voiceEnabled;
+        }
+
+        private void SpeakNative(string text)
+        {
+            if (!voiceEnabled) return;
+            if (tts == null) tts = new NativeTts();
+            tts.Enabled = true;
+            tts.Speak(text);
+        }
+
+        public void Shutdown()
+        {
+            if (tts != null) { tts.Shutdown(); tts = null; }
+        }
 
         public void Clear()
         {
@@ -27,6 +48,7 @@ namespace MotorTolo
             if (string.IsNullOrEmpty(text)) return;
             subtitle = text;
             subtitleTimer = Mathf.Max(subtitleTimer, duration);
+            SpeakNative(text);
             if (asBanner) Banner(text, sub, Mathf.Min(duration, 2.2f));
             Debug.Log("[MOTOR VOZ] " + text);
         }

@@ -86,7 +86,16 @@ async function boot() {
     fail('No se pudo iniciar WebGL. Actualizá la tarjeta gráfica o abrí el juego en Chrome/Edge actualizado.\n\n' + err);
     throw err;
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowQuality ? 1 : 1.5));
+  let basePixelRatio = Math.min(window.devicePixelRatio || 1, lowQuality ? 1 : 1.5);
+  let resScale = 1;
+  function applyRenderScale() {
+    const pr = Math.max(0.62, basePixelRatio * resScale);
+    if (Math.abs(renderer.getPixelRatio() - pr) < 0.01) return;
+    renderer.setPixelRatio(pr);
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    if (composer) composer.setPixelRatio(pr);
+  }
+  renderer.setPixelRatio(basePixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -398,11 +407,11 @@ async function boot() {
 
   function onResize() {
     const w = window.innerWidth, h = Math.max(1, window.innerHeight);
-    const pr = Math.min(window.devicePixelRatio || 1, lowQuality ? 1 : 1.5);
-    renderer.setPixelRatio(pr);
+    basePixelRatio = Math.min(window.devicePixelRatio || 1, lowQuality ? 1 : 1.5);
+    applyRenderScale();
     renderer.setSize(w, h, false);
     if (composer) {
-      composer.setPixelRatio(pr);
+      composer.setPixelRatio(Math.max(0.62, basePixelRatio * resScale));
       composer.setSize(w, h);
       if (composer.renderTarget1) composer.renderTarget1.samples = 4;
       if (composer.renderTarget2) composer.renderTarget2.samples = 4;
@@ -445,8 +454,10 @@ async function boot() {
     else renderer.render(scene, camera);
   }
   let last = performance.now();
+  let perfAcc = 0, perfFrames = 0, perfSlow = 0;
   function frame(now) {
-    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+    const rawDt = Math.max(0.001, (now - last) / 1000);
+    const dt = Math.min(0.05, rawDt);
     last = now;
     game.update(dt);
     ui.update(dt, game);
@@ -455,6 +466,28 @@ async function boot() {
     const splitNow = (game.localPlayers?.length || 1) > 1 && game.state !== 'menu';
     if (!splitNow) fx.updateNumbers(dt, camera);
     renderFrame();
+    // Resolucion dinamica suave: mantiene FPS estables en GPU integradas.
+    if (game.state === 'race' || game.state === 'countdown' || game.state === 'finished') {
+      perfAcc += rawDt;
+      perfFrames++;
+      if (rawDt > 0.028) perfSlow++;
+      if (perfAcc >= 1.2) {
+        const fps = perfFrames / perfAcc;
+        const slowRatio = perfSlow / Math.max(1, perfFrames);
+        let changed = false;
+        if ((fps < 48 || slowRatio > 0.22) && resScale > 0.64) {
+          resScale = Math.max(0.62, resScale - 0.1);
+          changed = true;
+        } else if (fps > 57 && slowRatio < 0.06 && resScale < 1) {
+          resScale = Math.min(1, resScale + 0.05);
+          changed = true;
+        }
+        if (changed) applyRenderScale();
+        perfAcc = 0; perfFrames = 0; perfSlow = 0;
+      }
+    } else {
+      perfAcc = 0; perfFrames = 0; perfSlow = 0;
+    }
   }
 
   // API de depuración y pruebas

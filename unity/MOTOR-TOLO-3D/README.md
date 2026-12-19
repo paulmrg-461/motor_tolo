@@ -138,28 +138,46 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
 - **GLBs originales fuera de `Assets/`** (`ModelosGLB/`) para no inflar el build;
   el juego usa modelos procedurales.
 
+## Pasada de contenido completada
+
+- **Copa del Barrio**: 4 fechas (MercaYork → Palo Grande → Pichinguillo → El Chochal),
+  puntos 10-7-5-3-2-1, tabla general persistente, bloqueo de garaje en copa,
+  pantalla de campeón/subcampeón, botón siguiente fecha/nueva copa y abandono.
+- **Retos del Barrio**: 3 retos por carrera (combate, habilidad y meta) con
+  progreso en HUD, recompensa en monedas, XP extra, estado ✅/✖ en resultados y
+  contador persistente.
+- **Némesis**: indicador en HUD y resultados, bonus de 120 monedas + 80 XP y
+  contador de victorias guardado.
+- **Voz nativa**: `Audio/MotorNativeTts.cs` usa System.Speech vía PowerShell en
+  Windows y `android.speech.tts.TextToSpeech` en Android; si falla queda el
+  subtítulo. Se silencia con el botón de sonido/M.
+- **Mandos y táctil**: `ProjectSettings/InputManager.asset` define ejes
+  `Joy1X..Joy4Y`; P1–P4 usan mando (stick, A acelerar, B frenar, X/Y golpes,
+  RB nitro, LB bocina, Start pausa) y en Android hay botones táctiles en pantalla
+  (flechas, puños, bocina, nitro, freno) con auto-acelerar.
+- **Clima y FX 3D**: lluvia en `LineRenderer` reciclado, charcos en la ruta de
+  lluvia, relámpagos con flash de luz/cielo y trueno; pool de partículas 3D sin
+  allocations (`MotorFx`: chispas, humo, confeti, nitro y derrape).
+- **Tráfico variado**: 5 siluetas (sedán, hatchback, SUV, pickup y taxi con
+  letrero) con velocidades propias.
+- **Pilotos y garaje**: 42 pilotos, 8 rutas, 21 objetos, 4 estilos, 7 neones,
+  5 motos con stats, taller de 4 mejoras, monedas/XP/rango.
+
 ## Qué falta / no migrado todavía
 
 - **Compilar y probar en Unity**: no se pudo ejecutar PlayMode/EditMode acá por
   falta de Unity/dotnet. El primer paso al abrir Unity es revisar la consola de
   importación y jugar una carrera; los checkers estáticos ya pasaron.
-- **Modelos GLB originales**: `ModelosGLB/` (en la raíz del proyecto Unity, fuera de
-  `Assets/`) contiene las 5 motos (`bikes/*.glb` + licencia CC BY 4.0), los
-  personajes Quaternius (`player_male.glb`, `player_female.glb`, `player_anims.glb`),
-  licencias y `logo-motor-tolo.svg`. Para usarlos hay que instalar **glTFast**
-  (`com.unity.cloud.gltfast`, compatible con Unity 6.3), copiarlos a
-  `Assets/StreamingAssets/Models/` y cargarlos desde
-  `Application.streamingAssetsPath + "/Models/..."`; `link.xml` ya preserva todo
-  `Assembly-CSharp` por si se compila con IL2CPP.
-- **Voz TTS nativa** (SAPI/Windows o Android): sólo hay subtítulos/banners y
-  `Debug.Log("[MOTOR VOZ] ...")`; la banca de clips grabados de la web todavía no
-  se importa a Unity.
-- **Multijugador en red Android** (WiFi/LAN/Bluetooth), **táctil/mandos**,
-  **Copa del Barrio**, **retos del Barrio**, **Némesis** (los datos y la lógica
-  básica de rivales existen, falta la UI de retos/copa), **Barrio 3D caminable**,
-  **clima dinámico** (lluvia/rayos visuales, charcos), **modelos GLB con IK real**,
-  **tráfico con modelos variados** y **detalles de FX 3D** (chispas, humo, confeti)
-  quedan como siguientes iteraciones.
+- **Modelos GLB originales**: `ModelosGLB/` contiene las 5 motos, personajes
+  Quaternius y licencias. Para usarlos hay que instalar **glTFast**
+  (`com.unity.cloud.gltfast`), copiarlos a `Assets/StreamingAssets/Models/` y
+  cargarlos desde `Application.streamingAssetsPath`; `link.xml` preserva todo
+  `Assembly-CSharp` para IL2CPP.
+- **Multijugador en red Android** (WiFi/LAN/Bluetooth) y **Barrio 3D caminable**
+  quedan como siguientes iteraciones (la red requiere sockets/Bluetooth nativos
+  y pruebas en dispositivos reales).
+- **Voz grabada de la web**: la banca de 455 clips Opus no se importa a Unity;
+  en Unity se usa TTS nativo + subtítulos.
 
 ## Validación estática
 

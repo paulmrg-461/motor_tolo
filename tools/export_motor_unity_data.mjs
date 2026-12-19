@@ -110,6 +110,7 @@ namespace MotorTolo
         public const int CupRoutes = 4;
         public static readonly int[] UpgradeCosts = { ${C.UPGRADE_COSTS.join(', ')} };
         public static readonly int[] CupPoints = { ${C.CUP_POINTS.join(', ')} };
+        public static readonly string[] CupRouteIds = { ${C.CUP_ROUTES.map(x => q(x)).join(', ')} };
         public static readonly int[] SlotColors = { 0x4b8cff, 0xffd23f, 0xff5b8d, 0x9bff5a };
 
         public static readonly RiderInfo[] Riders = new RiderInfo[]

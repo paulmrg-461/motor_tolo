@@ -20,6 +20,7 @@ namespace MotorTolo
         public float distance;
         public float speed;
         public int dir = 1;
+        public int style;
         public float halfW = 0.95f;
         public float halfL = 2.25f;
         public bool active = true;
@@ -33,6 +34,7 @@ namespace MotorTolo
         public float radius = 0.8f;
         public bool deep;
         public bool active = true;
+        public bool hitByPlayer;
         public GameObject go;
     }
 

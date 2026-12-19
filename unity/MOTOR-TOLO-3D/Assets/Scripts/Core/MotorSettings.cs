@@ -13,6 +13,24 @@ namespace MotorTolo
     }
 
     [Serializable]
+    public class MotorCupStanding
+    {
+        public string id;
+        public string name;
+        public bool isPlayer;
+        public int points;
+    }
+
+    [Serializable]
+    public class MotorCupState
+    {
+        public bool active;
+        public int stage;
+        public MotorCupStanding[] standings;
+        public string[] history;
+    }
+
+    [Serializable]
     public class MotorSave
     {
         public int rider;
@@ -39,6 +57,12 @@ namespace MotorTolo
         public bool autoThrottle = false;
         public bool eliminationMode = false;
         public bool fugaMode = false;
+        public bool cupMode = false;
+        public MotorCupState cup;
+        public int cups = 0;
+        public int challengesDone = 0;
+        public int challengeCoins = 0;
+        public int nemesisWins = 0;
         public bool subtitles = true;
         public float musicVolume = 0.7f;
         public float sfxVolume = 0.85f;
@@ -71,6 +95,28 @@ namespace MotorTolo
                         s.upgrades.armor = Mathf.Clamp(s.upgrades.armor, 0, MotorData.MaxUpgradeLevel);
                         s.upgrades.weapon = Mathf.Clamp(s.upgrades.weapon, 0, MotorData.MaxUpgradeLevel);
                         s.upgrades.nitro = Mathf.Clamp(s.upgrades.nitro, 0, MotorData.MaxUpgradeLevel);
+                        if (s.cupMode && !s.eliminationMode && !s.fugaMode)
+                        {
+                            if (s.cup == null) s.cup = new MotorCupState();
+                            if (s.cup.standings == null || s.cup.standings.Length != 6)
+                            {
+                                s.cupMode = false;
+                                s.cup.active = false;
+                                s.cup = null;
+                            }
+                            else
+                            {
+                                s.cup.stage = Mathf.Clamp(s.cup.stage, 0, Mathf.Max(0, MotorData.CupRouteIds.Length - 1));
+                                if (s.cup.history == null) s.cup.history = new string[0];
+                            }
+                        }
+                        else
+                        {
+                            s.cupMode = false;
+                            if (s.cup != null) s.cup.active = false;
+                        }
+                        if (s.eliminationMode && s.fugaMode) s.fugaMode = false;
+                        if ((s.eliminationMode || s.fugaMode) && s.cup != null) s.cup.active = false;
                         return s;
                     }
                 }

@@ -12,7 +12,7 @@ if (process.platform === 'win32') app.setAppUserModelId('com.devpaul.motortolo')
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
-app.commandLine.appendSwitch('disable-features', 'Translate,CalculateNativeWinOcclusion');
+app.commandLine.appendSwitch('disable-features', 'Translate,CalculateNativeWinOcclusion,BackForwardCache,MediaRouter');
 // Forzar la GPU dedicada (en Windows con Nvidia/AMD + integrada, Chromium a
 // veces elige la integrada y el juego se traba). En una RTX se usa la RTX.
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
@@ -63,6 +63,9 @@ if (!gotLock) {
         sandbox: true,
         backgroundThrottling: false,
         spellcheck: false,
+        enableWebSQL: false,
+        navigateOnDragDrop: false,
+        paintWhenInitiallyHidden: false,
         devTools: false,
       },
     });

@@ -27,6 +27,14 @@ namespace MotorTolo
         private Material roadMat, lineMat, edgeMat, shoulderMat, groundMat;
         private Transform finishRoot;
         private bool finishBuilt;
+        private LineRenderer rainLines;
+        private const int RainCount = 96;
+        private readonly Vector3[] rainPoints = new Vector3[RainCount * 2];
+        private readonly float[] rainRelX = new float[RainCount];
+        private readonly float[] rainS = new float[RainCount];
+        private readonly float[] rainY = new float[RainCount];
+        private readonly float[] rainSpeed = new float[RainCount];
+        private readonly float[] rainLen = new float[RainCount];
 
         public float RoadHalf
         {
@@ -60,6 +68,7 @@ namespace MotorTolo
                 PlaceTile(t);
             }
             BuildFinishGate();
+            BuildRain();
             ApplyRouteAtmosphere();
         }
 
@@ -73,7 +82,59 @@ namespace MotorTolo
             tiles.Clear();
             finishRoot = null;
             finishBuilt = false;
+            rainLines = null;
             route = null;
+        }
+
+        private void BuildRain()
+        {
+            rainLines = null;
+            if (route == null || !route.rain) return;
+            GameObject go = new GameObject("Lluvia");
+            go.transform.SetParent(root.transform, false);
+            rainLines = go.AddComponent<LineRenderer>();
+            rainLines.positionCount = RainCount * 2;
+            rainLines.useWorldSpace = true;
+            rainLines.startWidth = 0.035f;
+            rainLines.endWidth = 0.025f;
+            rainLines.startColor = new Color(0.72f, 0.86f, 1f, 0.42f);
+            rainLines.endColor = new Color(0.72f, 0.86f, 1f, 0.12f);
+            rainLines.sharedMaterial = MotorVisuals.Mat(0xaecbff, 0f, 0.1f);
+            rainLines.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            rainLines.receiveShadows = false;
+            rainLines.numCapVertices = 0;
+            rainLines.numCornerVertices = 0;
+            for (int i = 0; i < RainCount; i++)
+            {
+                rainRelX[i] = Random.Range(-30f, 30f);
+                rainS[i] = Random.Range(-10f, 105f);
+                rainY[i] = Random.Range(2f, 20f);
+                rainSpeed[i] = Random.Range(24f, 36f);
+                rainLen[i] = Random.Range(0.7f, 1.4f);
+            }
+        }
+
+        public void UpdateWeather(float dt, float focusDistance)
+        {
+            if (rainLines == null || route == null || !route.rain) return;
+            float d = Mathf.Min(dt, 0.05f);
+            for (int i = 0; i < RainCount; i++)
+            {
+                rainY[i] -= rainSpeed[i] * d;
+                rainRelX[i] -= 3.2f * d;
+                if (rainY[i] < 0f || rainS[i] < focusDistance - 18f || rainS[i] > focusDistance + 125f)
+                {
+                    rainY[i] = Random.Range(12f, 21f);
+                    rainS[i] = focusDistance + Random.Range(15f, 110f);
+                    rainRelX[i] = Random.Range(-30f, 30f);
+                }
+                float s = rainS[i];
+                float x = MotorMath.RoadCenter(route, s) + rainRelX[i];
+                int a = i * 2;
+                rainPoints[a].Set(x, rainY[i], -s);
+                rainPoints[a + 1].Set(x + 0.14f, rainY[i] - rainLen[i], -s + 0.18f);
+            }
+            rainLines.SetPositions(rainPoints);
         }
 
         private void BuildTile(Tile t)
@@ -100,6 +161,17 @@ namespace MotorTolo
             GameObject g = MotorVisuals.Prim(tr, PrimitiveType.Cube, "Terreno", new Vector3(0f, -0.3f, 0f),
                 new Vector3(220f, 0.5f, TileLen + 1f), Color.white, 0f, 0.08f);
             g.GetComponent<Renderer>().sharedMaterial = groundMat;
+            if (route.rain)
+            {
+                Material charcoMat = MotorVisuals.Mat(0x7fb5d8, 0.15f, 0.88f);
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    GameObject ch = MotorVisuals.Prim(tr, PrimitiveType.Cylinder, "Charco",
+                        new Vector3(s * (route.roadHalf * 0.45f), 0.008f, s * (12f + t.idx % 3 * 18f)),
+                        new Vector3(3.6f, 0.012f, 2.3f), Color.white, 0f, 0.8f);
+                    ch.GetComponent<Renderer>().sharedMaterial = charcoMat;
+                }
+            }
 
             // Decoracion lateral: se reutiliza y varía por posicion
             GameObject decor = new GameObject("Decor");

@@ -97,6 +97,7 @@ namespace MotorTolo
         public const int CupRoutes = 4;
         public static readonly int[] UpgradeCosts = { 60, 110, 170, 240, 320 };
         public static readonly int[] CupPoints = { 10, 7, 5, 3, 2, 1 };
+        public static readonly string[] CupRouteIds = { "mercayork", "palogrande", "pichinguillo", "elchochal" };
         public static readonly int[] SlotColors = { 0x4b8cff, 0xffd23f, 0xff5b8d, 0x9bff5a };
 
         public static readonly RiderInfo[] Riders = new RiderInfo[]
