@@ -4296,57 +4296,65 @@ export class Game {
   //  API para el HUD / cámara / pruebas
   // ---------------------------------------------------------
   get hudState() {
+    // Objeto reutilizado: el HUD lo lee de forma sincronica y no retiene copias.
+    const out = this._hudState || (this._hudState = { nemesis: null });
     const p = this.player;
     const w = p ? (WEAPONS[p.weapon] || WEAPONS.fists) : WEAPONS.fists;
-    return {
-      state: this.state,
-      route: this.route,
-      time: this.raceTime,
-      distance: p?.distance || 0,
-      raceDistance: this.raceDistance,
-      speed: Math.round((p?.speed || 0) * 3.6),
-      speedMs: p?.speed || 0,
-      x: p?.x || 0,
-      rank: p?.rank || 1,
-      total: this.racers.length,
-      hp: p?.hp || 0,
-      maxHp: p?.maxHp || 100,
-      shield: p?.shield || 0,
-      boost: p?.boost || 0,
-      weapon: w,
-      uses: p?.uses ?? Infinity,
-      attackCharging: !!p?.attackCharging,
-      attackCharge: p?.attackCharge || 0,
-      crashed: !!p?.crashed,
-      dead: !!p?.dead,
-      eliminated: !!p?.eliminated,
-      crashTimer: p?.crashTimer || 0,
-      fury: this.furyTimer > 0,
-      furyTimer: this.furyTimer || 0,
-      tramo: Math.min(4, (this.tramo || 0) + 1),
-      splitFlash: this.splitFlash || 0,
-      drifting: !!p?.drifting,
-      driftTime: p?.driftTime || 0,
-      airborne: !!p?.airborne,
-      airTime: p?.airTime || 0,
-      airY: p?.airY || 0,
-      trickProgress: p?.trickProgress || 0,
-      trickDone: !!p?.trickDone,
-      rutaCoins: this.stats.rutaCoins || 0,
-      coinPickups: this.stats.coinPickups || 0,
-      finalSprint: !!this.finalSprint,
-      elimination: !!this.eliminationMode,
-      elimTimer: this.elimTimer || 0,
-      elimCount: this.elimCount || 0,
-      fuga: !!this.fugaMode,
-      fugaLives: this.fugaLives || 0,
-      fugaArrested: !!this.fugaArrested,
-      nemesis: this.nemesis ? {
-        name: this.nemesis.cfg.name, short: this.nemesis.cfg.name.split(' ')[0],
-        rank: this.nemesis.rank, dead: !!this.nemesis.dead, crashed: !!this.nemesis.crashed,
-        beaten: this._nemesisDownByPlayer || !!this.nemesis.dead,
-      } : null,
-    };
+    out.state = this.state;
+    out.route = this.route;
+    out.time = this.raceTime;
+    out.distance = p?.distance || 0;
+    out.raceDistance = this.raceDistance;
+    out.speed = Math.round((p?.speed || 0) * 3.6);
+    out.speedMs = p?.speed || 0;
+    out.x = p?.x || 0;
+    out.rank = p?.rank || 1;
+    out.total = this.racers.length;
+    out.hp = p?.hp || 0;
+    out.maxHp = p?.maxHp || 100;
+    out.shield = p?.shield || 0;
+    out.boost = p?.boost || 0;
+    out.weapon = w;
+    out.uses = p?.uses ?? Infinity;
+    out.attackCharging = !!p?.attackCharging;
+    out.attackCharge = p?.attackCharge || 0;
+    out.crashed = !!p?.crashed;
+    out.dead = !!p?.dead;
+    out.eliminated = !!p?.eliminated;
+    out.crashTimer = p?.crashTimer || 0;
+    out.fury = this.furyTimer > 0;
+    out.furyTimer = this.furyTimer || 0;
+    out.tramo = Math.min(4, (this.tramo || 0) + 1);
+    out.splitFlash = this.splitFlash || 0;
+    out.drifting = !!p?.drifting;
+    out.driftTime = p?.driftTime || 0;
+    out.airborne = !!p?.airborne;
+    out.airTime = p?.airTime || 0;
+    out.airY = p?.airY || 0;
+    out.trickProgress = p?.trickProgress || 0;
+    out.trickDone = !!p?.trickDone;
+    out.rutaCoins = this.stats.rutaCoins || 0;
+    out.coinPickups = this.stats.coinPickups || 0;
+    out.finalSprint = !!this.finalSprint;
+    out.elimination = !!this.eliminationMode;
+    out.elimTimer = this.elimTimer || 0;
+    out.elimCount = this.elimCount || 0;
+    out.fuga = !!this.fugaMode;
+    out.fugaLives = this.fugaLives || 0;
+    out.fugaArrested = !!this.fugaArrested;
+    if (this.nemesis) {
+      const nem = this._hudNemesis || (this._hudNemesis = {});
+      nem.name = this.nemesis.cfg.name;
+      nem.short = this.nemesis.cfg.name.split(' ')[0];
+      nem.rank = this.nemesis.rank;
+      nem.dead = !!this.nemesis.dead;
+      nem.crashed = !!this.nemesis.crashed;
+      nem.beaten = this._nemesisDownByPlayer || !!this.nemesis.dead;
+      out.nemesis = nem;
+    } else {
+      out.nemesis = null;
+    }
+    return out;
   }
 
   // Estado compacto para el HUD de cada jugador local (pantalla dividida)
