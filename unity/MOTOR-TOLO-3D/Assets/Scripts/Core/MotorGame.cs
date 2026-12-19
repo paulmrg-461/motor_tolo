@@ -3014,7 +3014,7 @@ namespace MotorTolo
                 cop.visual.root.gameObject.SetActive(true);
                 cop.visual.model.localRotation = Quaternion.identity;
             }
-            audio.Play("horn");
+            audio.Play("siren");
             voice.Say("¡Viene La Tomba! ¡Sacale ventaja!");
             ShowToast("🚨 ¡VIENE LA TOMBA!", "danger");
         }
@@ -3120,8 +3120,8 @@ namespace MotorTolo
             copSirenTimer -= dt;
             if (copSirenTimer <= 0f)
             {
-                copSirenTimer = 0.95f;
-                audio.Play("hornfar");
+                copSirenTimer = 0.9f;
+                audio.Play("siren");
             }
         }
 
@@ -3440,6 +3440,14 @@ namespace MotorTolo
                 Vector3 rlp = r.visual.riderRoot.localPosition;
                 rlp.y = Mathf.Max(0f, r.riderLift) * 0.14f;
                 r.visual.riderRoot.localPosition = rlp;
+            }
+            if (r.isCop && r.visual != null)
+            {
+                bool phaseA = ((int)(Time.time * 8f) & 1) == 0;
+                if (r.visual.copLightA != null && r.visual.copLightA.gameObject.activeSelf != phaseA)
+                    r.visual.copLightA.gameObject.SetActive(phaseA);
+                if (r.visual.copLightB != null && r.visual.copLightB.gameObject.activeSelf == phaseA)
+                    r.visual.copLightB.gameObject.SetActive(!phaseA);
             }
             if (r.hitFlash > 0f) r.hitFlash = Mathf.Max(0f, r.hitFlash - dt * 0.9f);
             r.worldPos.Set(cx + r.x, 1.15f, -r.distance);

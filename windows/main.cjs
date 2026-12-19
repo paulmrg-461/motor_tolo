@@ -20,6 +20,7 @@ app.commandLine.appendSwitch('ignore-gpu-blocklist');
 if (process.platform === 'win32') {
   app.commandLine.appendSwitch('force_high_performance_gpu');
   app.commandLine.appendSwitch('enable-gpu-rasterization');
+app.commandLine.appendSwitch('enable-zero-copy');
   app.commandLine.appendSwitch('use-angle', 'd3d11');
 } else {
   app.commandLine.appendSwitch('enable-gpu-rasterization');

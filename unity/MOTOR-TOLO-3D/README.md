@@ -90,7 +90,8 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   nitro, cambian de carril para buscar objetos, esquivan tráfico/baches/rivales y
   atacan a izquierda o derecha; rubber-band suave y dificultad por velocidad/agresión.
 - **La Tomba** (`Core/MotorGame.cs`): patrulla que aparece cuando sube el calor o
-  en Fuga Callejera, persigue, embiste, se puede tumbar a golpes y vuelve.
+  en Fuga Callejera, persigue, embiste, se puede tumbar a golpes y vuelve; lleva
+  balizas roja/azul intermitentes y sirena procedural propia.
 - **Modos**: Amistoso, **Eliminación Callejera** (cada 30 s vuela el último) y
   **Fuga Callejera** (3 vidas de fuga, La Tomba desde la largada, +120 monedas al
   escapar). *(Copa del Barrio y retos del Barrio quedan como siguiente iteración.)*

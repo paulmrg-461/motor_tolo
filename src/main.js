@@ -462,6 +462,7 @@ async function boot() {
     const rawDt = Math.max(0.001, (now - last) / 1000);
     const dt = Math.min(0.05, rawDt);
     last = now;
+    if (document.hidden) return;
     if (renderer.shadowMap.enabled) {
       shadowAcc += dt;
       const shadowEvery = lowQuality ? 1 / 20 : (game.state === 'menu' || game.state === 'paused' ? 1 / 10 : 1 / 30);

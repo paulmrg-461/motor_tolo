@@ -42,6 +42,7 @@ namespace MotorTolo
             clips["win"] = MakeChord("win", 1.2f, 392f, 494f, 587f, 0.28f);
             clips["lose"] = MakeChord("lose", 1.0f, 196f, 165f, 147f, 0.28f);
             clips["hornfar"] = MakeChord("hornfar", 0.4f, 131f, 165f, 196f, 0.18f);
+            clips["siren"] = MakeTone("siren", 620f, 880f, 0.55f, 0.34f, false, 0.02f, 0.22f);
             clips["fart"] = MakeTone("fart", 150f, 62f, 0.3f, 0.45f, true, 0.22f);
             clips["heal"] = MakeChord("heal", 0.4f, 523f, 659f, 784f, 0.22f);
             clips["thunder"] = MakeNoise("thunder", 0.9f, 0.5f, 160f);

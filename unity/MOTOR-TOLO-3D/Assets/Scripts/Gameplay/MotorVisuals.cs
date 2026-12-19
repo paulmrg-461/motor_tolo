@@ -21,6 +21,8 @@ namespace MotorTolo
         public Transform heldWeapon;
         public Transform neonDisc;
         public Transform shadow;
+        public Transform copLightA;
+        public Transform copLightB;
         public Renderer heldRenderer;
         public Color bikeColor;
         public Color accentColor;
@@ -225,6 +227,14 @@ namespace MotorTolo
             Prim(m, PrimitiveType.Sphere, "Farol", new Vector3(0f, 0.96f, 0.74f), new Vector3(0.28f, 0.24f, 0.2f), C(0xfff2c9), 0.1f, 0.6f);
             Prim(m, PrimitiveType.Cube, "LuzTrasera", new Vector3(0f, 0.8f, -1.0f), new Vector3(0.22f, 0.09f, 0.05f), C(0xff3b3b), 0f, 0.3f);
             Prim(m, PrimitiveType.Cylinder, "Escape", new Vector3(0.28f, 0.48f, -0.55f), new Vector3(0.12f, 0.5f, 0.12f), C(0x949ba6), 0.7f, 0.7f).transform.localRotation = Quaternion.Euler(80f, 0f, 0f);
+
+            if (cop)
+            {
+                v.copLightA = Prim(m, PrimitiveType.Cube, "CopLuzRoja", new Vector3(-0.26f, 1.14f, 0.42f),
+                    new Vector3(0.2f, 0.14f, 0.2f), C(0xff3b3b), 0.1f, 0.7f).transform;
+                v.copLightB = Prim(m, PrimitiveType.Cube, "CopLuzAzul", new Vector3(0.26f, 1.14f, 0.42f),
+                    new Vector3(0.2f, 0.14f, 0.2f), C(0x38bdf8), 0.1f, 0.7f).transform;
+            }
 
             // Piloto
             GameObject rgo = new GameObject("Rider");
