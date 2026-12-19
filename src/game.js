@@ -249,6 +249,17 @@ export class Game {
     this.riderWheelSpin = 0;
     this._tmpV = new THREE.Vector3();
     this._tmpV2 = new THREE.Vector3();
+    this._lanes = null;
+    this._lanesRoute = null;
+    this._lanesN = -1;
+    this._lanesHalf = -1;
+    this._lanesLeft = null;
+    this._lanesRight = null;
+    this._localRefs = { front: 0, back: 0, p1: 0 };
+    this._sortedBuf = [];
+    this._stopCtrl = { accel: false, brake: true, steer: 0, boost: false, punchLeft: false, punchRight: false, punchLeftHeld: false, punchRightHeld: false, horn: false, pause: false, mute: false, restart: false, confirm: false };
+    this._oneCtrlArr = [null];
+    this._spotOut = { x: 0, distance: 0 };
     this.prepareChallenges();
     this.audio.setVenueAmbience(this.route.id);
     this.applySettings();
@@ -661,12 +672,20 @@ export class Game {
   }
 
   laneCenters() {
-    const n = this.route.lanes;
-    const usable = (this.route.roadHalf - 1.85) * 2;
+    const route = this.route;
+    const n = route.lanes;
+    if (this._lanes && this._lanesRoute === route && this._lanesN === n && this._lanesHalf === route.roadHalf) return this._lanes;
+    const usable = (route.roadHalf - 1.85) * 2;
     const w = usable / n;
     const start = -(usable / 2) + w / 2;
     const arr = [];
     for (let i = 0; i < n; i++) arr.push(start + i * w);
+    this._lanes = arr;
+    this._lanesRoute = route;
+    this._lanesN = n;
+    this._lanesHalf = route.roadHalf;
+    this._lanesLeft = n >= 4 ? arr.slice(0, 2) : arr;
+    this._lanesRight = n >= 4 ? arr.slice(2) : arr;
     return arr;
   }
 
@@ -786,6 +805,7 @@ export class Game {
         boostTimer: rand(1, 5),
         attackTimer: rand(0.5, 2),
         aggro: 0.45 + Math.random() * 0.4,
+        out: { accel: false, brake: false, steer: 0, boost: false },
       },
       _worldPos: new THREE.Vector3(),
       stats: { hits: 0, kos: 0, pickups: 0 },
@@ -1083,15 +1103,19 @@ export class Game {
   }
 
   localDistances() {
+    const out = this._localRefs || (this._localRefs = { front: 0, back: 0, p1: 0 });
     const lp = this.localPlayers && this.localPlayers.length ? this.localPlayers : (this.player ? [this.player] : []);
-    if (!lp.length) return { front: 0, back: 0, p1: 0 };
+    if (!lp.length) { out.front = 0; out.back = 0; out.p1 = 0; return out; }
     let front = -Infinity, back = Infinity;
-    for (const r of lp) {
-      const d = r.distance || 0;
+    for (let i = 0; i < lp.length; i++) {
+      const d = lp[i].distance || 0;
       if (d > front) front = d;
       if (d < back) back = d;
     }
-    return { front, back, p1: this.player?.distance || 0 };
+    out.front = front;
+    out.back = back;
+    out.p1 = this.player?.distance || 0;
+    return out;
   }
 
   clearTraffic() {
@@ -1417,15 +1441,17 @@ export class Game {
     const refs = this.localDistances();
     const lanes = this.laneCenters();
     for (const line of this.coinLines) {
-      const allCollected = line.coins.every((c) => !c.active);
+      let allCollected = true;
+      for (let i = 0; i < line.coins.length; i++) { if (line.coins[i].active) { allCollected = false; break; } }
       if (this.state === 'race' && player && (allCollected || line.distance + line.count * 1.9 < refs.back - 25) && refs.front < this.raceDistance - 200) {
         line.distance = Math.min(this.raceDistance - 70, refs.front + rand(140, 420));
         line.x = lanes[randInt(0, lanes.length - 1)];
         line.pattern = randInt(0, 2);
-        for (const c of line.coins) { c.active = true; c.mesh.visible = true; }
+        for (let i = 0; i < line.coins.length; i++) { const c = line.coins[i]; c.active = true; c.mesh.visible = true; }
       }
-      for (const c of line.coins) {
-        if (!c.active) { c.mesh.visible = false; continue; }
+      for (let i = 0; i < line.coins.length; i++) {
+        const c = line.coins[i];
+        if (!c.active) { if (c.mesh.visible) c.mesh.visible = false; continue; }
         const dist = line.distance + c.k * 1.9;
         const patX = line.pattern === 0 ? 0 : Math.sin(c.k * 0.95) * 0.55;
         const x = clamp(line.x + patX, -(route.roadHalf - 1.25), route.roadHalf - 1.25);
@@ -1470,23 +1496,29 @@ export class Game {
 
   trafficSpot(baseDist, ignore = null, baseX = null, dir = 1) {
     const lanes = this.laneCenters();
-    const pool = baseX == null && lanes.length >= 4 ? (dir < 0 ? lanes.slice(0, 2) : lanes.slice(2)) : lanes;
+    const pool = baseX == null && lanes.length >= 4
+      ? (dir < 0 ? (this._lanesLeft || lanes.slice(0, 2)) : (this._lanesRight || lanes.slice(2)))
+      : lanes;
     const roadHalf = this.route.roadHalf;
     const hw = ignore?.halfW || 0.95, hl = ignore?.halfL || 2.25;
+    const out = this._spotOut || (this._spotOut = { x: 0, distance: 0 });
     for (let attempt = 0; attempt < 10; attempt++) {
       const lane = randInt(0, pool.length - 1);
       const x = clamp(baseX != null ? baseX : pool[lane] + rand(-0.28, 0.28), -(roadHalf - 1.25), roadHalf - 1.25);
       const d = baseDist + attempt * 16 + rand(-8, 8);
       let ok = true;
-      for (const o of this.traffic) {
+      for (let i = 0; i < this.traffic.length; i++) {
+        const o = this.traffic[i];
         if (!o.active || o === ignore) continue;
         const gapX = (o.halfW || 0.95) + hw + 0.5;
         const gapZ = (o.halfL || 2.25) + hl + 7.5;
         if (Math.abs(o.x - x) < gapX && Math.abs(o.distance - d) < gapZ) { ok = false; break; }
       }
-      if (ok) return { x, distance: d };
+      if (ok) { out.x = x; out.distance = d; return out; }
     }
-    return { x: baseX ?? pool[randInt(0, pool.length - 1)], distance: baseDist + 55 };
+    out.x = baseX ?? pool[randInt(0, pool.length - 1)];
+    out.distance = baseDist + 55;
+    return out;
   }
 
   spawnTraffic() {
@@ -2227,13 +2259,22 @@ export class Game {
       ctrls = Array.from({ length: localN }, (_, i) => ({ ...NO_INPUT, ...(this.debugControlsLocal[i] || {}) }));
     } else if (localN > 1 && !this.debugControls) {
       ctrls = this.input.pollLocal(localN);
+    } else if (this.debugControls) {
+      ctrls = [this.debugControls];
+      while (ctrls.length < localN) ctrls.push(NO_INPUT);
+    } else if (localN === 1) {
+      const one = this._oneCtrlArr || (this._oneCtrlArr = [null]);
+      one[0] = this.input.poll();
+      ctrls = one;
     } else {
-      const c0 = this.debugControls ? { ...this.debugControls } : this.input.poll();
-      ctrls = [c0, ...Array.from({ length: Math.max(0, localN - 1) }, () => ({ ...NO_INPUT }))];
+      const c0 = this.input.poll();
+      ctrls = [c0];
+      while (ctrls.length < localN) ctrls.push(NO_INPUT);
     }
-    while (ctrls.length < localN) ctrls.push({ ...NO_INPUT });
+    while (ctrls.length < localN) ctrls.push(NO_INPUT);
     const ctrl = ctrls[0];
-    const pausePressed = ctrls.some((c) => c && c.pause);
+    let pausePressed = false;
+    for (let i = 0; i < ctrls.length; i++) { const pc = ctrls[i]; if (pc && pc.pause) { pausePressed = true; break; } }
     if (this.autoAccel && !this.debugControls && !this.debugControlsLocal && this.state === 'race' && !ctrl.brake) ctrl.accel = true;
     if (this.netMode === 'client' && this.net) this.net.sendLocalControl?.(ctrl);
     if (ctrl.mute) {
@@ -2355,8 +2396,8 @@ export class Game {
 
   updateRace(dt, ctrls) {
     const route = this.route;
-    const ctrlList = Array.isArray(ctrls) ? ctrls : [ctrls];
-    const ctrlFor = (r) => ctrlList[r.localIdx] || NO_INPUT;
+    const ctrlList = ctrls;
+    const ctrlFor = (r) => (Array.isArray(ctrlList) ? (ctrlList[r.localIdx] || NO_INPUT) : ctrlList);
     this.furyTimer = Math.max(0, this.furyTimer - dt);
     this.splitFlash = Math.max(0, this.splitFlash - dt);
     // controles de todos los jugadores locales
@@ -2418,7 +2459,7 @@ export class Game {
         this.updateRacerVisual(r, dt);
         continue;
       } else if (r.isLocal) {
-        c = r.finished ? { ...NO_INPUT, brake: true } : ctrlFor(r);
+        c = r.finished ? this._stopCtrl : ctrlFor(r);
       } else if (this.netMode === 'host' && r.netControlled) {
         c = r._netAppliedCtrl || NO_INPUT;
       } else {
@@ -2721,16 +2762,22 @@ export class Game {
   }
 
   updateRanks() {
-    const sorted = this.racers.slice().sort((a, b) => {
-      if (a.finished && b.finished) return a.finishPlace - b.finishPlace;
-      if (a.finished) return -1;
-      if (b.finished) return 1;
-      if (a.dead && b.dead) return (a.finishPlace || 0) - (b.finishPlace || 0) || b.distance - a.distance;
-      if (a.dead) return 1;
-      if (b.dead) return -1;
-      return b.distance - a.distance;
-    });
-    sorted.forEach((r, i) => { r.rank = i + 1; });
+    const sorted = this._sortedBuf || (this._sortedBuf = []);
+    sorted.length = 0;
+    for (let i = 0; i < this.racers.length; i++) sorted.push(this.racers[i]);
+    if (!this._racerSort) {
+      this._racerSort = (a, b) => {
+        if (a.finished && b.finished) return a.finishPlace - b.finishPlace;
+        if (a.finished) return -1;
+        if (b.finished) return 1;
+        if (a.dead && b.dead) return (a.finishPlace || 0) - (b.finishPlace || 0) || b.distance - a.distance;
+        if (a.dead) return 1;
+        if (b.dead) return -1;
+        return b.distance - a.distance;
+      };
+    }
+    sorted.sort(this._racerSort);
+    for (let i = 0; i < sorted.length; i++) sorted[i].rank = i + 1;
     this.sortedRacers = sorted;
   }
 
@@ -2742,15 +2789,18 @@ export class Game {
     const lanes = this.laneCenters();
     const diff = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
     const ai = r.ai;
+    const out = ai.out || (ai.out = { accel: false, brake: false, steer: 0, boost: false });
     ai.laneTimer -= dt;
     ai.attackTimer -= dt;
     ai.boostTimer -= dt;
 
     if (r.finished) {
-      return { accel: false, brake: true, steer: 0 };
+      out.accel = false; out.brake = true; out.steer = 0; out.boost = false;
+      return out;
     }
     if (r.stunTimer > 0) {
-      return { accel: false, brake: false, steer: 0, boost: false };
+      out.accel = false; out.brake = false; out.steer = 0; out.boost = false;
+      return out;
     }
 
     // elegir carril objetivo: esquivar tráfico, buscar armas o adelantar
@@ -2761,7 +2811,8 @@ export class Game {
       const maxLane = lanes.length - 1;
       // buscar pickup cercano
       let bestPickup = null, bestPd = 70;
-      for (const p of this.pickups) {
+      for (let i = 0; i < this.pickups.length; i++) {
+        const p = this.pickups[i];
         if (!p.active) continue;
         const pd = p.distance - r.distance;
         if (pd > 10 && pd < bestPd) {
@@ -2794,7 +2845,8 @@ export class Game {
 
     // esquivar tráfico, baches y rivales lentos delante
     let danger = false;
-    for (const car of this.traffic) {
+    for (let i = 0; i < this.traffic.length; i++) {
+      const car = this.traffic[i];
       if (!car.active) continue;
       const dS = car.distance - r.distance;
       const halfW = car.halfW || 0.95, halfL = car.halfL || 2.25;
@@ -2802,14 +2854,16 @@ export class Game {
       if (dS > 2 && dS < look + halfL * 3 && Math.abs(car.x - r.x) < halfW + 1.05) { danger = true; break; }
     }
     if (!danger) {
-      for (const p of this.potholes) {
+      for (let i = 0; i < this.potholes.length; i++) {
+        const p = this.potholes[i];
         if (!p.active) continue;
         const dS = p.distance - r.distance;
         if (dS > 2 && dS < 28 && Math.abs(p.x - r.x) < p.radius + 1.0) { danger = true; break; }
       }
     }
     if (!danger) {
-      for (const o of this.racers) {
+      for (let i = 0; i < this.racers.length; i++) {
+        const o = this.racers[i];
         if (o === r || o.crashed) continue;
         const dS = o.distance - r.distance;
         if (dS > 1 && dS < 9 && Math.abs(o.x - r.x) < 1.7 && o.speed < r.speed - 1) { danger = true; break; }
@@ -2820,7 +2874,8 @@ export class Game {
       let bestI = 0, bestScore = -1e9;
       for (let i = 0; i < lanes.length; i++) {
         let score = -Math.abs(lanes[i] - r.x) * 0.3 + (Math.abs(lanes[i] - ai.targetX) < 1 ? 1 : 0);
-        for (const car of this.traffic) {
+        for (let j = 0; j < this.traffic.length; j++) {
+          const car = this.traffic[j];
           if (!car.active) continue;
           const dS = car.distance - r.distance;
           const halfW = car.halfW || 0.95, halfL = car.halfL || 2.25;
@@ -2829,12 +2884,14 @@ export class Game {
             if (Math.abs(car.x - lanes[i]) < halfW + 1.15) score -= 6;
           }
         }
-        for (const p of this.potholes) {
+        for (let j = 0; j < this.potholes.length; j++) {
+          const p = this.potholes[j];
           if (!p.active) continue;
           const dS = p.distance - r.distance;
           if (dS > 0.5 && dS < 30 && Math.abs(p.x - lanes[i]) < p.radius + 1.1) score -= 4;
         }
-        for (const o of this.racers) {
+        for (let j = 0; j < this.racers.length; j++) {
+          const o = this.racers[j];
           if (o === r || o.crashed) continue;
           const dS = o.distance - r.distance;
           if (dS > 0.5 && dS < 10 && Math.abs(o.x - lanes[i]) < 1.8) score -= 3;
@@ -2867,7 +2924,8 @@ export class Game {
     // agresión: golpear al que tenga al lado
     if (r.attackCd <= 0 && ai.attackTimer <= 0 && !danger) {
       let target = null, best = 1e9;
-      for (const o of this.racers) {
+      for (let i = 0; i < this.racers.length; i++) {
+        const o = this.racers[i];
         if (o === r || o.crashed || o.finished) continue;
         const dS = o.distance - r.distance;
         const dX = o.x - r.x;
@@ -2877,7 +2935,7 @@ export class Game {
         }
       }
       if (target) {
-        const aggroChance = r.isPlayer ? 1 : ai.aggro * (oChance(target, r));
+        const aggroChance = r.isPlayer ? 1 : ai.aggro * oChance(target, r);
         ai.attackTimer = rand(0.7, 1.6) / Math.max(0.3, diff.aiAggro);
         if (chance(Math.min(0.95, 0.35 + ai.aggro * 0.6))) {
           this.attemptAttack(r, target.x >= r.x ? 1 : -1);
@@ -2889,7 +2947,11 @@ export class Game {
 
     // acelerar: los líderes administran un poco si van muy adelante
     const accel = r.speed < r.baseMaxSpeed * diff.aiSpeed * 1.02 || r.boosting;
-    return { accel, brake: false, steer, boost: useBoost || behindBoost };
+    out.accel = accel;
+    out.brake = false;
+    out.steer = steer;
+    out.boost = useBoost || behindBoost;
+    return out;
   }
 
   // ---------------------------------------------------------
@@ -4281,27 +4343,32 @@ export class Game {
 
   // Estado compacto para el HUD de cada jugador local (pantalla dividida)
   getLocalHudStates() {
-    return (this.localPlayers && this.localPlayers.length ? this.localPlayers : (this.player ? [this.player] : [])).map((r) => {
+    const lp = this.localPlayers && this.localPlayers.length ? this.localPlayers : (this.player ? [this.player] : []);
+    const n = lp.length;
+    const out = this._localHudStates || (this._localHudStates = []);
+    if (out.length !== n) out.length = n;
+    for (let i = 0; i < n; i++) {
+      const r = lp[i];
       const w = WEAPONS[r.weapon] || WEAPONS.fists;
-      return {
-        localIdx: r.localIdx, name: r.cfg.full, short: r.cfg.name, isPlayer: r.isPlayer,
-        rank: r.rank || 1, total: this.racers.length,
-        speed: Math.round((r.speed || 0) * 3.6),
-        hp: r.hp || 0, maxHp: r.maxHp || 100, shield: r.shield || 0, boost: r.boost || 0,
-        weaponIcon: w.icon, weaponName: w.name, uses: r.uses ?? Infinity,
-        distance: r.distance || 0, raceDistance: this.raceDistance,
-        crashed: !!r.crashed, dead: !!r.dead, eliminated: !!r.eliminated, crashTimer: r.crashTimer || 0,
-        finished: !!r.finished, finishPlace: r.finishPlace || 0,
-        airborne: !!r.airborne, airTime: r.airTime || 0,
-        trickProgress: r.trickProgress || 0, trickDone: !!r.trickDone,
-        drifting: !!r.drifting, driftTime: r.driftTime || 0,
-        stun: (r.stunTimer || 0) > 0, boosting: !!r.boosting,
-        charging: !!r.attackCharging, charge: r.attackCharge || 0,
-        fury: r.isLocal && this.hasFury(r) && !r.crashed,
-        furyTimer: r.isPlayer ? (this.furyTimer || 0) : (r.furyTimer || 0),
-        combo: r.isPlayer ? (this.combo || 0) : (r.combo || 0),
-      };
-    });
+      const st = out[i] || (out[i] = {});
+      st.localIdx = r.localIdx; st.name = r.cfg.full; st.short = r.cfg.name; st.isPlayer = r.isPlayer;
+      st.rank = r.rank || 1; st.total = this.racers.length;
+      st.speed = Math.round((r.speed || 0) * 3.6);
+      st.hp = r.hp || 0; st.maxHp = r.maxHp || 100; st.shield = r.shield || 0; st.boost = r.boost || 0;
+      st.weaponIcon = w.icon; st.weaponName = w.name; st.uses = r.uses ?? Infinity;
+      st.distance = r.distance || 0; st.raceDistance = this.raceDistance;
+      st.crashed = !!r.crashed; st.dead = !!r.dead; st.eliminated = !!r.eliminated; st.crashTimer = r.crashTimer || 0;
+      st.finished = !!r.finished; st.finishPlace = r.finishPlace || 0;
+      st.airborne = !!r.airborne; st.airTime = r.airTime || 0;
+      st.trickProgress = r.trickProgress || 0; st.trickDone = !!r.trickDone;
+      st.drifting = !!r.drifting; st.driftTime = r.driftTime || 0;
+      st.stun = (r.stunTimer || 0) > 0; st.boosting = !!r.boosting;
+      st.charging = !!r.attackCharging; st.charge = r.attackCharge || 0;
+      st.fury = r.isLocal && this.hasFury(r) && !r.crashed;
+      st.furyTimer = r.isPlayer ? (this.furyTimer || 0) : (r.furyTimer || 0);
+      st.combo = r.isPlayer ? (this.combo || 0) : (r.combo || 0);
+    }
+    return out;
   }
 }
 

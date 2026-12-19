@@ -27,6 +27,26 @@ namespace MotorTolo
         private GUIStyle lResultTitle, lResultSub, lBoard;
         private bool stylesReady;
 
+        // Cache del HUD (se refresca a 20 Hz; evita concatenar strings y escribir
+        // en IMGUI en cada evento/frame).
+        private float hudAccum;
+        private bool hudReady;
+        private string lastState = "";
+        private string cName = "", cRoute = "", cTime = "", cPos = "", cMode = "", cCoins = "";
+        private string cHpText = "", cNitroText = "", cWeapon = "", cFooter = "", cProgLabel = "";
+        private string cSpeed = "", cSpeedUnit = "", cFuryText = "", cComboText = "";
+        private float cHpRatio = 1f, cShieldRatio, cNitroRatio = 1f, cProg;
+        private bool cModeDanger, cBoosting, cCrashed, cShowFury, cShowCombo;
+        private readonly string[] sName = new string[4];
+        private readonly string[] sPos = new string[4];
+        private readonly string[] sWeapon = new string[4];
+        private readonly string[] sFooter = new string[4];
+        private readonly string[] sHpText = new string[4];
+        private readonly float[] sHp = new float[4];
+        private readonly float[] sShield = new float[4];
+        private readonly float[] sNitro = new float[4];
+        private readonly float[] sProg = new float[4];
+
         private void Awake()
         {
             texWhite = MakeTex(Color.white);
@@ -153,6 +173,79 @@ namespace MotorTolo
             GUI.Label(r, text, style);
         }
 
+        private void Update()
+        {
+            MotorGame g = MotorGame.Instance;
+            if (g == null) return;
+            if (g.state != lastState)
+            {
+                lastState = g.state;
+                hudReady = false;
+                hudAccum = 0f;
+            }
+            if (g.state == "race" || g.state == "countdown" || g.state == "finished")
+            {
+                hudAccum += Time.unscaledDeltaTime;
+                if (!hudReady || hudAccum >= 0.05f)
+                {
+                    hudAccum = 0f;
+                    hudReady = true;
+                    RefreshHudCache(g);
+                }
+            }
+        }
+
+        private void RefreshHudCache(MotorGame g)
+        {
+            MotorRacer p = g.player;
+            if (p == null) return;
+            cProg = g.f4Progress(p.distance);
+            cProgLabel = g.Route.name + " · " + MotorMath.FormatTime(g.raceTime) + " · " + (cProg * 100f).ToString("0") + "%";
+            int count = Mathf.Min(4, g.localPlayers.Count);
+            for (int i = 0; i < count; i++)
+            {
+                MotorRacer lp = g.localPlayers[i];
+                sName[i] = "P" + (i + 1) + " · " + lp.cfg.name;
+                sPos[i] = lp.rank + "° / " + g.racers.Count;
+                sHp[i] = Mathf.Clamp01((float)lp.hp / Mathf.Max(1, lp.maxHp));
+                sShield[i] = Mathf.Clamp01(lp.shield / 35f);
+                sNitro[i] = Mathf.Clamp01(lp.boost / 100f);
+                WeaponInfo wi = null;
+                if (lp.weapon != "fists") WeaponInfoFor(lp.weapon, out wi);
+                sWeapon[i] = wi != null ? wi.icon + " " + wi.name + (lp.uses >= 0 ? " x" + lp.uses : "") : "👊 PUÑOS";
+                sFooter[i] = "VEL " + Mathf.RoundToInt(lp.speed * 3.6f) + " KM/H · " + (lp.distance / 1000f).ToString("0.00") + " KM";
+                sHpText[i] = "VIDA " + lp.hp + "/" + lp.maxHp;
+                sProg[i] = g.f4Progress(lp.distance);
+            }
+            if (count > 1) return;
+
+            cTime = MotorMath.FormatTime(g.raceTime);
+            cPos = p.rank + "° / " + g.racers.Count;
+            cName = p.cfg.full.ToUpper();
+            cRoute = g.Route.name + " · " + g.Difficulty().label + (g.InFuga ? " · 🚔 FUGA" : g.InElimination ? " · 💀 ELIMINACIÓN" : "");
+            if (g.InFuga) cMode = "🚔 FUGA · " + g.fugaLives + "/3 VIDAS";
+            else if (g.InElimination) cMode = "💀 ELIMINA EN " + Mathf.Max(0f, g.elimTimer).ToString("0") + "s";
+            else if (g.cop != null && g.cop.active) cMode = "🚨 ¡LA TOMBA TE PERSIGUE!";
+            else cMode = "META: " + (g.Route.length / 1000f).ToString("0.0") + " KM";
+            cModeDanger = g.InFuga || g.InElimination || (g.cop != null && g.cop.active);
+            cCoins = "🪙 " + g.stats.rutaCoins;
+            cHpRatio = sHp[0];
+            cShieldRatio = sShield[0];
+            cNitroRatio = sNitro[0];
+            cHpText = "VIDA " + p.hp + "/" + p.maxHp;
+            cNitroText = "NITRO " + Mathf.RoundToInt(p.boost) + "%";
+            cWeapon = "ARMA: " + sWeapon[0] + (p.weapon != "fists" && p.uses >= 0 ? " · " + p.uses + " USOS" : " · SIEMPRE");
+            cFooter = "VEL MAX " + Mathf.RoundToInt(p.speed * 3.6f) + " KM/H · K.O. " + p.kos + " · RECORRIDO " + (p.distance / 1000f).ToString("0.00") + " KM";
+            cSpeed = Mathf.RoundToInt(p.speed * 3.6f).ToString();
+            cSpeedUnit = p.boosting ? "KM/H · ¡NITRO!" : "KM/H";
+            cBoosting = p.boosting;
+            cCrashed = p.crashed;
+            cShowFury = g.furyTimer > 0f;
+            cFuryText = "🔥 FURIA " + g.furyTimer.ToString("0.0") + "s";
+            cShowCombo = !cShowFury && g.combo >= 2f;
+            cComboText = "x" + ((int)g.combo) + " RACHA CALLEJERA";
+        }
+
         private void OnGUI()
         {
             MotorGame g = MotorGame.Instance;
@@ -162,6 +255,20 @@ namespace MotorTolo
             float sy = Screen.height / 1080f;
             Matrix4x4 old = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(sx, sy, 1f));
+
+            Event ev = Event.current;
+            bool repaint = ev == null || ev.type == EventType.Repaint;
+            bool hudOnly = g.state == "race" || g.state == "countdown" ||
+                           (g.state == "finished" && !(g.resultShown && g.results.valid));
+            if (hudOnly && !repaint)
+            {
+                GUI.matrix = old;
+                return;
+            }
+            if (g.state == "race" || g.state == "countdown" || g.state == "finished")
+            {
+                if (!hudReady) { hudReady = true; RefreshHudCache(g); }
+            }
 
             if (g.state == "menu") DrawMenu(g);
             else
@@ -370,82 +477,66 @@ namespace MotorTolo
         {
             // Panel superior izquierdo
             Box(new Rect(18f, 18f, 540f, 112f), new Color(0.03f, 0.045f, 0.09f, 0.76f));
-            L(new Rect(34f, 24f, 510f, 26f), g.Route.name + " · " + g.Difficulty().label + (g.InFuga ? " · 🚔 FUGA" : g.InElimination ? " · 💀 ELIMINACIÓN" : ""), lHudSmall);
-            L(new Rect(34f, 50f, 250f, 40f), MotorMath.FormatTime(g.raceTime), lHudMid);
-            L(new Rect(300f, 50f, 244f, 40f), p.rank + "° / " + g.racers.Count, lHudRightBig);
-            string modeLine = "";
-            if (g.InFuga) modeLine = "🚔 FUGA · " + g.fugaLives + "/3 VIDAS";
-            else if (g.InElimination) modeLine = "💀 ELIMINA EN " + Mathf.Max(0f, g.elimTimer).ToString("0") + "s";
-            else if (g.cop != null && g.cop.active) modeLine = "🚨 ¡LA TOMBA TE PERSIGUE!";
-            else modeLine = "META: " + (g.Route.length / 1000f).ToString("0.0") + " KM";
-            L(new Rect(34f, 92f, 510f, 26f), modeLine, g.InFuga || g.InElimination || (g.cop != null && g.cop.active) ? lRed : lSmall);
+            L(new Rect(34f, 24f, 510f, 26f), cRoute, lHudSmall);
+            L(new Rect(34f, 50f, 250f, 40f), cTime, lHudMid);
+            L(new Rect(300f, 50f, 244f, 40f), cPos, lHudRightBig);
+            L(new Rect(34f, 92f, 510f, 26f), cMode, cModeDanger ? lRed : lSmall);
 
             // Monedas de ruta
             Box(new Rect(1698f, 18f, 204f, 54f), new Color(0.03f, 0.045f, 0.09f, 0.76f));
-            L(new Rect(1708f, 26f, 184f, 36f), "🪙 " + g.stats.rutaCoins, lGold);
+            L(new Rect(1708f, 26f, 184f, 36f), cCoins, lGold);
 
             // Panel inferior izquierdo: vida, nitro, arma
             Box(new Rect(18f, 892f, 660f, 170f), new Color(0.03f, 0.045f, 0.09f, 0.82f));
-            L(new Rect(34f, 898f, 400f, 30f), p.cfg.full.ToUpper(), lHudMid);
-            if (g.furyTimer > 0f) L(new Rect(430f, 898f, 230f, 30f), "🔥 FURIA " + g.furyTimer.ToString("0.0") + "s", lRed);
-            else if (g.combo >= 2f) L(new Rect(430f, 898f, 230f, 30f), "x" + ((int)g.combo) + " RACHA CALLEJERA", lCyan);
+            L(new Rect(34f, 898f, 400f, 30f), cName, lHudMid);
+            if (cShowFury) L(new Rect(430f, 898f, 230f, 30f), cFuryText, lRed);
+            else if (cShowCombo) L(new Rect(430f, 898f, 230f, 30f), cComboText, lCyan);
             // Vida
-            float hpRatio = Mathf.Clamp01((float)p.hp / Mathf.Max(1, p.maxHp));
             Fill(new Rect(34f, 938f, 420f, 22f), new Color(0.12f, 0.14f, 0.2f, 1f));
-            Fill(new Rect(34f, 938f, 420f * hpRatio, 22f), hpRatio > 0.55f ? new Color(0.29f, 0.89f, 0.48f, 1f) : hpRatio > 0.28f ? new Color(1f, 0.82f, 0.25f, 1f) : new Color(1f, 0.33f, 0.27f, 1f));
-            L(new Rect(42f, 938f, 240f, 22f), "VIDA " + p.hp + "/" + p.maxHp, lHudSmall);
-            if (p.shield > 0f)
+            Fill(new Rect(34f, 938f, 420f * cHpRatio, 22f), cHpRatio > 0.55f ? new Color(0.29f, 0.89f, 0.48f, 1f) : cHpRatio > 0.28f ? new Color(1f, 0.82f, 0.25f, 1f) : new Color(1f, 0.33f, 0.27f, 1f));
+            L(new Rect(42f, 938f, 240f, 22f), cHpText, lHudSmall);
+            if (cShieldRatio > 0f)
             {
-                float sr = Mathf.Clamp01(p.shield / 35f);
                 Fill(new Rect(34f, 964f, 420f, 8f), new Color(0.12f, 0.14f, 0.2f, 1f));
-                Fill(new Rect(34f, 964f, 420f * sr, 8f), new Color(0.4f, 0.85f, 1f, 1f));
+                Fill(new Rect(34f, 964f, 420f * cShieldRatio, 8f), new Color(0.4f, 0.85f, 1f, 1f));
             }
             // Nitro
-            float nitroRatio = Mathf.Clamp01(p.boost / 100f);
             Fill(new Rect(470f, 938f, 190f, 22f), new Color(0.12f, 0.14f, 0.2f, 1f));
-            Fill(new Rect(470f, 938f, 190f * nitroRatio, 22f), p.boosting ? new Color(0.45f, 0.95f, 1f, 1f) : new Color(0.25f, 0.6f, 0.95f, 1f));
-            L(new Rect(476f, 938f, 180f, 22f), "NITRO " + Mathf.RoundToInt(p.boost) + "%", lTiny);
+            Fill(new Rect(470f, 938f, 190f * cNitroRatio, 22f), cBoosting ? new Color(0.45f, 0.95f, 1f, 1f) : new Color(0.25f, 0.6f, 0.95f, 1f));
+            L(new Rect(476f, 938f, 180f, 22f), cNitroText, lTiny);
 
             // Arma
-            WeaponInfo w = null;
-            if (p.weapon != "fists") WeaponInfoFor(p.weapon, out w);
-            string wname = w != null ? w.name.ToUpper() : "PUÑOS";
-            string wuses = p.weapon != "fists" && p.uses >= 0 ? " · " + p.uses + " USOS" : " · SIEMPRE";
-            string wicon = w != null ? w.icon + " " : "👊 ";
-            L(new Rect(34f, 986f, 640f, 28f), "ARMA: " + wicon + wname + wuses, lWhiteCenter);
-            L(new Rect(34f, 1018f, 640f, 26f), "VEL MAX " + Mathf.RoundToInt(p.speed * 3.6f) + " KM/H · K.O. " + p.kos + " · RECORRIDO " + (p.distance / 1000f).ToString("0.00") + " KM", lTiny);
+            L(new Rect(34f, 986f, 640f, 28f), cWeapon, lWhiteCenter);
+            L(new Rect(34f, 1018f, 640f, 26f), cFooter, lTiny);
 
             // Velocimetro
             Box(new Rect(1566f, 862f, 336f, 200f), new Color(0.03f, 0.045f, 0.09f, 0.82f));
-            lHudBig.normal.textColor = p.boosting ? new Color(0.45f, 0.92f, 1f, 1f) : p.crashed ? new Color(1f, 0.45f, 0.38f, 1f) : new Color(1f, 0.85f, 0.3f, 1f);
-            L(new Rect(1580f, 874f, 306f, 100f), Mathf.RoundToInt(p.speed * 3.6f).ToString(), lHudBig);
-            L(new Rect(1640f, 976f, 246f, 30f), p.boosting ? "KM/H · ¡NITRO!" : "KM/H", lHudRightBig);
+            lHudBig.normal.textColor = cBoosting ? new Color(0.45f, 0.92f, 1f, 1f) : cCrashed ? new Color(1f, 0.45f, 0.38f, 1f) : new Color(1f, 0.85f, 0.3f, 1f);
+            L(new Rect(1580f, 874f, 306f, 100f), cSpeed, lHudBig);
+            L(new Rect(1640f, 976f, 246f, 30f), cSpeedUnit, lHudRightBig);
             Fill(new Rect(1586f, 1018f, 296f, 14f), new Color(0.12f, 0.14f, 0.2f, 1f));
-            Fill(new Rect(1586f, 1018f, 296f * nitroRatio, 14f), p.boosting ? new Color(0.45f, 0.95f, 1f, 1f) : new Color(0.3f, 0.7f, 0.98f, 1f));
+            Fill(new Rect(1586f, 1018f, 296f * cNitroRatio, 14f), cBoosting ? new Color(0.45f, 0.95f, 1f, 1f) : new Color(0.3f, 0.7f, 0.98f, 1f));
         }
 
         private void DrawSplitHud(MotorGame g, MotorRacer p, int idx, int count)
         {
+            if (idx < 0 || idx >= 4) return;
             Rect vp = ViewportRect(idx, count);
             // Panel compacto en la esquina inferior izquierda de cada viewport
             float x = vp.x + 12f;
             float y = vp.yMax - 148f;
             float w = Mathf.Min(480f, vp.width - 24f);
             Box(new Rect(x, y, w, 136f), new Color(0.03f, 0.045f, 0.09f, 0.78f));
-            L(new Rect(x + 12f, y + 6f, w - 240f, 28f), "P" + (idx + 1) + " · " + p.cfg.name, lHudMid);
-            L(new Rect(x + w - 190f, y + 6f, 178f, 28f), p.rank + "° / " + g.racers.Count, lHudRightBig);
-            float hpRatio = Mathf.Clamp01((float)p.hp / Mathf.Max(1, p.maxHp));
+            L(new Rect(x + 12f, y + 6f, w - 240f, 28f), sName[idx] ?? "", lHudMid);
+            L(new Rect(x + w - 190f, y + 6f, 178f, 28f), sPos[idx] ?? "", lHudRightBig);
+            float hpRatio = sHp[idx];
             Fill(new Rect(x + 12f, y + 40f, w - 24f, 18f), new Color(0.12f, 0.14f, 0.2f, 1f));
             Fill(new Rect(x + 12f, y + 40f, (w - 24f) * hpRatio, 18f), hpRatio > 0.55f ? new Color(0.29f, 0.89f, 0.48f, 1f) : hpRatio > 0.28f ? new Color(1f, 0.82f, 0.25f, 1f) : new Color(1f, 0.33f, 0.27f, 1f));
-            L(new Rect(x + 18f, y + 40f, 200f, 18f), "VIDA " + p.hp + "/" + p.maxHp, lTiny);
-            float nitroRatio = Mathf.Clamp01(p.boost / 100f);
+            L(new Rect(x + 18f, y + 40f, 200f, 18f), sHpText[idx] ?? "", lTiny);
             Fill(new Rect(x + 12f, y + 64f, w - 24f, 12f), new Color(0.12f, 0.14f, 0.2f, 1f));
-            Fill(new Rect(x + 12f, y + 64f, (w - 24f) * nitroRatio, 12f), p.boosting ? new Color(0.45f, 0.95f, 1f, 1f) : new Color(0.25f, 0.6f, 0.95f, 1f));
-            WeaponInfo wi = null;
-            if (p.weapon != "fists") WeaponInfoFor(p.weapon, out wi);
-            string wtext = wi != null ? wi.icon + " " + wi.name + (p.uses >= 0 ? " x" + p.uses : "") : "👊 PUÑOS";
-            L(new Rect(x + 12f, y + 82f, w - 24f, 24f), wtext, lSmall);
-            L(new Rect(x + 12f, y + 106f, w - 24f, 24f), "VEL " + Mathf.RoundToInt(p.speed * 3.6f) + " KM/H · " + (p.distance / 1000f).ToString("0.00") + " KM", lTiny);
+            Fill(new Rect(x + 12f, y + 64f, (w - 24f) * sNitro[idx], 12f), p.boosting ? new Color(0.45f, 0.95f, 1f, 1f) : new Color(0.25f, 0.6f, 0.95f, 1f));
+            L(new Rect(x + 12f, y + 82f, w - 24f, 24f), sWeapon[idx] ?? "", lSmall);
+            L(new Rect(x + 12f, y + 106f, w - 24f, 24f), sFooter[idx] ?? "", lTiny);
         }
 
         private void DrawProgressBar(MotorGame g)
@@ -456,15 +547,11 @@ namespace MotorTolo
             float w = 720f;
             if (g.localPlayers.Count > 1) { x = 500f; w = 920f; }
             Fill(new Rect(x, y, w, 16f), new Color(0.08f, 0.1f, 0.16f, 0.85f));
-            float prog = Mathf.Clamp01(g.f4Progress(g.player.distance));
-            Fill(new Rect(x, y, w * prog, 16f), new Color(1f, 0.82f, 0.25f, 0.95f));
-            for (int i = 0; i < g.localPlayers.Count; i++)
-            {
-                MotorRacer lp = g.localPlayers[i];
-                float pp = Mathf.Clamp01(g.f4Progress(lp.distance));
-                Fill(new Rect(x + w * pp - 3f, y - 4f, 6f, 24f), LocalColor(i));
-            }
-            L(new Rect(x, y + 18f, w, 20f), g.Route.name + " · " + MotorMath.FormatTime(g.raceTime) + " · " + (prog * 100f).ToString("0") + "%", lCenterSmall);
+            Fill(new Rect(x, y, w * cProg, 16f), new Color(1f, 0.82f, 0.25f, 0.95f));
+            int n = Mathf.Min(4, g.localPlayers.Count);
+            for (int i = 0; i < n; i++)
+                Fill(new Rect(x + w * sProg[i] - 3f, y - 4f, 6f, 24f), LocalColor(i));
+            L(new Rect(x, y + 18f, w, 20f), cProgLabel, lCenterSmall);
         }
 
         private static Color LocalColor(int idx)

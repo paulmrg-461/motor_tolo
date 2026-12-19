@@ -15,6 +15,18 @@ import { NET_PORT_DEFAULT } from './net.js';
 const $ = (id) => document.getElementById(id);
 const hexCss = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0').slice(-6);
 const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function setText(el, text) {
+  if (el && el.textContent !== text) el.textContent = text;
+}
+function setWidth(el, pct) {
+  if (el && el._w !== pct) { el._w = pct; el.style.width = pct; }
+}
+function setColor(el, color) {
+  if (el && el._c !== color) { el._c = color; el.style.color = color; }
+}
+function setBg(el, bg) {
+  if (el && el._bg !== bg) { el._bg = bg; el.style.background = bg; }
+}
 
 export function formatTime(sec) {
   sec = Math.max(0, sec || 0);
@@ -44,8 +56,14 @@ export class UI {
     this.hudAccum = 0;
     this.boardAccum = 0;
     this.progressAccum = 0;
+    this.splitAccum = 0;
+    this._forceSplit = true;
+    this._splitApplied = null;
     this._forceHud = true;
     this._lastLeaderKey = '';
+    this._lastProgressKey = '';
+    this._lastFinalSprint = null;
+    this._lastFury = null;
     this._countdownTimer = null;
     this._toastTimers = [];
     this._hurtTimer = null;
@@ -619,7 +637,11 @@ export class UI {
 
   syncSplitMode(game) {
     const split = (game.localPlayers?.length || 1) > 1 && game.state !== 'menu';
+    if (this._splitApplied === split) return;
+    this._splitApplied = split;
     this.splitActive = split;
+    this.splitAccum = 0;
+    this._forceSplit = true;
     document.body.classList.toggle('split-race', split);
     if (this.el.splitHud) this.el.splitHud.classList.toggle('hidden', !split);
     const dmg = $('dmgLayer');
@@ -642,6 +664,18 @@ export class UI {
       </div>`;
     }).join('');
     this._splitCells = [...this.el.splitHud.querySelectorAll('[data-split-cell]')];
+    this._splitRefs = this._splitCells.map((el) => ({
+      el,
+      name: el.querySelector('.split-name'),
+      pos: el.querySelector('.split-pos'),
+      hp: el.querySelector('.split-hp'),
+      shield: el.querySelector('.split-shield'),
+      nitro: el.querySelector('.split-nitro'),
+      speed: el.querySelector('.split-speed'),
+      weapon: el.querySelector('.split-weapon'),
+      prog: el.querySelector('.split-prog i'),
+      alert: el.querySelector('.split-alert'),
+    }));
     this._splitCount = layout.length;
   }
 
@@ -650,22 +684,23 @@ export class UI {
     const states = game.getLocalHudStates ? game.getLocalHudStates() : [];
     const n = states.length;
     if (n <= 1) return;
-    if (this._splitCount !== n || this._splitCells.length !== n) this.buildSplitHud(game);
-    for (let i = 0; i < Math.min(n, this._splitCells.length); i++) {
-      const el = this._splitCells[i], st = states[i];
-      if (!el || !st) continue;
-      el.querySelector('.split-name').textContent = st.name;
-      el.querySelector('.split-pos').textContent = `${st.rank}°/${st.total}`;
+    if (this._splitCount !== n || !this._splitRefs || this._splitRefs.length !== n) this.buildSplitHud(game);
+    const refs = this._splitRefs;
+    for (let i = 0; i < Math.min(n, refs.length); i++) {
+      const c = refs[i], st = states[i];
+      if (!c || !st) continue;
+      setText(c.name, st.name);
+      setText(c.pos, `${st.rank}°/${st.total}`);
       const hpPct = Math.max(0, Math.min(100, (st.hp / Math.max(1, st.maxHp)) * 100));
       const shPct = Math.max(0, Math.min(100, (st.shield / 35) * 100));
-      el.querySelector('.split-hp').style.width = `${hpPct}%`;
-      el.querySelector('.split-hp').style.background = hpPct > 55 ? 'linear-gradient(90deg,#49e37a,#a6f25a)' : hpPct > 28 ? 'linear-gradient(90deg,#ffd23f,#ffb347)' : 'linear-gradient(90deg,#ff5545,#ff8a5c)';
-      el.querySelector('.split-shield').style.width = `${shPct}%`;
-      el.querySelector('.split-nitro').style.width = `${Math.max(0, Math.min(100, st.boost))}%`;
-      el.querySelector('.split-speed').textContent = String(st.speed);
-      el.querySelector('.split-weapon').textContent = `${st.weaponIcon} ${st.weaponName}${Number.isFinite(st.uses) ? ' ×' + st.uses : ''}`;
+      setWidth(c.hp, `${hpPct}%`);
+      setBg(c.hp, hpPct > 55 ? 'linear-gradient(90deg,#49e37a,#a6f25a)' : hpPct > 28 ? 'linear-gradient(90deg,#ffd23f,#ffb347)' : 'linear-gradient(90deg,#ff5545,#ff8a5c)');
+      setWidth(c.shield, `${shPct}%`);
+      setWidth(c.nitro, `${Math.max(0, Math.min(100, st.boost))}%`);
+      setText(c.speed, String(st.speed));
+      setText(c.weapon, `${st.weaponIcon} ${st.weaponName}${Number.isFinite(st.uses) ? ' ×' + st.uses : ''}`);
       const prog = Math.max(0, Math.min(100, (st.distance / Math.max(1, st.raceDistance)) * 100));
-      el.querySelector('.split-prog i').style.width = `${prog.toFixed(1)}%`;
+      setWidth(c.prog, `${prog.toFixed(1)}%`);
       let alert = '';
       if (st.dead || st.eliminated) alert = '☠ ELIMINADO';
       else if (st.finished) alert = `🏁 META ${st.finishPlace ? st.finishPlace + '°' : ''}`;
@@ -677,14 +712,13 @@ export class UI {
       else if (st.fury) alert = `🔥 FURIA ${st.furyTimer.toFixed(1)}s`;
       else if (st.combo >= 2) alert = `x${st.combo} RACHA`;
       else if (st.boosting) alert = '🔥 NITRO';
-      const al = el.querySelector('.split-alert');
-      al.textContent = alert;
-      al.classList.toggle('show', !!alert);
-      el.classList.toggle('dead', !!(st.dead || st.eliminated));
-      el.classList.toggle('finished', !!st.finished);
-      el.classList.toggle('crashed', !!st.crashed && !st.finished && !st.dead);
-      el.classList.toggle('boosting', !!st.boosting);
-      el.classList.toggle('fury', !!st.fury);
+      setText(c.alert, alert);
+      c.alert.classList.toggle('show', !!alert);
+      c.el.classList.toggle('dead', !!(st.dead || st.eliminated));
+      c.el.classList.toggle('finished', !!st.finished);
+      c.el.classList.toggle('crashed', !!st.crashed && !st.finished && !st.dead);
+      c.el.classList.toggle('boosting', !!st.boosting);
+      c.el.classList.toggle('fury', !!st.fury);
     }
   }
 
@@ -1525,7 +1559,14 @@ export class UI {
   // ---------------------------------------------------------
   update(dt, game) {
     this.syncSplitMode(game);
-    if (this.splitActive) this.updateSplitHUD(game);
+    if (this.splitActive) {
+      this.splitAccum += dt;
+      if (this._forceSplit || this.splitAccum >= 0.05) {
+        this._forceSplit = false;
+        this.splitAccum = 0;
+        this.updateSplitHUD(game);
+      }
+    }
     // subtítulos encolados
     if (this.isRacing) {
       if (game.records.settings?.subtitles === false) {
@@ -1569,72 +1610,73 @@ export class UI {
     this.hudState = h;
     if (h.state === 'menu' || h.state === 'paused') return;
     const p = game.player;
-    this.el.speedNum.textContent = String(h.speed);
-    this.el.hudPos.textContent = `${h.rank}°/${h.total}`;
+    setText(this.el.speedNum, String(h.speed));
+    setText(this.el.hudPos, `${h.rank}°/${h.total}`);
     const heat = game.heat || 0;
     const copActive = !!(game.cop && game.cop.active && !game.cop.crashed);
     if (this.el.hudHeat) {
       if (heat > 0 || (game.cop && game.cop.active)) {
         this.el.hudHeat.classList.remove('hidden');
         this.el.hudHeat.classList.toggle('active', copActive);
-        this.el.hudHeat.textContent = copActive
+        setText(this.el.hudHeat, copActive
           ? `🚨 TOMBA · ${'★'.repeat(Math.max(1, heat))}`
-          : `🚨 ${heat} AVISO${heat > 1 ? 'S' : ''}`;
+          : `🚨 ${heat} AVISO${heat > 1 ? 'S' : ''}`);
       } else {
         this.el.hudHeat.classList.add('hidden');
         this.el.hudHeat.classList.remove('active');
       }
     }
-    this.el.hudTime.textContent = formatTime(game.raceTime);
+    setText(this.el.hudTime, formatTime(game.raceTime));
     if (this.el.hudElim) {
       const showElim = !!h.elimination && (h.state === 'race' || h.state === 'countdown');
       this.el.hudElim.classList.toggle('hidden', !showElim);
       this.el.hudElim.classList.toggle('urgent', showElim && h.state === 'race' && (h.elimTimer || 0) <= 5);
-      if (showElim) this.el.hudElim.textContent = `💀 ELIMINA ${Math.max(0, h.elimTimer || 0).toFixed(0)}s`;
+      if (showElim) setText(this.el.hudElim, `💀 ELIMINA ${Math.max(0, h.elimTimer || 0).toFixed(0)}s`);
     }
     if (this.el.hudFuga) {
       const showFuga = !!h.fuga && (h.state === 'race' || h.state === 'countdown');
       this.el.hudFuga.classList.toggle('hidden', !showFuga);
-      if (showFuga) this.el.hudFuga.textContent = `🚔 FUGA · ${Math.max(0, h.fugaLives || 0)}/3`;
+      if (showFuga) setText(this.el.hudFuga, `🚔 FUGA · ${Math.max(0, h.fugaLives || 0)}/3`);
     }
-    this.el.hudRoute.textContent = `${h.route.name} · ${DIFFICULTIES[game.difficulty].label} · T${h.tramo || 1}/4${h.finalSprint ? ' · 🔥 SPRINT' : ''}`;
+    setText(this.el.hudRoute, `${h.route.name} · ${DIFFICULTIES[game.difficulty].label} · T${h.tramo || 1}/4${h.finalSprint ? ' · 🔥 SPRINT' : ''}`);
     if (this.el.hudNet) {
       const showNet = !!game.netMode && (h.state === 'race' || h.state === 'countdown' || h.state === 'finished');
       this.el.hudNet.classList.toggle('hidden', !showNet);
       if (showNet) {
         const tr = game.net?.transport === 'bluetooth' ? 'BT' : 'WiFi';
-        this.el.hudNet.textContent = `📡 ${tr}${game.netMode === 'host' ? ' · HOST' : ''}`;
+        setText(this.el.hudNet, `📡 ${tr}${game.netMode === 'host' ? ' · HOST' : ''}`);
       }
     }
-    if (this.el.hudCoins) this.el.hudCoins.textContent = `🪙 ${h.rutaCoins || 0}`;
-    document.body.classList.toggle('final-sprint', h.state === 'race' && !!h.finalSprint);
+    if (this.el.hudCoins) setText(this.el.hudCoins, `🪙 ${h.rutaCoins || 0}`);
+    const finalSprintOn = h.state === 'race' && !!h.finalSprint;
+    if (this._lastFinalSprint !== finalSprintOn) { this._lastFinalSprint = finalSprintOn; document.body.classList.toggle('final-sprint', finalSprintOn); }
     const hpRatio = Math.max(0, Math.min(1, h.hp / h.maxHp));
-    this.el.hpFill.style.width = (hpRatio * 100).toFixed(1) + '%';
+    setWidth(this.el.hpFill, (hpRatio * 100).toFixed(1) + '%');
     this.el.hpFill.classList.toggle('critical', hpRatio > 0 && hpRatio < 0.3);
     this.el.progressWrap?.classList.toggle('flash', (h.splitFlash || 0) > 0);
-    this.el.hpText.textContent = String(Math.ceil(h.hp));
+    setText(this.el.hpText, String(Math.ceil(h.hp)));
     const shieldRatio = Math.max(0, Math.min(1, h.shield / 35));
-    this.el.shieldFill.style.width = (shieldRatio * 100).toFixed(1) + '%';
-    this.el.nitroFill.style.width = Math.max(0, Math.min(100, h.boost)).toFixed(1) + '%';
-    this.el.weaponIcon.textContent = h.weapon.icon || '👊';
-    this.el.weaponName.textContent = (h.weapon.name || 'Puños').toUpperCase();
-    this.el.weaponUses.textContent = Number.isFinite(h.uses) ? `${h.uses} USOS` : 'SIEMPRE';
+    setWidth(this.el.shieldFill, (shieldRatio * 100).toFixed(1) + '%');
+    setWidth(this.el.nitroFill, Math.max(0, Math.min(100, h.boost)).toFixed(1) + '%');
+    setText(this.el.weaponIcon, h.weapon.icon || '👊');
+    setText(this.el.weaponName, (h.weapon.name || 'Puños').toUpperCase());
+    setText(this.el.weaponUses, Number.isFinite(h.uses) ? `${h.uses} USOS` : 'SIEMPRE');
     if (this.el.chargeMeter) {
       const charging = !!h.attackCharging;
       const charge = h.attackCharge || 0;
       this.el.chargeMeter.classList.toggle('active', charging);
       this.el.chargeMeter.classList.toggle('heavy', charging && charge >= 0.55);
-      this.el.chargeFill.style.width = Math.round(charge * 100) + '%';
-      this.el.chargePct.textContent = Math.round(charge * 100) + '%';
-      this.el.chargeLabel.textContent = !charging
+      setWidth(this.el.chargeFill, Math.round(charge * 100) + '%');
+      setText(this.el.chargePct, Math.round(charge * 100) + '%');
+      setText(this.el.chargeLabel, !charging
         ? 'GOLPE · MANTENÉ'
-        : charge >= 0.55 ? '¡GOLPE DEMOLEDOR!' : 'CARGANDO GOLPE…';
+        : charge >= 0.55 ? '¡GOLPE DEMOLEDOR!' : 'CARGANDO GOLPE…');
     }
     const remaining = Math.max(0, h.raceDistance - h.distance);
-    this.el.distLeft.textContent = remaining > 0.5 ? `FALTAN ${formatDistance(remaining)}` : '¡META!';
+    setText(this.el.distLeft, remaining > 0.5 ? `FALTAN ${formatDistance(remaining)}` : '¡META!');
     // barra de derrape / nitro visual en velocidad
     if (p) {
-      this.el.speedNum.style.color = p.boosting ? '#66e5ff' : h.crashed ? '#ff7766' : '#ffd23f';
+      setColor(this.el.speedNum, p.boosting ? '#66e5ff' : h.crashed ? '#ff7766' : '#ffd23f');
       if (this.el.speedFx) {
         this.el.speedFx.classList.toggle('boost', !!p.boosting && !h.crashed);
         this.el.speedFx.classList.toggle('fast', !p.boosting && h.speed > 125 && !h.crashed);
@@ -1643,11 +1685,11 @@ export class UI {
     }
     // racha de combate y furia callejera
     const fury = h.state === 'race' && !!h.fury && (h.furyTimer || 0) > 0;
-    document.body.classList.toggle('fury', fury);
+    if (this._lastFury !== fury) { this._lastFury = fury; document.body.classList.toggle('fury', fury); }
     if (this.el.furyTag) {
       if (fury) {
         this.el.furyTag.classList.remove('hidden');
-        if (this.el.furyTime) this.el.furyTime.textContent = `${Math.max(0, h.furyTimer).toFixed(1)}s`;
+        if (this.el.furyTime) setText(this.el.furyTime, `${Math.max(0, h.furyTimer).toFixed(1)}s`);
         if (this.el.furyBar) this.el.furyBar.style.width = `${Math.max(0, Math.min(100, (h.furyTimer / 7) * 100)).toFixed(1)}%`;
       } else {
         this.el.furyTag.classList.add('hidden');
@@ -1657,7 +1699,7 @@ export class UI {
       const combo = game.combo || 0;
       if (h.state === 'race' && combo >= 2 && (game.comboTimer || 0) > 0) {
         this.el.comboTag.classList.remove('hidden');
-        this.el.comboTag.textContent = fury ? `🔥 x${combo} FURIA` : `x${combo} RACHA CALLEJERA`;
+        setText(this.el.comboTag, fury ? `🔥 x${combo} FURIA` : `x${combo} RACHA CALLEJERA`);
         this.el.comboTag.classList.toggle('fury', fury);
       } else {
         this.el.comboTag.classList.add('hidden');
@@ -1668,12 +1710,12 @@ export class UI {
     if (this.el.driftTag) {
       const drifting = h.state === 'race' && !!h.drifting && (h.driftTime || 0) > 0.05;
       this.el.driftTag.classList.toggle('hidden', !drifting);
-      if (drifting && this.el.driftTime) this.el.driftTime.textContent = `${(h.driftTime || 0).toFixed(1)}s`;
+      if (drifting && this.el.driftTime) setText(this.el.driftTime, `${(h.driftTime || 0).toFixed(1)}s`);
     }
     if (this.el.airTag) {
       const flying = h.state === 'race' && !!h.airborne;
       this.el.airTag.classList.toggle('hidden', !flying);
-      if (flying && this.el.airTime) this.el.airTime.textContent = `${(h.airTime || 0).toFixed(1)}s`;
+      if (flying && this.el.airTime) setText(this.el.airTime, `${(h.airTime || 0).toFixed(1)}s`);
     }
     // retos del barrio en carrera
     if (this.el.challengeHud) {
@@ -1706,11 +1748,11 @@ export class UI {
       if (h.state === 'race' && !h.crashed && (sling || draft)) {
         this.el.draftHint.classList.remove('hidden');
         this.el.draftHint.classList.toggle('sling', sling);
-        this.el.draftText.textContent = sling ? '🚀 ¡HONDA!' : '💨 REBUFO';
+        setText(this.el.draftText, sling ? '🚀 ¡HONDA!' : '💨 REBUFO');
         const pct = sling
           ? Math.min(100, ((game.slingshot || 0) / 1.8) * 100)
           : Math.min(100, ((game.draftTime || 0) / 0.55) * 100);
-        this.el.draftBar.style.width = pct.toFixed(0) + '%';
+        setWidth(this.el.draftBar, pct.toFixed(0) + '%');
       } else {
         this.el.draftHint.classList.add('hidden');
         this.el.draftHint.classList.remove('sling');
@@ -1720,13 +1762,13 @@ export class UI {
     if (h.crashed) {
       this.el.crashBanner.classList.remove('hidden');
       if (h.dead) {
-        if (this.el.crashMsg) this.el.crashMsg.textContent = '☠️ ELIMINADO · QUEDÁS FUERA';
-        this.el.crashTimer.textContent = '';
-        if (this.el.crashUnit) this.el.crashUnit.textContent = '';
+        if (this.el.crashMsg) setText(this.el.crashMsg, '☠️ ELIMINADO · QUEDÁS FUERA');
+        setText(this.el.crashTimer, '');
+        if (this.el.crashUnit) setText(this.el.crashUnit, '');
       } else {
-        if (this.el.crashMsg) this.el.crashMsg.textContent = '¡CAÍDO! VOLVÉS EN';
-        this.el.crashTimer.textContent = Math.max(0, h.crashTimer).toFixed(1);
-        if (this.el.crashUnit) this.el.crashUnit.textContent = 's';
+        if (this.el.crashMsg) setText(this.el.crashMsg, '¡CAÍDO! VOLVÉS EN');
+        setText(this.el.crashTimer, Math.max(0, h.crashTimer).toFixed(1));
+        if (this.el.crashUnit) setText(this.el.crashUnit, 's');
       }
     } else {
       this.el.crashBanner.classList.add('hidden');
@@ -1759,10 +1801,13 @@ export class UI {
       const color = r.isPlayer ? '' : `background:${hexCss(r.cfg.bikeAccent)}`;
       return `<div class="prog-dot${r.isPlayer ? ' player' : ''}${r.finished ? ' done' : ''}" style="left:${pct.toFixed(2)}%;${color}" title="${r.cfg.name}"></div>`;
     }).join('');
-    this.el.progressMarkers.innerHTML = html;
+    if (html !== this._lastProgressKey) {
+      this._lastProgressKey = html;
+      this.el.progressMarkers.innerHTML = html;
+    }
     if (game.player) {
       const pct = Math.max(0, Math.min(100, (game.player.distance / rd) * 100));
-      this.el.progressFill.style.width = pct.toFixed(2) + '%';
+      setWidth(this.el.progressFill, pct.toFixed(2) + '%');
     }
   }
 }

@@ -64,6 +64,8 @@ export class FX {
     this.nums = [];
     this.layer = null;
     this._v = new THREE.Vector3();
+    this._sparkDrawn = 0;
+    this._smokeDrawn = 0;
   }
 
   _spawn(x, y, z, vx, vy, vz, life, color, size) {
@@ -169,46 +171,69 @@ export class FX {
   }
 
   update(dt) {
-    for (let i = this.items.length - 1; i >= 0; i--) {
-      const p = this.items[i];
+    const items = this.items;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const p = items[i];
       p.life -= dt;
-      if (p.life <= 0) { this.items.splice(i, 1); continue; }
+      if (p.life <= 0) {
+        const last = items.length - 1;
+        if (i !== last) items[i] = items[last];
+        items.pop();
+        continue;
+      }
       p.vy -= 12 * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       if (p.y < 0.04) { p.y = 0.04; p.vy *= -0.32; p.vx *= 0.72; p.vz *= 0.72; }
     }
     const pos = this.positions, col = this.colors;
-    for (let i = 0; i < MAX; i++) {
-      if (i < this.items.length) {
-        const p = this.items[i];
-        pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
-        const f = Math.min(1, p.life / p.maxLife);
-        col[i * 3] = p.r * f; col[i * 3 + 1] = p.g * f; col[i * 3 + 2] = p.b * f;
-      } else {
-        pos[i * 3 + 1] = -999;
-        col[i * 3] = 0; col[i * 3 + 1] = 0; col[i * 3 + 2] = 0;
-      }
+    const n = items.length;
+    const clearTo = Math.max(n, this._sparkDrawn | 0);
+    for (let i = 0; i < n; i++) {
+      const p = items[i];
+      const j = i * 3;
+      pos[j] = p.x; pos[j + 1] = p.y; pos[j + 2] = p.z;
+      const f = Math.min(1, p.life / p.maxLife);
+      col[j] = p.r * f; col[j + 1] = p.g * f; col[j + 2] = p.b * f;
     }
-    this.points.geometry.attributes.position.needsUpdate = true;
-    this.points.geometry.attributes.color.needsUpdate = true;
+    for (let i = n; i < clearTo; i++) {
+      const j = i * 3;
+      pos[j] = 0; pos[j + 1] = -999; pos[j + 2] = 0;
+      col[j] = 0; col[j + 1] = 0; col[j + 2] = 0;
+    }
+    if (n > 0 || clearTo > 0) {
+      this.points.geometry.attributes.position.needsUpdate = true;
+      this.points.geometry.attributes.color.needsUpdate = true;
+    }
+    this._sparkDrawn = n;
+
     // humo
-    for (let i = this.smokeItems.length - 1; i >= 0; i--) {
-      const p = this.smokeItems[i];
+    const smokes = this.smokeItems;
+    for (let i = smokes.length - 1; i >= 0; i--) {
+      const p = smokes[i];
       p.life -= dt;
-      if (p.life <= 0) { this.smokeItems.splice(i, 1); continue; }
+      if (p.life <= 0) {
+        const last = smokes.length - 1;
+        if (i !== last) smokes[i] = smokes[last];
+        smokes.pop();
+        continue;
+      }
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       p.vy *= 0.985;
     }
     const sp = this.smokePos;
-    for (let i = 0; i < 120; i++) {
-      if (i < this.smokeItems.length) {
-        const p = this.smokeItems[i];
-        sp[i * 3] = p.x; sp[i * 3 + 1] = p.y; sp[i * 3 + 2] = p.z;
-      } else {
-        sp[i * 3 + 1] = -999;
-      }
+    const sn = smokes.length;
+    const smokeClearTo = Math.max(sn, this._smokeDrawn | 0);
+    for (let i = 0; i < sn; i++) {
+      const p = smokes[i];
+      const j = i * 3;
+      sp[j] = p.x; sp[j + 1] = p.y; sp[j + 2] = p.z;
     }
-    this.smoke.geometry.attributes.position.needsUpdate = true;
+    for (let i = sn; i < smokeClearTo; i++) {
+      const j = i * 3;
+      sp[j] = 0; sp[j + 1] = -999; sp[j + 2] = 0;
+    }
+    if (sn > 0 || smokeClearTo > 0) this.smoke.geometry.attributes.position.needsUpdate = true;
+    this._smokeDrawn = sn;
   }
 
   number(worldPos, text, color = '#ffd23f') {

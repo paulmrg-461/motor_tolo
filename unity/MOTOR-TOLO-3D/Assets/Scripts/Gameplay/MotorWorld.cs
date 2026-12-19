@@ -260,6 +260,20 @@ namespace MotorTolo
             }
         }
 
+        // Activa solo los tramos que pueden verse con la niebla/camara
+        // (menos GameObjects activos, menos culling y menos updates de escena).
+        private void ApplyVisibility(float focusDistance, float minDistance)
+        {
+            float viewBack = Mathf.Min(focusDistance, minDistance) - 360f;
+            float viewFront = focusDistance + 900f;
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                Tile t = tiles[i];
+                bool visible = t.s + TileLen >= viewBack && t.s <= viewFront;
+                if (t.go != null && t.go.activeSelf != visible) t.go.SetActive(visible);
+            }
+        }
+
         // Devuelve los tramos al inicio de la ruta (menu / revancha).
         public void ResetToStart()
         {
@@ -273,6 +287,7 @@ namespace MotorTolo
                 PlaceTile(t);
             }
             if (finishRoot != null) finishRoot.gameObject.SetActive(false);
+            ApplyVisibility(0f, 0f);
         }
 
         // Recicla los tramos que quedan atras del jugador mas retrasado.
@@ -291,6 +306,7 @@ namespace MotorTolo
                     PlaceTile(t);
                 }
             }
+            ApplyVisibility(focusDistance, minDistance);
             if (finishRoot != null)
             {
                 // La meta solo se muestra cuando la carrera esta cerca del final.

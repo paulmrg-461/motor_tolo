@@ -84,6 +84,7 @@ namespace MotorTolo
         // Estado de mundo
         private string currentRouteId = "";
         private float copSideFlip;
+        private Light sunLight;
 
         public RouteInfo Route
         {
@@ -110,6 +111,9 @@ namespace MotorTolo
             Instance = this;
             Application.targetFrameRate = -1;
             QualitySettings.vSyncCount = 1;
+            QualitySettings.shadows = ShadowQuality.Disable;
+            QualitySettings.antiAliasing = 0;
+            QualitySettings.pixelLightCount = 1;
             save = MotorSettings.Load();
             input = new MotorInput();
             voice = new MotorVoice();
@@ -123,6 +127,7 @@ namespace MotorTolo
             entitiesRoot.SetParent(transform, false);
 
             EnsureMainCamera();
+            SetupLighting();
             world = new MotorWorld();
             currentRouteId = Route.id;
             world.Build(Route, transform);
@@ -159,6 +164,48 @@ namespace MotorTolo
             mainRig = new MotorCamera();
             mainRig.Init(mainCamera);
             mainRig.SetViewport(new Rect(0f, 0f, 1f, 1f), true);
+        }
+
+        private void SetupLighting()
+        {
+            GameObject sunGo = new GameObject("SolDireccional");
+            sunGo.transform.SetParent(transform, false);
+            sunLight = sunGo.AddComponent<Light>();
+            sunLight.type = LightType.Directional;
+            sunLight.shadows = LightShadows.None;
+            sunLight.renderMode = LightRenderMode.Auto;
+            sunLight.transform.rotation = Quaternion.Euler(48f, -30f, 0f);
+            ApplyLighting();
+        }
+
+        private void ApplyLighting()
+        {
+            if (sunLight == null) return;
+            RouteInfo r = Route;
+            if (r.night)
+            {
+                sunLight.color = new Color(0.55f, 0.66f, 1f, 1f);
+                sunLight.intensity = 0.62f;
+                sunLight.transform.rotation = Quaternion.Euler(62f, -40f, 0f);
+            }
+            else if (r.rain)
+            {
+                sunLight.color = new Color(0.78f, 0.86f, 1f, 1f);
+                sunLight.intensity = 0.88f;
+                sunLight.transform.rotation = Quaternion.Euler(52f, -30f, 0f);
+            }
+            else if (r.weather == "sunset")
+            {
+                sunLight.color = new Color(1f, 0.78f, 0.55f, 1f);
+                sunLight.intensity = 1.22f;
+                sunLight.transform.rotation = Quaternion.Euler(38f, -24f, 0f);
+            }
+            else
+            {
+                sunLight.color = new Color(1f, 0.96f, 0.88f, 1f);
+                sunLight.intensity = 1.15f;
+                sunLight.transform.rotation = Quaternion.Euler(48f, -30f, 0f);
+            }
         }
 
         // ---------------------------------------------------------
@@ -312,6 +359,7 @@ namespace MotorTolo
             world.SetCameraBackground(mainCamera);
             for (int i = 0; i < extraRigs.Count; i++)
                 if (extraRigs[i].cam != null) world.SetCameraBackground(extraRigs[i].cam);
+            ApplyLighting();
         }
 
         public void EnterMenu()
@@ -325,6 +373,7 @@ namespace MotorTolo
             else world.ResetToStart();
             ResetCamerasToMain();
             world.SetCameraBackground(mainCamera);
+            ApplyLighting();
             motorSetupMenuRacers();
             ResetEntities();
             SetMenuVisibility();
@@ -389,6 +438,7 @@ namespace MotorTolo
             PlaceRacersOnGrid(true);
             ResetEntities();
             SetupRaceCameras();
+            ApplyLighting();
             state = "countdown";
             SetMenuVisibility();
             audio.StartAmbient();
@@ -562,7 +612,10 @@ namespace MotorTolo
             r.uses = -1;
             r.boost = 100f;
             r.aiLaneTimer = Random.Range(1.0f, 2.4f);
+            r.aiThinkTimer = 0f;
             r.aiTargetX = gridX;
+            r.aiDesiredX = gridX;
+            r.aiDanger = false;
             r.aiBoostTimer = Random.Range(1f, 4f);
             r.aiAttackTimer = Random.Range(0.6f, 2f);
             r.aiAggro = (0.45f + Random.value * 0.4f) * Difficulty().aiAggro;
@@ -735,6 +788,9 @@ namespace MotorTolo
             r.finishPlace = 0;
             r.finishTime = 0f;
             r.aiTargetX = r.x;
+            r.aiDesiredX = r.x;
+            r.aiThinkTimer = 0f;
+            r.aiDanger = false;
             r.aiLaneTimer = Random.Range(1.0f, 2.2f);
             r.aiBoostTimer = Random.Range(1f, 4f);
             r.aiAttackTimer = Random.Range(0.6f, 2f);
@@ -1853,144 +1909,153 @@ namespace MotorTolo
             if (r.crashed || r.finished || r.dead) { c.brake = 1f; return; }
             if (r.stunTimer > 0f) return;
 
-            r.aiLaneTimer -= dt;
-            r.aiBoostTimer -= dt;
-            r.aiAttackTimer -= dt;
-            if (r.aiLaneTimer <= 0f)
+            // La IA piensa a 20 Hz (barrido de carriles, trafico, baches y ataque);
+            // el volante y el nitro se aplican cada frame con el ultimo objetivo.
+            r.aiThinkTimer -= dt;
+            if (r.aiThinkTimer <= 0f)
             {
-                r.aiLaneTimer = Random.Range(1.5f, 3.2f);
-                int lane = Random.Range(0, laneCount);
-                // Buscar un pickup cercano
-                float bestPd = 70f;
-                for (int i = 0; i < pickups.Count; i++)
+                r.aiThinkTimer = 0.05f;
+                const float step = 0.05f;
+                r.aiLaneTimer -= step;
+                r.aiBoostTimer -= step;
+                r.aiAttackTimer -= step;
+
+                if (r.aiLaneTimer <= 0f)
                 {
-                    PickupEntity p = pickups[i];
-                    if (!p.active || p.type == "coin") continue;
-                    float pd = p.distance - r.distance;
-                    if (pd > 10f && pd < bestPd)
+                    r.aiLaneTimer = Random.Range(1.5f, 3.2f);
+                    int lane = Random.Range(0, laneCount);
+                    float bestPd = 70f;
+                    for (int i = 0; i < pickups.Count; i++)
+                    {
+                        PickupEntity p = pickups[i];
+                        if (!p.active || p.type == "coin") continue;
+                        float pd = p.distance - r.distance;
+                        if (pd > 10f && pd < bestPd)
+                        {
+                            int bestI = 0;
+                            float bd = 999f;
+                            for (int l = 0; l < laneCount; l++)
+                            {
+                                float dd = Mathf.Abs(laneCenters[l] - p.x);
+                                if (dd < bd) { bd = dd; bestI = l; }
+                            }
+                            if (bd < 5f) { lane = bestI; bestPd = pd; }
+                        }
+                    }
+                    if (bestPd >= 70f && Random.value < 0.4f && player != null && !player.crashed && Mathf.Abs(player.distance - r.distance) < 80f && r.aiAggro > 0.55f)
                     {
                         int bestI = 0;
                         float bd = 999f;
                         for (int l = 0; l < laneCount; l++)
                         {
-                            float dd = Mathf.Abs(laneCenters[l] - p.x);
+                            float dd = Mathf.Abs(laneCenters[l] - player.x);
                             if (dd < bd) { bd = dd; bestI = l; }
                         }
-                        if (bd < 5f) { lane = bestI; bestPd = pd; }
+                        lane = bestI;
                     }
+                    r.aiLane = Mathf.Clamp(lane, 0, laneCount - 1);
+                    int li = Mathf.Clamp((int)r.aiLane, 0, laneCount - 1);
+                    r.aiDesiredX = Mathf.Clamp(laneCenters[li] + Random.Range(-0.4f, 0.4f), -(Route.roadHalf - 1.1f), Route.roadHalf - 1.1f);
                 }
-                if (bestPd >= 70f && Random.value < 0.4f && player != null && !player.crashed && Mathf.Abs(player.distance - r.distance) < 80f && r.aiAggro > 0.55f)
-                {
-                    int bestI = 0;
-                    float bd = 999f;
-                    for (int l = 0; l < laneCount; l++)
-                    {
-                        float dd = Mathf.Abs(laneCenters[l] - player.x);
-                        if (dd < bd) { bd = dd; bestI = l; }
-                    }
-                    lane = bestI;
-                }
-                r.aiLane = Mathf.Clamp(lane, 0, laneCount - 1);
-                r.aiTargetX = laneCenters[(int)r.aiLane] + Random.Range(-0.4f, 0.4f);
-                r.aiTargetX = Mathf.Clamp(r.aiTargetX, -(Route.roadHalf - 1.1f), Route.roadHalf - 1.1f);
-            }
 
-            // Esquivar trafico, baches y rivales lentos
-            bool danger = false;
-            for (int i = 0; i < traffic.Count && !danger; i++)
-            {
-                TrafficEntity car = traffic[i];
-                if (!car.active) continue;
-                float dS = car.distance - r.distance;
-                float look = car.dir < 0 ? 60f : 30f;
-                if (dS > 2f && dS < look + car.halfL * 2f && Mathf.Abs(car.x - r.x) < car.halfW + 1.05f) danger = true;
-            }
-            if (!danger)
-            {
-                for (int i = 0; i < potholes.Count && !danger; i++)
+                // Esquivar trafico, baches y rivales lentos delante
+                bool danger = false;
+                for (int i = 0; i < traffic.Count && !danger; i++)
                 {
-                    PotholeEntity p = potholes[i];
-                    if (!p.active) continue;
-                    float dS = p.distance - r.distance;
-                    if (dS > 2f && dS < 28f && Mathf.Abs(p.x - r.x) < p.radius + 1.0f) danger = true;
+                    TrafficEntity car = traffic[i];
+                    if (!car.active) continue;
+                    float dS = car.distance - r.distance;
+                    float look = car.dir < 0 ? 60f : 30f;
+                    if (dS > 2f && dS < look + car.halfL * 2f && Mathf.Abs(car.x - r.x) < car.halfW + 1.05f) danger = true;
                 }
-            }
-            if (!danger)
-            {
-                for (int i = 0; i < racers.Count && !danger; i++)
+                if (!danger)
                 {
-                    MotorRacer o = racers[i];
-                    if (o == r || o.crashed) continue;
-                    float dS = o.distance - r.distance;
-                    if (dS > 1f && dS < 9f && Mathf.Abs(o.x - r.x) < 1.7f && o.speed < r.speed - 1f) danger = true;
-                }
-            }
-            if (danger)
-            {
-                int bestLane = 0;
-                float bestScore = -1e9f;
-                for (int l = 0; l < laneCount; l++)
-                {
-                    float lx = laneCenters[l];
-                    float score = 0f;
-                    for (int i = 0; i < traffic.Count; i++)
-                    {
-                        TrafficEntity car = traffic[i];
-                        if (!car.active) continue;
-                        float dS = car.distance - r.distance;
-                        float look = car.dir < 0 ? 60f : 30f;
-                        if (dS > 0f && dS < look + car.halfL * 2f && Mathf.Abs(car.x - lx) < car.halfW + 1.15f)
-                            score -= 100f - dS;
-                    }
-                    for (int i = 0; i < potholes.Count; i++)
+                    for (int i = 0; i < potholes.Count && !danger; i++)
                     {
                         PotholeEntity p = potholes[i];
                         if (!p.active) continue;
                         float dS = p.distance - r.distance;
-                        if (dS > 0f && dS < 30f && Mathf.Abs(p.x - lx) < p.radius + 1.1f)
-                            score -= 80f - dS;
+                        if (dS > 2f && dS < 28f && Mathf.Abs(p.x - r.x) < p.radius + 1.0f) danger = true;
                     }
-                    score -= Mathf.Abs(lx - r.x) * 0.4f;
-                    if (score > bestScore) { bestScore = score; bestLane = l; }
                 }
-                r.aiLane = bestLane;
-                r.aiTargetX = laneCenters[bestLane];
-                r.aiLaneTimer = 1.1f;
-            }
-
-            float dx = r.aiTargetX - r.x;
-            c.steer = Mathf.Clamp(dx * 0.9f, -1f, 1f);
-            c.throttle = 1f;
-
-            if (r.aiBoostTimer <= 0f)
-            {
-                r.aiBoostTimer = Random.Range(2f, 5.5f);
-                r.wantBoost = Random.value < (0.32f * r.aiAggro + 0.18f);
-            }
-            c.nitroHeld = r.wantBoost && r.boost > 20f && r.stunTimer <= 0f;
-
-            if (r.aiAttackTimer <= 0f)
-            {
-                r.aiAttackTimer = Random.Range(0.7f, 2.1f) / Mathf.Max(0.4f, r.aiAggro);
-                if (r.attackCd <= 0f)
+                if (!danger)
                 {
-                    MotorRacer best = null;
-                    float bestScore = 999f;
-                    for (int i = 0; i < racers.Count; i++)
+                    for (int i = 0; i < racers.Count && !danger; i++)
                     {
                         MotorRacer o = racers[i];
-                        if (o == r || o.crashed || o.dead || o.finished || o.invuln > 0f) continue;
-                        float dd = Mathf.Abs(o.distance - r.distance);
-                        float dxo = Mathf.Abs(o.x - r.x);
-                        if (dd < 2.2f && dxo < 2.0f)
-                        {
-                            float score = dd * 2f + dxo;
-                            if (score < bestScore) { bestScore = score; best = o; }
-                        }
+                        if (o == r || o.crashed) continue;
+                        float dS = o.distance - r.distance;
+                        if (dS > 1f && dS < 9f && Mathf.Abs(o.x - r.x) < 1.7f && o.speed < r.speed - 1f) danger = true;
                     }
-                    if (best != null) StartAttack(r, best.x >= r.x ? 1 : -1);
+                }
+                if (danger)
+                {
+                    int bestLane = 0;
+                    float bestScore = -1e9f;
+                    for (int l = 0; l < laneCount; l++)
+                    {
+                        float lx = laneCenters[l];
+                        float score = 0f;
+                        for (int i = 0; i < traffic.Count; i++)
+                        {
+                            TrafficEntity car = traffic[i];
+                            if (!car.active) continue;
+                            float dS = car.distance - r.distance;
+                            float look = car.dir < 0 ? 60f : 30f;
+                            if (dS > 0f && dS < look + car.halfL * 2f && Mathf.Abs(car.x - lx) < car.halfW + 1.15f)
+                                score -= 100f - dS;
+                        }
+                        for (int i = 0; i < potholes.Count; i++)
+                        {
+                            PotholeEntity p = potholes[i];
+                            if (!p.active) continue;
+                            float dS = p.distance - r.distance;
+                            if (dS > 0f && dS < 30f && Mathf.Abs(p.x - lx) < p.radius + 1.1f)
+                                score -= 80f - dS;
+                        }
+                        score -= Mathf.Abs(lx - r.x) * 0.4f;
+                        if (score > bestScore) { bestScore = score; bestLane = l; }
+                    }
+                    r.aiLane = bestLane;
+                    r.aiDesiredX = laneCenters[bestLane];
+                    r.aiLaneTimer = 1.1f;
+                }
+                r.aiDanger = danger;
+
+                if (r.aiBoostTimer <= 0f)
+                {
+                    r.aiBoostTimer = Random.Range(2f, 5.5f);
+                    r.wantBoost = Random.value < (0.32f * r.aiAggro + 0.18f);
+                }
+
+                if (r.aiAttackTimer <= 0f)
+                {
+                    r.aiAttackTimer = Random.Range(0.7f, 2.1f) / Mathf.Max(0.4f, r.aiAggro);
+                    if (r.attackCd <= 0f)
+                    {
+                        MotorRacer best = null;
+                        float bestScore = 999f;
+                        for (int i = 0; i < racers.Count; i++)
+                        {
+                            MotorRacer o = racers[i];
+                            if (o == r || o.crashed || o.dead || o.finished || o.invuln > 0f) continue;
+                            float dd = Mathf.Abs(o.distance - r.distance);
+                            float dxo = Mathf.Abs(o.x - r.x);
+                            if (dd < 2.2f && dxo < 2.0f)
+                            {
+                                float score = dd * 2f + dxo;
+                                if (score < bestScore) { bestScore = score; best = o; }
+                            }
+                        }
+                        if (best != null) StartAttack(r, best.x >= r.x ? 1 : -1);
+                    }
                 }
             }
+
+            r.aiTargetX = MotorMath.Damp(r.aiTargetX, r.aiDesiredX, 1.8f, dt);
+            c.steer = Mathf.Clamp((r.aiTargetX - r.x) * 0.9f, -1f, 1f);
+            c.throttle = 1f;
+            c.nitroHeld = r.wantBoost && r.boost > 20f && !r.aiDanger && r.stunTimer <= 0f;
         }
 
         // ---------------------------------------------------------
@@ -2720,8 +2785,14 @@ namespace MotorTolo
         // ---------------------------------------------------------
         private void UpdateAllVisuals(float dt)
         {
-            for (int i = 0; i < racers.Count; i++) UpdateRacerVisual(racers[i], dt);
-            if (cop != null && cop.active && cop.visual != null) UpdateRacerVisual(cop, dt);
+            for (int i = 0; i < racers.Count; i++)
+            {
+                MotorRacer r = racers[i];
+                if (r.visual == null || r.visual.root == null || !r.visual.root.gameObject.activeSelf) continue;
+                UpdateRacerVisual(r, dt);
+            }
+            if (cop != null && cop.active && cop.visual != null && cop.visual.root != null && cop.visual.root.gameObject.activeSelf)
+                UpdateRacerVisual(cop, dt);
         }
 
         private void UpdateRacerVisual(MotorRacer r, float dt)

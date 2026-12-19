@@ -117,7 +117,10 @@ namespace MotorTolo
 
         // IA
         public float aiLaneTimer;
+        public float aiThinkTimer;
         public float aiTargetX;
+        public float aiDesiredX;
+        public bool aiDanger;
         public float aiBoostTimer;
         public float aiAttackTimer;
         public float aiAggro = 0.7f;
