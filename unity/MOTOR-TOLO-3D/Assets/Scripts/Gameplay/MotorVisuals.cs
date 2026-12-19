@@ -193,6 +193,30 @@ namespace MotorTolo
                 v.neonDisc = ng.transform;
             }
 
+            // Modelo GLB original si esta disponible (cae al procedural si falta).
+            string modelId = bikeModel;
+            if (string.IsNullOrEmpty(modelId) || modelId == "auto") modelId = rider.bikeModel;
+            if (string.IsNullOrEmpty(modelId) || modelId == "auto")
+                modelId = (styleId == "cruiser" || styleId == "touring") ? "cruiser_blue" : "sport_red";
+            bool glbUsed = false;
+            if (!cop)
+            {
+                string res = "Models/bike_" + modelId;
+                if (GlbLoader.Has(res))
+                {
+                    GlbModel glb = GlbLoader.Spawn(res, "Motor/Lit");
+                    if (glb != null)
+                    {
+                        glb.root.transform.SetParent(m, false);
+                        glb.FitAlongZ(1.9f);
+                        glb.root.transform.localPosition = new Vector3(0f, 0f, 0.02f);
+                        glbUsed = true;
+                    }
+                }
+            }
+
+            if (!glbUsed)
+            {
             // Ruedas (llanta + rin + rayos simples)
             v.rearWheel = Prim(m, PrimitiveType.Cylinder, "RuedaTrasera", new Vector3(0f, 0.34f, -0.72f), new Vector3(0.68f, 0.09f, 0.68f), C(0x14161b), 0.05f, 0.25f).transform;
             v.rearWheel.localRotation = Quaternion.Euler(0f, 0f, 90f);
@@ -227,6 +251,7 @@ namespace MotorTolo
             Prim(m, PrimitiveType.Sphere, "Farol", new Vector3(0f, 0.96f, 0.74f), new Vector3(0.28f, 0.24f, 0.2f), C(0xfff2c9), 0.1f, 0.6f);
             Prim(m, PrimitiveType.Cube, "LuzTrasera", new Vector3(0f, 0.8f, -1.0f), new Vector3(0.22f, 0.09f, 0.05f), C(0xff3b3b), 0f, 0.3f);
             Prim(m, PrimitiveType.Cylinder, "Escape", new Vector3(0.28f, 0.48f, -0.55f), new Vector3(0.12f, 0.5f, 0.12f), C(0x949ba6), 0.7f, 0.7f).transform.localRotation = Quaternion.Euler(80f, 0f, 0f);
+            }
 
             if (cop)
             {

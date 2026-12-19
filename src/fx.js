@@ -259,8 +259,10 @@ export class FX {
   }
 
   updateNumbers(dt, camera) {
-    if (!this.nums.length) return;
-    for (const n of this.nums) {
+    const nums = this.nums;
+    if (!nums.length) return;
+    for (let i = 0; i < nums.length; i++) {
+      const n = nums[i];
       if (!n.active) continue;
       n.life -= dt;
       if (n.life <= 0) {

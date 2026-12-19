@@ -94,7 +94,7 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   balizas roja/azul intermitentes y sirena procedural propia.
 - **Modos**: Amistoso, **Eliminación Callejera** (cada 30 s vuela el último) y
   **Fuga Callejera** (3 vidas de fuga, La Tomba desde la largada, +120 monedas al
-  escapar). *(Copa del Barrio y retos del Barrio quedan como siguiente iteración.)*
+  escapar), además de **Copa del Barrio** y **Retos del Barrio**.
 - **Pantalla dividida local 1–4** (`Core/MotorGame.cs` + `Gameplay/MotorCamera.cs`):
   hasta 4 cámaras/viewports (2 mitades, 3 vistas, 4 cuadrantes), HUD por jugador,
   pilotos distintos y cámara independiente por jugador local.
@@ -103,9 +103,11 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   letreros de neón, montañas con nieve, ríos, árboles, postes reflectores, banderines,
   meta con arco) y ambiente (niebla, luz ambiental, cielo) por ruta. Sin texturas
   ni assets externos.
-- **Motos y pilotos** (`Gameplay/MotorVisuals.cs`): motos y pilotos procedurales
-  con colores del piloto, casco, pelo, bigote, dientes, camisilla, variantes de moto
-  (sport/cruiser/touring), ruedas que giran, neón, sombra blob y arma en la mano.
+- **Motos y pilotos** (`Gameplay/MotorVisuals.cs`): las 5 motos GLB originales se
+  cargan en runtime con `Utilities/GlbModel.cs` (cargador GLB 2.0 propio, sin
+  glTFast) desde `Resources/Models/*.bytes`; si falta el modelo o falla la carga
+  se usa la moto procedural anterior. Los pilotos siguen siendo procedurales para
+  conservar colores de equipo, pelo, bigote, dientes, camisilla y tamaños.
 - **Cámara** (`Gameplay/MotorCamera.cs`): persecución con curvas de la ruta, órbita
   de menú/meta, FOV dinámico con nitro, trauma/shake, inclinación por golpe/derrape.
 - **Audio** (`Audio/MotorAudio.cs`): todos los sonidos sintetizados en runtime con
@@ -121,8 +123,11 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
 - **Escena y build**: `Assets/Scenes/Main.unity`, `EditorBuildSettings.asset`,
   `Scripts/Core/MotorBootstrap.cs` y `Scripts/Editor/MotorBuild.cs` (menús y
   métodos batch Windows/Linux x64).
+- **Herramientas GLB y red** (`Utilities/GlbModel.cs`, `Core/MotorNet.cs`):
+  cargador GLB 2.0 autocontenido (mallas, materiales/texturas embebidas, materiales
+  double-sided y base para skin/animaciones) y multijugador LAN/WiFi por UDP.
 - **Shader**: `Assets/Resources/MotorLit.shader` (`Motor/Lit`, Standard + GPU
-  instancing).
+  instancing, `_MainTex` y `_Cull` para modelos GLB).
 
 ## Optimizaciones aplicadas (mismo enfoque que TOLO CALLEJERO 3D)
 
@@ -169,19 +174,29 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   CORRER ACÁ renderizado con RenderTexture + IMGUI.
 - **Pilotos y garaje**: 42 pilotos, 8 rutas, 21 objetos, 4 estilos, 7 neones,
   5 motos con stats, taller de 4 mejoras, monedas/XP/rango.
+- **Multijugador LAN/WiFi** (`Core/MotorNet.cs` + panel `📡 EN RED` del menú):
+  hasta 4 jugadores (anfitrión + 3 invitados) por UDP puerto 45873. El anfitrión
+  simula la carrera y manda snapshots a 20 Hz; los invitados mandan su entrada y
+  ven el estado interpolado. Los clientes reemplazan rivales IA con su piloto
+  elegido. En Windows/Linux funciona en la misma red; en Android requiere activar
+  **Internet Access = Require** en Player Settings.
+- **Motos GLB** en `Assets/Resources/Models/bike_*.bytes` (chopper_yellow,
+  cruiser_blue, naked_blue, sport_futuristic, sport_red), cargadas por
+  `Utilities/GlbModel.cs` sin paquetes externos.
 
 ## Qué falta / no migrado todavía
 
 - **Compilar y probar en Unity**: no se pudo ejecutar PlayMode/EditMode acá por
   falta de Unity/dotnet. El primer paso al abrir Unity es revisar la consola de
   importación y jugar una carrera; los checkers estáticos ya pasaron.
-- **Modelos GLB originales**: `ModelosGLB/` contiene las 5 motos, personajes
-  Quaternius y licencias. Para usarlos hay que instalar **glTFast**
-  (`com.unity.cloud.gltfast`), copiarlos a `Assets/StreamingAssets/Models/` y
-  cargarlos desde `Application.streamingAssetsPath`; `link.xml` preserva todo
-  `Assembly-CSharp` para IL2CPP.
-- **Multijugador en red Android** (WiFi/LAN/Bluetooth) queda como siguiente
-  iteración (requiere sockets/Bluetooth nativos y pruebas en dispositivos reales).
+- **Modelos GLB de personajes**: `ModelosGLB/` conserva los personajes Quaternius
+  y `player_anims.glb`; la versión Unity usa pilotos procedurales para mantener
+  personalización (colores de equipo, tamaños, camisilla, dientes, bigote). El
+  cargador `GlbModel.cs` ya soporta skin y clips por nombre si se quiere activar
+  más adelante.
+- **Bluetooth en Android**: el multijugador Unity usa WiFi/LAN UDP; Bluetooth
+  clásico (RFCOMM) requiere un plugin nativo Android y pruebas en dispositivos
+  reales. La versión web conserva su puente Bluetooth.
 - **Voz grabada de la web**: la banca de 455 clips Opus no se importa a Unity;
   en Unity se usa TTS nativo + subtítulos.
 

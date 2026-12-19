@@ -1611,15 +1611,24 @@ export class UI {
     this.hudState = h;
     if (h.state === 'menu' || h.state === 'paused') return;
     const p = game.player;
-    setText(this.el.speedNum, String(h.speed));
-    setText(this.el.hudPos, `${h.rank}°/${h.total}`);
+    if (this._hudSpeedVal !== h.speed) {
+      this._hudSpeedVal = h.speed;
+      setText(this.el.speedNum, String(h.speed));
+    }
+    if (this._hudRankVal !== h.rank || this._hudTotalVal !== h.total) {
+      this._hudRankVal = h.rank;
+      this._hudTotalVal = h.total;
+      setText(this.el.hudPos, `${h.rank}°/${h.total}`);
+    }
     const heat = game.heat || 0;
     const copActive = !!(game.cop && game.cop.active && !game.cop.crashed);
-    const heatKey = `${heat}|${copActive ? 1 : 0}|${game.cop && game.cop.active ? 1 : 0}`;
-    if (heatKey !== this._hudHeatKey) {
-      this._hudHeatKey = heatKey;
+    const copAlive = !!(game.cop && game.cop.active);
+    if (this._hudHeatVal !== heat || this._hudHeatCop !== copActive || this._hudHeatAlive !== copAlive) {
+      this._hudHeatVal = heat;
+      this._hudHeatCop = copActive;
+      this._hudHeatAlive = copAlive;
       if (this.el.hudHeat) {
-        if (heat > 0 || (game.cop && game.cop.active)) {
+        if (heat > 0 || copAlive) {
           this.el.hudHeat.classList.remove('hidden');
           this.el.hudHeat.classList.toggle('active', copActive);
           setText(this.el.hudHeat, copActive
@@ -1631,7 +1640,13 @@ export class UI {
         }
       }
     }
-    setText(this.el.hudTime, formatTime(game.raceTime));
+    const tenths = Math.max(0, Math.round(game.raceTime * 10));
+    if (this._hudTimeTenths !== tenths) {
+      this._hudTimeTenths = tenths;
+      const mins = Math.floor(tenths / 600);
+      const secs = (tenths - mins * 600) / 10;
+      setText(this.el.hudTime, `${mins}:${secs < 10 ? '0' : ''}${secs.toFixed(1)}`);
+    }
     if (this.el.hudElim) {
       const showElim = !!h.elimination && (h.state === 'race' || h.state === 'countdown');
       this.el.hudElim.classList.toggle('hidden', !showElim);
@@ -1643,10 +1658,15 @@ export class UI {
       this.el.hudFuga.classList.toggle('hidden', !showFuga);
       if (showFuga) setText(this.el.hudFuga, `🚔 FUGA · ${Math.max(0, h.fugaLives || 0)}/3`);
     }
-    const routeKey = `${h.route.id}|${game.difficulty}|${h.tramo || 1}|${h.finalSprint ? 1 : 0}`;
-    if (routeKey !== this._hudRouteKey) {
-      this._hudRouteKey = routeKey;
-      setText(this.el.hudRoute, `${h.route.name} · ${DIFFICULTIES[game.difficulty].label} · T${h.tramo || 1}/4${h.finalSprint ? ' · 🔥 SPRINT' : ''}`);
+    const tramo = h.tramo || 1;
+    const finalSprintKey = h.finalSprint ? 1 : 0;
+    if (this._hudRouteId !== h.route.id || this._hudRouteDiff !== game.difficulty ||
+        this._hudRouteTramo !== tramo || this._hudRouteSprint !== finalSprintKey) {
+      this._hudRouteId = h.route.id;
+      this._hudRouteDiff = game.difficulty;
+      this._hudRouteTramo = tramo;
+      this._hudRouteSprint = finalSprintKey;
+      setText(this.el.hudRoute, `${h.route.name} · ${DIFFICULTIES[game.difficulty].label} · T${tramo}/4${h.finalSprint ? ' · 🔥 SPRINT' : ''}`);
     }
     if (this.el.hudNet) {
       const showNet = !!game.netMode && (h.state === 'race' || h.state === 'countdown' || h.state === 'finished');
@@ -1656,17 +1676,37 @@ export class UI {
         setText(this.el.hudNet, `📡 ${tr}${game.netMode === 'host' ? ' · HOST' : ''}`);
       }
     }
-    if (this.el.hudCoins) setText(this.el.hudCoins, `🪙 ${h.rutaCoins || 0}`);
+    if (this.el.hudCoins && this._hudCoinsVal !== (h.rutaCoins || 0)) {
+      this._hudCoinsVal = h.rutaCoins || 0;
+      setText(this.el.hudCoins, `🪙 ${h.rutaCoins || 0}`);
+    }
     const finalSprintOn = h.state === 'race' && !!h.finalSprint;
     if (this._lastFinalSprint !== finalSprintOn) { this._lastFinalSprint = finalSprintOn; document.body.classList.toggle('final-sprint', finalSprintOn); }
     const hpRatio = Math.max(0, Math.min(1, h.hp / h.maxHp));
-    setWidth(this.el.hpFill, (hpRatio * 100).toFixed(1) + '%');
-    this.el.hpFill.classList.toggle('critical', hpRatio > 0 && hpRatio < 0.3);
+    const hpTenths = Math.round(hpRatio * 1000);
+    if (this._hudHpTenths !== hpTenths) {
+      this._hudHpTenths = hpTenths;
+      setWidth(this.el.hpFill, (hpRatio * 100).toFixed(1) + '%');
+      this.el.hpFill.classList.toggle('critical', hpRatio > 0 && hpRatio < 0.3);
+    }
     this.el.progressWrap?.classList.toggle('flash', (h.splitFlash || 0) > 0);
-    setText(this.el.hpText, String(Math.ceil(h.hp)));
+    const hpCeil = Math.ceil(h.hp);
+    if (this._hudHpCeil !== hpCeil) {
+      this._hudHpCeil = hpCeil;
+      setText(this.el.hpText, String(hpCeil));
+    }
     const shieldRatio = Math.max(0, Math.min(1, h.shield / 35));
-    setWidth(this.el.shieldFill, (shieldRatio * 100).toFixed(1) + '%');
-    setWidth(this.el.nitroFill, Math.max(0, Math.min(100, h.boost)).toFixed(1) + '%');
+    const shieldTenths = Math.round(shieldRatio * 1000);
+    if (this._hudShieldTenths !== shieldTenths) {
+      this._hudShieldTenths = shieldTenths;
+      setWidth(this.el.shieldFill, (shieldRatio * 100).toFixed(1) + '%');
+    }
+    const boostClamped = Math.max(0, Math.min(100, h.boost));
+    const boostTenths = Math.round(boostClamped * 10);
+    if (this._hudBoostTenths !== boostTenths) {
+      this._hudBoostTenths = boostTenths;
+      setWidth(this.el.nitroFill, boostClamped.toFixed(1) + '%');
+    }
     if (h.weapon !== this._hudWeaponRef) {
       this._hudWeaponRef = h.weapon;
       setText(this.el.weaponIcon, h.weapon.icon || '👊');
@@ -1679,16 +1719,27 @@ export class UI {
     if (this.el.chargeMeter) {
       const charging = !!h.attackCharging;
       const charge = h.attackCharge || 0;
+      const chargePct = Math.round(charge * 100);
+      const heavy = charging && charge >= 0.55;
       this.el.chargeMeter.classList.toggle('active', charging);
-      this.el.chargeMeter.classList.toggle('heavy', charging && charge >= 0.55);
-      setWidth(this.el.chargeFill, Math.round(charge * 100) + '%');
-      setText(this.el.chargePct, Math.round(charge * 100) + '%');
-      setText(this.el.chargeLabel, !charging
-        ? 'GOLPE · MANTENÉ'
-        : charge >= 0.55 ? '¡GOLPE DEMOLEDOR!' : 'CARGANDO GOLPE…');
+      this.el.chargeMeter.classList.toggle('heavy', heavy);
+      if (this._hudChargePct !== chargePct || this._hudChargeCharging !== charging || this._hudChargeHeavy !== heavy) {
+        this._hudChargePct = chargePct;
+        this._hudChargeCharging = charging;
+        this._hudChargeHeavy = heavy;
+        setWidth(this.el.chargeFill, chargePct + '%');
+        setText(this.el.chargePct, chargePct + '%');
+        setText(this.el.chargeLabel, !charging
+          ? 'GOLPE · MANTENÉ'
+          : charge >= 0.55 ? '¡GOLPE DEMOLEDOR!' : 'CARGANDO GOLPE…');
+      }
     }
     const remaining = Math.max(0, h.raceDistance - h.distance);
-    setText(this.el.distLeft, remaining > 0.5 ? `FALTAN ${formatDistance(remaining)}` : '¡META!');
+    const remainingKey = remaining > 0.5 ? Math.round(remaining) : 0;
+    if (this._hudRemainingKey !== remainingKey) {
+      this._hudRemainingKey = remainingKey;
+      setText(this.el.distLeft, remaining > 0.5 ? `FALTAN ${formatDistance(remaining)}` : '¡META!');
+    }
     // barra de derrape / nitro visual en velocidad
     if (p) {
       setColor(this.el.speedNum, p.boosting ? '#66e5ff' : h.crashed ? '#ff7766' : '#ffd23f');
@@ -1696,7 +1747,10 @@ export class UI {
         this.el.speedFx.classList.toggle('boost', !!p.boosting && !h.crashed);
         this.el.speedFx.classList.toggle('fast', !p.boosting && h.speed > 125 && !h.crashed);
       }
-      if (this.el.speedometer) this.el.speedometer.style.setProperty('--speed', Math.min(1, h.speed / 240).toFixed(3));
+      if (this.el.speedometer && this._hudSpeedometerVal !== h.speed) {
+        this._hudSpeedometerVal = h.speed;
+        this.el.speedometer.style.setProperty('--speed', Math.min(1, h.speed / 240).toFixed(3));
+      }
     }
     // racha de combate y furia callejera
     const fury = h.state === 'race' && !!h.fury && (h.furyTimer || 0) > 0;
@@ -1714,9 +1768,9 @@ export class UI {
       const combo = game.combo || 0;
       if (h.state === 'race' && combo >= 2 && (game.comboTimer || 0) > 0) {
         this.el.comboTag.classList.remove('hidden');
-        const comboKey = `${combo}|${fury ? 1 : 0}`;
-        if (comboKey !== this._hudComboKey) {
-          this._hudComboKey = comboKey;
+        if (combo !== this._hudComboVal || fury !== this._hudComboFury) {
+          this._hudComboVal = combo;
+          this._hudComboFury = fury;
           setText(this.el.comboTag, fury ? `🔥 x${combo} FURIA` : `x${combo} RACHA CALLEJERA`);
           this.el.comboTag.classList.toggle('fury', fury);
         }
@@ -1827,21 +1881,42 @@ export class UI {
   updateProgress(game) {
     const rd = game.raceDistance || 1;
     const list = game.sortedRacers || game.racers || [];
-    let stateKey = '';
+    // Puntos persistentes: se crean una vez por carrera y sólo se mueven
+    // (style.left) cuando cambia su posición; sin innerHTML por tick.
+    let map = this._progDots;
+    let rebuild = !map || map.size !== list.length;
+    if (!rebuild) {
+      for (let i = 0; i < list.length; i++) {
+        if (!map.has(list[i])) { rebuild = true; break; }
+      }
+    }
+    if (rebuild) {
+      map = new Map();
+      this.el.progressMarkers.innerHTML = '';
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        const dot = document.createElement('div');
+        dot.className = 'prog-dot' + (r.isPlayer ? ' player' : '');
+        if (!r.isPlayer) dot.style.background = hexCss(r.cfg.bikeAccent);
+        dot.title = r.cfg.name;
+        this.el.progressMarkers.appendChild(dot);
+        map.set(r, { el: dot, pct: -1, finished: false });
+      }
+      this._progDots = map;
+    }
     for (let i = 0; i < list.length; i++) {
       const r = list[i];
-      stateKey += `${r.isPlayer ? 1 : 0}${r.finished ? 1 : 0}${(Math.max(0, Math.min(100, (r.distance / rd) * 100))).toFixed(1)};`;
-    }
-    if (stateKey !== this._lastProgressStateKey) {
-      this._lastProgressStateKey = stateKey;
-      const html = list.map((r) => {
       const pct = Math.max(0, Math.min(100, (r.distance / rd) * 100));
-      const color = r.isPlayer ? '' : `background:${hexCss(r.cfg.bikeAccent)}`;
-      return `<div class="prog-dot${r.isPlayer ? ' player' : ''}${r.finished ? ' done' : ''}" style="left:${pct.toFixed(2)}%;${color}" title="${r.cfg.name}"></div>`;
-    }).join('');
-      if (html !== this._lastProgressKey) {
-        this._lastProgressKey = html;
-        this.el.progressMarkers.innerHTML = html;
+      const pctKey = Math.round(pct * 100);
+      const dot = map.get(r);
+      if (dot.pct !== pctKey) {
+        dot.pct = pctKey;
+        dot.el.style.left = pct.toFixed(2) + '%';
+      }
+      const finished = !!r.finished;
+      if (dot.finished !== finished) {
+        dot.finished = finished;
+        dot.el.classList.toggle('done', finished);
       }
     }
     if (game.player) {

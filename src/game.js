@@ -23,6 +23,12 @@ const BOOST_MULT = 1.24;
 const BOOST_DRAIN = 30;
 const BOOST_REGEN = 7.5;
 const ELIM_INTERVAL = 30;
+const ZERO_HOME = { x: 0, y: 0.11, z: 0.12 };
+const ZERO_POS = { x: 0, y: 0, z: 0 };
+// Posición temporal compartida para FX: los métodos de FX copian x/y/z en
+// el acto, así evitamos crear un objeto literal por cada chispa/humo.
+const _fxPos = { x: 0, y: 0, z: 0 };
+function fxPos(x, y, z) { _fxPos.x = x; _fxPos.y = y; _fxPos.z = z; return _fxPos; }
 
 export const BIKE_PALETTES = [
   { name: 'AUTO', auto: true },
@@ -539,10 +545,14 @@ export class Game {
     if ((snap.st === 'r' || snap.st === 'f') && this.state === 'race' && typeof snap.tm === 'number') {
       this.raceTime = Math.max(this.raceTime * 0.7 + snap.tm * 0.3, this.raceTime);
     }
-    for (const row of snap.r) {
+    for (let i = 0; i < snap.r.length; i++) {
+      const row = snap.r[i];
       if (!Array.isArray(row)) continue;
       const slot = row[0];
-      const r = this.racers.find((rc) => rc.netSlot === slot);
+      let r = null;
+      for (let j = 0; j < this.racers.length; j++) {
+        if (this.racers[j].netSlot === slot) { r = this.racers[j]; break; }
+      }
       if (!r) continue;
       const dist = Number(row[1]) || 0;
       const x = Number(row[2]) || 0;
@@ -1208,10 +1218,10 @@ export class Game {
     if (r.isLocal) {
       this.audio.whoosh?.(0.9);
       this.cameraShake = Math.max(this.cameraShake, 0.22);
-      this.fx.sparks({ x: px, y: 0.25, z: -r.distance + 0.4 }, 0xffd23f, 10, 6);
+      this.fx.sparks(fxPos(px, 0.25, -r.distance + 0.4), 0xffd23f, 10, 6);
       if (r.isPlayer) this.ui?.toast?.('🛫 ¡RAMPA! A VOLAR', 'pickup');
     } else if (chance(0.5)) {
-      this.fx.sparks({ x: px, y: 0.25, z: -r.distance + 0.4 }, 0xffd23f, 4, 3);
+      this.fx.sparks(fxPos(px, 0.25, -r.distance + 0.4), 0xffd23f, 4, 3);
     }
   }
 
@@ -1239,12 +1249,12 @@ export class Game {
           this.ui?.toast?.(`🛬 ¡SALTO LIMPIO! +${bonus} NITRO`, 'pickup');
         }
       } else if (trick) {
-        this.fx.sparks({ x: px, y: 0.16, z: -r.distance + 0.3 }, 0xffd23f, 12, 6);
+        this.fx.sparks(fxPos(px, 0.16, -r.distance + 0.3), 0xffd23f, 12, 6);
       }
       this.cameraShake = Math.max(this.cameraShake, 0.32);
       this.audio.bounce?.(0.85);
       this.audio.whoosh?.(0.45);
-      this.fx.sparks({ x: px, y: 0.12, z: -r.distance + 0.3 }, 0xffd23f, 10, 6);
+      this.fx.sparks(fxPos(px, 0.12, -r.distance + 0.3), 0xffd23f, 10, 6);
       this.fx.skidSmoke?.({ x: px, y: 0.05, z: -r.distance + 0.45 });
     } else if (chance(0.4)) {
       this.fx.skidSmoke?.({ x: px, y: 0.04, z: -r.distance + 0.4 });
@@ -1331,8 +1341,8 @@ export class Game {
     const px = racer._worldPos?.x ?? (roadCenter(this.route, racer.distance) + racer.x);
     const py = racer._worldPos?.y ?? 1.0;
     const pz = racer._worldPos?.z ?? -racer.distance;
-    this.fx.sparks({ x: px, y: 0.35, z: pz + 0.3 }, 0x38e8ff, 14, 8);
-    this.fx.sparks({ x: px, y: py, z: pz }, 0xbff7ff, 6, 5);
+    this.fx.sparks(fxPos(px, 0.35, pz + 0.3), 0x38e8ff, 14, 8);
+    this.fx.sparks(fxPos(px, py, pz), 0xbff7ff, 6, 5);
     this.audio.whoosh?.(0.8);
     if (racer.isLocal) {
       this.audio.boost?.();
@@ -1631,8 +1641,8 @@ export class Game {
     r.potholeCd = 1.35;
     const speed = r.speed || 0;
     const px = roadCenter(this.route, r.distance) + r.x;
-    this.fx.sparks({ x: px, y: 0.22, z: -r.distance + 0.05 }, 0x9c8b6c, 9, 6);
-    this.fx.skidSmoke?.({ x: px, y: 0.05, z: -r.distance + 0.35 });
+    this.fx.sparks(fxPos(px, 0.22, -r.distance + 0.05), 0x9c8b6c, 9, 6);
+    this.fx.skidSmoke?.(fxPos(px, 0.05, -r.distance + 0.35));
     // Los baches hondos solo te tiran si vas muy lanzado (o con nitro a fondo);
     // a velocidad normal te frenan fuerte y te sacan de la línea.
     const fall = p.deep
@@ -1789,7 +1799,7 @@ export class Game {
       rm.parent?.remove(rm);
       lean.add(rm);
     }
-    const hp = rm.userData.homePos || { x: 0, y: 0.11, z: 0.12 };
+    const hp = rm.userData.homePos || ZERO_HOME;
     rm.position.set(hp.x || 0, hp.y, hp.z);
     rm.rotation.set(0, 0, 0);
     r.crashRiderDetached = false;
@@ -2282,16 +2292,16 @@ export class Game {
     if (this.debugControlsLocal) {
       ctrls = Array.from({ length: localN }, (_, i) => ({ ...NO_INPUT, ...(this.debugControlsLocal[i] || {}) }));
     } else if (localN > 1 && !this.debugControls) {
-      ctrls = this.input.pollLocal(localN);
+      ctrls = this.input.pollLocal(localN, this._localCtrlOut || (this._localCtrlOut = []));
     } else if (this.debugControls) {
       ctrls = [this.debugControls];
       while (ctrls.length < localN) ctrls.push(NO_INPUT);
     } else if (localN === 1) {
       const one = this._oneCtrlArr || (this._oneCtrlArr = [null]);
-      one[0] = this.input.poll();
+      one[0] = this.input.poll(this._ctrlOut || (this._ctrlOut = {}));
       ctrls = one;
     } else {
-      const c0 = this.input.poll();
+      const c0 = this.input.poll(this._ctrlOut || (this._ctrlOut = {}));
       ctrls = [c0];
       while (ctrls.length < localN) ctrls.push(NO_INPUT);
     }
@@ -2381,7 +2391,7 @@ export class Game {
       r.padTurbo = Math.max(r.padTurbo || 0, 1.5);
       r._perfectStart = true;
       const wx = roadCenter(this.route, r.distance) + r.x;
-      this.fx.sparks({ x: wx, y: 0.35, z: -r.distance + 0.5 }, 0x38e8ff, 12, 7);
+      this.fx.sparks(fxPos(wx, 0.35, -r.distance + 0.5), 0x38e8ff, 12, 7);
       if (r.isPlayer) {
         anyPlayer = true;
         this.stats.perfectStarts = (this.stats.perfectStarts || 0) + 1;
@@ -2393,13 +2403,14 @@ export class Game {
     }
     if (anyPlayer && this.player) {
       const wx = roadCenter(this.route, this.player.distance) + this.player.x;
-      this.fx.sparks({ x: wx, y: 0.3, z: -this.player.distance + 0.4 }, 0xbff7ff, 16, 9);
+      this.fx.sparks(fxPos(wx, 0.3, -this.player.distance + 0.4), 0xbff7ff, 16, 9);
     }
     return anyPlayer;
   }
 
   updateMenuShowcase(dt) {
     // Las motos se bambolean suavemente en la parrilla.
+    const pose = this._menuPose || (this._menuPose = { steer: 0, speedRatio: 0.18, time: 0, phase: 0 });
     for (const r of this.racers) {
       r.bob += dt * 1.2;
       r.bike.lean.rotation.z = Math.sin(this.time * 0.7 + r.id) * 0.018;
@@ -2408,12 +2419,11 @@ export class Game {
       ws.rotation.x -= dt * 0.2;
       wr.rotation.x -= dt * 0.2;
       if (r.isPlayer) {
-        updateRiderPose(r.riderMount, {
-          steer: Math.sin(this.time * 0.7 + r.id) * 0.35,
-          speedRatio: 0.18,
-          time: this.time,
-          phase: r.id * 1.4,
-        });
+        pose.steer = Math.sin(this.time * 0.7 + r.id) * 0.35;
+        pose.speedRatio = 0.18;
+        pose.time = this.time;
+        pose.phase = r.id * 1.4;
+        updateRiderPose(r.riderMount, pose);
       }
     }
   }
@@ -2421,30 +2431,46 @@ export class Game {
   updateRace(dt, ctrls) {
     const route = this.route;
     const ctrlList = ctrls;
-    const ctrlFor = (r) => (Array.isArray(ctrlList) ? (ctrlList[r.localIdx] || NO_INPUT) : ctrlList);
+    const ctrlArr = Array.isArray(ctrlList);
     this.furyTimer = Math.max(0, this.furyTimer - dt);
     this.splitFlash = Math.max(0, this.splitFlash - dt);
     // controles de todos los jugadores locales
     const locals = this.localPlayers && this.localPlayers.length ? this.localPlayers : (this.player ? [this.player] : []);
-    for (const r of locals) {
-      const c = Array.isArray(ctrls) ? (ctrlList[r.localIdx] || NO_INPUT) : ctrls;
+    for (let li = 0; li < locals.length; li++) {
+      const r = locals[li];
+      const c = ctrlArr ? (ctrlList[r.localIdx] || NO_INPUT) : ctrlList;
       if (this.netMode && r.finished) continue;
       this.updatePlayerAttack(dt, c, r);
       if (c.horn) this.hornBlast(r);
     }
     // En el anfitrión, los jugadores remotos usan los controles recibidos por red.
     if (this.netMode === 'host') {
-      for (const r of this.racers) {
+      for (let ri = 0; ri < this.racers.length; ri++) {
+        const r = this.racers[ri];
         if (!r.netControlled) continue;
         const ni = r.netInput || NO_INPUT;
-        const c = r.finished ? { ...NO_INPUT, brake: true } : { ...NO_INPUT, ...ni };
+        const c = r._netCtrl || (r._netCtrl = {
+          accel: false, brake: false, steer: 0, boost: false,
+          punchLeft: false, punchRight: false, punchLeftHeld: false, punchRightHeld: false, horn: false,
+        });
+        if (r.finished) {
+          c.accel = false; c.brake = true; c.steer = 0; c.boost = false;
+          c.punchLeft = false; c.punchRight = false; c.punchLeftHeld = false; c.punchRightHeld = false; c.horn = false;
+        } else {
+          c.accel = !!ni.accel; c.brake = !!ni.brake; c.steer = ni.steer || 0; c.boost = !!ni.boost;
+          c.punchLeft = !!ni.punchLeft; c.punchRight = !!ni.punchRight;
+          c.punchLeftHeld = !!ni.punchLeftHeld; c.punchRightHeld = !!ni.punchRightHeld;
+          c.horn = !!ni.horn;
+        }
         r._netAppliedCtrl = c;
         if (!r.crashed && !r.finished) {
           this.updatePlayerAttack(dt, c, r);
           if (c.horn) this.hornBlast(r);
         }
         if (r.netInput) {
-          r.netInput = { ...r.netInput, punchLeft: false, punchRight: false, horn: false };
+          r.netInput.punchLeft = false;
+          r.netInput.punchRight = false;
+          r.netInput.horn = false;
         }
       }
     }
@@ -2453,7 +2479,8 @@ export class Game {
     this.updateRamps(dt);
     this.updateNitroPads(dt);
 
-    for (const r of this.racers) {
+    for (let ri = 0; ri < this.racers.length; ri++) {
+      const r = this.racers[ri];
       r.attackCd = Math.max(0, r.attackCd - dt);
       r.invuln = Math.max(0, r.invuln - dt);
       r.bumperCd = Math.max(0, r.bumperCd - dt);
@@ -2483,7 +2510,7 @@ export class Game {
         this.updateRacerVisual(r, dt);
         continue;
       } else if (r.isLocal) {
-        c = r.finished ? this._stopCtrl : ctrlFor(r);
+        c = r.finished ? this._stopCtrl : (ctrlArr ? (ctrlList[r.localIdx] || NO_INPUT) : ctrlList);
       } else if (this.netMode === 'host' && r.netControlled) {
         c = r._netAppliedCtrl || NO_INPUT;
       } else {
@@ -2611,7 +2638,7 @@ export class Game {
       r.x = clamp(r.x, -limit, limit);
       if (r.speed > 8) {
         const px = roadCenter(route, r.distance) + r.x + side * 0.5;
-        if (chance(0.55)) this.fx.guardrail({ x: px, y: 0.5, z: -r.distance }, side);
+        if (chance(0.55)) this.fx.guardrail(fxPos(px, 0.5, -r.distance), side);
         if (chance(0.2)) this.audio.skid();
         r.speed *= 0.986;
         if (r.isLocal) this.cameraShake = Math.max(this.cameraShake, 0.16);
@@ -2629,14 +2656,14 @@ export class Game {
         r.trickProgress = Math.min(1, (r.trickProgress || 0) + dt * 1.9);
         if (r.isLocal && chance(dt * 26)) {
           const tx = roadCenter(route, r.distance) + r.x;
-          this.fx.sparks({ x: tx, y: 0.45 + r.airY, z: -r.distance }, 0xffd23f, 2, 4);
+          this.fx.sparks(fxPos(tx, 0.45 + r.airY, -r.distance), 0xffd23f, 2, 4);
         }
         if (r.trickProgress >= 1) {
           r.trickDone = true;
           if (r.isLocal) {
             this.audio.whoosh?.(0.6);
             const tx = roadCenter(route, r.distance) + r.x;
-            this.fx.sparks({ x: tx, y: 0.5 + r.airY, z: -r.distance }, 0xffd23f, 8, 5);
+            this.fx.sparks(fxPos(tx, 0.5 + r.airY, -r.distance), 0xffd23f, 8, 5);
           }
         }
       }
@@ -2649,13 +2676,13 @@ export class Game {
       }
       const wx = roadCenter(route, r.distance) + r.x;
       if (r.boosting && chance(0.5)) {
-        this.fx.boost({ x: wx, y: 0.25, z: -r.distance + 0.9 });
+        this.fx.boost(fxPos(wx, 0.25, -r.distance + 0.9));
       }
       if ((r.drifting || (r.speed > 24 && Math.abs(r.steer) > 0.45)) && chance(dt * (r.drifting ? 30 : 16))) {
-        this.fx.skidSmoke({ x: wx - Math.sign(r.steer) * 0.28, y: 0.05, z: -r.distance + 0.55 });
+        this.fx.skidSmoke(fxPos(wx - Math.sign(r.steer) * 0.28, 0.05, -r.distance + 0.55));
       }
       if (r.drifting && chance(dt * 22)) {
-        this.fx.sparks({ x: wx - Math.sign(r.steer) * 0.26, y: 0.16, z: -r.distance + 0.55 }, 0xffd23f, 1, 3);
+        this.fx.sparks(fxPos(wx - Math.sign(r.steer) * 0.26, 0.16, -r.distance + 0.55), 0xffd23f, 1, 3);
       }
     }
     if (r.distance > this.raceDistance + 10 && !r.finished) r.finished = true;
@@ -2697,17 +2724,17 @@ export class Game {
     b.wheelR.rotation.x -= spin;
     b.wheelF.rotation.y = r.steer * 0.28;
     // chispitas de taser / agua en el rival con estado alterado
-    if (r.stunTimer > 0 && chance(dt * 22)) this.fx.sparks({ x: cx + r.x, y: 1.05, z: -r.distance }, 0x66d9ff, 2, 4);
-    else if (r.slowTimer > 0 && chance(dt * 12)) this.fx.sparks({ x: cx + r.x, y: 0.9, z: -r.distance }, 0xbfe7ff, 1, 3);
+    if (r.stunTimer > 0 && chance(dt * 22)) this.fx.sparks(fxPos(cx + r.x, 1.05, -r.distance), 0x66d9ff, 2, 4);
+    else if (r.slowTimer > 0 && chance(dt * 12)) this.fx.sparks(fxPos(cx + r.x, 0.9, -r.distance), 0xbfe7ff, 1, 3);
     // rocío de lluvia levanta la rueda trasera en la ruta mojada
     if (route.rain && !this.lowQuality && r.speed > 9 && chance(dt * (r.isPlayer ? 34 : 14))) {
-      this.fx.spray({ x: cx + r.x - r.steer * 0.18, y: 0.18, z: -r.distance + 0.82 }, r.isPlayer ? 2 : 1, r.speed);
+      this.fx.spray(fxPos(cx + r.x - r.steer * 0.18, 0.18, -r.distance + 0.82), r.isPlayer ? 2 : 1, r.speed);
     }
     if (!this.lowQuality && r.hp / r.maxHp < 0.3 && chance(dt * 9)) {
-      this.fx.skidSmoke({ x: cx + r.x, y: 0.72, z: -r.distance + 0.15 });
+      this.fx.skidSmoke(fxPos(cx + r.x, 0.72, -r.distance + 0.15));
     }
     if (r.isLocal && this.hasFury(r) && chance(dt * 30)) {
-      this.fx.sparks({ x: cx + r.x, y: 0.8, z: -r.distance - 0.25 }, 0xffb347, 2, 5);
+      this.fx.sparks(fxPos(cx + r.x, 0.8, -r.distance - 0.25), 0xffb347, 2, 5);
     }
     // Curva de golpe en 3 fases (pequeño amague, latigazo y seguimiento)
     let atkAmt = 0;
@@ -2720,7 +2747,7 @@ export class Game {
     // el piloto acompaña la inclinación, se prepara al cargar el golpe y reacciona al impacto
     const rm = r.riderMount;
     if (rm) {
-      const home = rm.userData.homePos || { x: 0, y: 0, z: 0 };
+      const home = rm.userData.homePos || ZERO_POS;
       const chargeWind = r.attackCharging ? (r.chargeSide || 1) * 0.22 * (0.28 + 0.72 * (r.attackCharge || 0)) : 0;
       const atkTwist = r.attackAnim > 0 ? -(r.attackSide || 1) * 0.16 * atkAmt : 0;
       rm.rotation.z = damp(rm.rotation.z, -r.steer * 0.17 * speedRatio + chargeWind + (r.riderRoll || 0), 11, dt);
@@ -2737,21 +2764,21 @@ export class Game {
       if (b.flame.material?.color) b.flame.material.color.setHex(furyFx ? 0xff9a3c : 0x66d9ff);
     }
     // pose del piloto: manos en el manubrio, carga y golpe con cada brazo
-    if (r.riderMount) {
-      updateRiderPose(r.riderMount, {
-        attackSide: r.attackSide || 1,
-        attackAmt: atkAmt,
-        charging: !!r.attackCharging,
-        chargeSide: r.chargeSide || 0,
-        charge: r.attackCharge || 0,
-        weapon: r.weapon,
-        steer: r.steer || 0,
-        speedRatio: clamp((r.speed || 0) / 42, 0, 1.2),
-        time: this.time,
-        pitch: r.pitch || 0,
-        boosting: !!r.boosting,
-        phase: (r.id || 0) * 1.7,
-      });
+    if (rm) {
+      const pose = r._poseOpts || (r._poseOpts = {});
+      pose.attackSide = r.attackSide || 1;
+      pose.attackAmt = atkAmt;
+      pose.charging = !!r.attackCharging;
+      pose.chargeSide = r.chargeSide || 0;
+      pose.charge = r.attackCharge || 0;
+      pose.weapon = r.weapon;
+      pose.steer = r.steer || 0;
+      pose.speedRatio = clamp((r.speed || 0) / 42, 0, 1.2);
+      pose.time = this.time;
+      pose.pitch = r.pitch || 0;
+      pose.boosting = !!r.boosting;
+      pose.phase = (r.id || 0) * 1.7;
+      updateRiderPose(rm, pose);
     }
     if (r.hitFlash > 0) r.hitFlash = Math.max(0, r.hitFlash - dt * 2.8);
     // casco y accesorios del casco (aro de escudo)
@@ -3102,12 +3129,21 @@ export class Game {
     }
   }
 
+  _anyLocalRacing() {
+    const lp = this.localPlayers || [this.player];
+    for (let i = 0; i < lp.length; i++) {
+      const r = lp[i];
+      if (r && !r.finished && !r.dead) return true;
+    }
+    return false;
+  }
+
   updatePickups(dt) {
     const route = this.route;
     const lanes = this.laneCenters();
     const refs = this.localDistances();
     const playerDist = refs.front;
-    const playerRacing = this.state === 'race' && (this.localPlayers || [this.player]).some((r) => r && !r.finished && !r.dead);
+    const playerRacing = this.state === 'race' && this._anyLocalRacing();
     for (const p of this.pickups) {
       if (!p.active) {
         if (p.respawnIn > 0) {
@@ -3247,8 +3283,8 @@ export class Game {
     r.crashYawVel = damp(r.crashYawVel || 0, 0, 1.8, dt);
     if (r.crashSpeed > 4) {
       const wx = roadCenter(route, r.distance) + r.x;
-      if (chance(dt * 26)) this.fx.sparks({ x: wx, y: 0.28, z: -r.distance + 0.2 }, r.crashSide > 0 ? 0xffd23f : 0x9fe7ff, 2, 5);
-      if (chance(dt * 18)) this.fx.skidSmoke({ x: wx, y: 0.05, z: -r.distance + 0.4 });
+      if (chance(dt * 26)) this.fx.sparks(fxPos(wx, 0.28, -r.distance + 0.2), r.crashSide > 0 ? 0xffd23f : 0x9fe7ff, 2, 5);
+      if (chance(dt * 18)) this.fx.skidSmoke(fxPos(wx, 0.05, -r.distance + 0.4));
     }
     this.updateCrashVisual(r, dt);
     r._worldPos.set(roadCenter(route, r.distance) + r.x, 1.15, -r.distance);
@@ -3545,7 +3581,10 @@ export class Game {
         this.comboTimer = Math.max(this.comboTimer, 1.2);
       }
     }
-    for (const r of this.localPlayers || []) {
+    const locals = this.localPlayers;
+    if (!locals) return;
+    for (let i = 0; i < locals.length; i++) {
+      const r = locals[i];
       if (r.isPlayer) continue;
       if (r.comboTimer > 0) {
         r.comboTimer -= dt;
@@ -3646,10 +3685,10 @@ export class Game {
       if (furyMul > 1 && dmg > 0) this.fx.sparks(pos, 0xffb347, 6, 5);
       if (dmg > 0) {
         const heavyColor = charge > 0.35;
-        this.fx.number({ x: pos.x, y: 2.0, z: pos.z }, `-${dmg}`, racer.isPlayer ? (heavyColor ? '#ff6b4a' : '#ffd23f') : '#ff7766');
+        this.fx.number(fxPos(pos.x, 2.0, pos.z), `-${dmg}`, racer.isPlayer ? (heavyColor ? '#ff6b4a' : '#ffd23f') : '#ff7766');
         this.audio.hit(w.hitSound || 'default', clamp(charge + dmg / 45, 0, 1.8));
       } else {
-        this.fx.number({ x: pos.x, y: 2.0, z: pos.z }, 'BLOQUEADO', '#66d9ff');
+        this.fx.number(fxPos(pos.x, 2.0, pos.z), 'BLOQUEADO', '#66d9ff');
         this.audio.hit('helmet', 0.35);
       }
       racer.hits++;
@@ -3978,9 +4017,16 @@ export class Game {
 
   updateElimination(dt) {
     if (!this.eliminationMode || this.state !== 'race') return;
-    const alive = this.racers.filter((r) => !r.finished && !r.crashed && !r.dead);
-    if (alive.length <= 1) {
-      if (alive.length === 1 && alive[0].isPlayer) this.finishRace(alive[0]);
+    let aliveCount = 0;
+    let onlyAlive = null;
+    for (let i = 0; i < this.racers.length; i++) {
+      const r = this.racers[i];
+      if (r.finished || r.crashed || r.dead) continue;
+      aliveCount++;
+      onlyAlive = r;
+    }
+    if (aliveCount <= 1) {
+      if (aliveCount === 1 && onlyAlive.isPlayer) this.finishRace(onlyAlive);
       return;
     }
     this.elimTimer = Math.max(0, (this.elimTimer ?? ELIM_INTERVAL) - dt);

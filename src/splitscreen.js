@@ -2,31 +2,33 @@
 //  Pantalla dividida local (hasta 4 jugadores) para escritorio
 //  Layouts normalizados en coordenadas CSS (origen arriba-izquierda).
 // ============================================================
-export function getSplitLayout(count) {
-  const n = Math.max(1, Math.min(4, Math.floor(Number(count) || 1)));
-  if (n === 1) return [{ x: 0, y: 0, w: 1, h: 1 }];
-  if (n === 2) {
-    // Dos vistas apiladas: arriba P1, abajo P2 (horizonte ancho para carrera)
-    return [
-      { x: 0, y: 0, w: 1, h: 0.5 },
-      { x: 0, y: 0.5, w: 1, h: 0.5 },
-    ];
-  }
-  if (n === 3) {
-    // Arriba P1 y P2 lado a lado; abajo P3 a lo ancho
-    return [
-      { x: 0, y: 0, w: 0.5, h: 0.5 },
-      { x: 0.5, y: 0, w: 0.5, h: 0.5 },
-      { x: 0, y: 0.5, w: 1, h: 0.5 },
-    ];
-  }
+// Layouts precalculados y compartidos: se consultan en cada frame en
+// pantalla dividida sin crear arrays/objetos nuevos.
+const LAYOUTS = [
+  [{ x: 0, y: 0, w: 1, h: 1 }],
+  // Dos vistas apiladas: arriba P1, abajo P2 (horizonte ancho para carrera)
+  [
+    { x: 0, y: 0, w: 1, h: 0.5 },
+    { x: 0, y: 0.5, w: 1, h: 0.5 },
+  ],
+  // Arriba P1 y P2 lado a lado; abajo P3 a lo ancho
+  [
+    { x: 0, y: 0, w: 0.5, h: 0.5 },
+    { x: 0.5, y: 0, w: 0.5, h: 0.5 },
+    { x: 0, y: 0.5, w: 1, h: 0.5 },
+  ],
   // 4 jugadores: grilla 2x2
-  return [
+  [
     { x: 0, y: 0, w: 0.5, h: 0.5 },
     { x: 0.5, y: 0, w: 0.5, h: 0.5 },
     { x: 0, y: 0.5, w: 0.5, h: 0.5 },
     { x: 0.5, y: 0.5, w: 0.5, h: 0.5 },
-  ];
+  ],
+];
+
+export function getSplitLayout(count) {
+  const n = Math.max(1, Math.min(4, Math.floor(Number(count) || 1)));
+  return LAYOUTS[n - 1];
 }
 
 // Esquemas de teclado para multijugador local. Las teclas de P1 usan

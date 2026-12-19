@@ -4,13 +4,16 @@ Shader "Motor/Lit"
 {
     Properties
     {
+        _MainTex ("Texture", 2D) = "white" {}
         _Color ("Color", Color) = (1, 1, 1, 1)
         _Metallic ("Metallic", Range(0, 1)) = 0
         _Glossiness ("Smoothness", Range(0, 1)) = 0.32
+        _Cull ("Cull", Float) = 2
     }
     SubShader
     {
         Tags { "RenderType" = "Opaque" }
+        Cull [_Cull]
         LOD 200
         CGPROGRAM
         #pragma surface surf Standard fullforwardshadows
@@ -22,6 +25,7 @@ Shader "Motor/Lit"
             float2 uv_MainTex;
         };
 
+        sampler2D _MainTex;
         fixed4 _Color;
         half _Metallic;
         half _Glossiness;
@@ -31,10 +35,11 @@ Shader "Motor/Lit"
 
         void surf (Input IN, inout SurfaceOutputStandard o)
         {
-            o.Albedo = _Color.rgb;
+            fixed4 tex = tex2D(_MainTex, IN.uv_MainTex);
+            o.Albedo = tex.rgb * _Color.rgb;
             o.Metallic = _Metallic;
             o.Smoothness = _Glossiness;
-            o.Alpha = _Color.a;
+            o.Alpha = tex.a * _Color.a;
         }
         ENDCG
     }

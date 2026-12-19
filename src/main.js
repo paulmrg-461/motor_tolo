@@ -314,12 +314,16 @@ async function boot() {
       const hitRollCam = clamp((p.hitRoll || 0) * 0.42 + (p.riderRoll || 0) * 0.28, -0.24, 0.24);
       cam.rotateZ(-(p.steer || 0) * 0.04 * clamp(p.speed / 45, 0, 1) + hitRollCam);
     }
+    let projDirty = false;
     if (rect) {
       const aspect = (rect.w * window.innerWidth) / Math.max(1, rect.h * window.innerHeight);
-      if (Math.abs(cam.aspect - aspect) > 0.001) cam.aspect = aspect;
+      if (Math.abs(cam.aspect - aspect) > 0.001) { cam.aspect = aspect; projDirty = true; }
     }
-    if (Math.abs(cam.fov - st.fov) > 0.02) cam.fov = st.fov;
-    cam.updateProjectionMatrix();
+    if (Math.abs(cam.fov - st.fov) > 0.02) {
+      cam.fov = st.fov;
+      projDirty = true;
+    }
+    if (projDirty) cam.updateProjectionMatrix();
   }
 
   function updateCamera(dt) {
@@ -328,15 +332,11 @@ async function boot() {
     if (!p) return;
     if (locals.length > 1 && game.state !== 'menu') {
       const layout = getSplitLayout(locals.length);
-      const W = window.innerWidth, H = Math.max(1, window.innerHeight);
-      locals.forEach((lp, i) => {
+      for (let i = 0; i < locals.length; i++) {
         const cam = ensureSplitCamera(i);
         const st = splitStates[i];
-        updateSplitCamera(cam, st, lp, dt, layout[i], i);
-        const r = layout[i];
-        const aspect = (r.w * W) / Math.max(1, r.h * H);
-        if (Math.abs(cam.aspect - aspect) > 0.001) { cam.aspect = aspect; cam.updateProjectionMatrix(); }
-      });
+        updateSplitCamera(cam, st, locals[i], dt, layout[i], i);
+      }
       updateSunShadow(p);
       wasSplit = true;
       return;
@@ -434,7 +434,8 @@ async function boot() {
     const rects = getSplitLayout(locals.length);
     renderer.setScissorTest(true);
     renderer.autoClear = false;
-    rects.forEach((r, i) => {
+    for (let i = 0; i < locals.length; i++) {
+      const r = rects[i];
       const vx = Math.floor(r.x * W);
       const vy = Math.floor(H - (r.y + r.h) * H);
       const vw = Math.ceil(r.w * W);
@@ -443,7 +444,7 @@ async function boot() {
       renderer.setScissor(vx, vy, vw, vh);
       renderer.clear(true, true, true);
       renderer.render(scene, splitCameras[i] || camera);
-    });
+    }
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, W, H);
     renderer.setScissor(0, 0, W, H);

@@ -17,13 +17,11 @@ app.commandLine.appendSwitch('disable-features', 'Translate,CalculateNativeWinOc
 // Forzar la GPU dedicada (en Windows con Nvidia/AMD + integrada, Chromium a
 // veces elige la integrada y el juego se traba). En una RTX se usa la RTX.
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
+app.commandLine.appendSwitch('enable-gpu-rasterization');
+app.commandLine.appendSwitch('enable-zero-copy');
 if (process.platform === 'win32') {
   app.commandLine.appendSwitch('force_high_performance_gpu');
-  app.commandLine.appendSwitch('enable-gpu-rasterization');
-app.commandLine.appendSwitch('enable-zero-copy');
   app.commandLine.appendSwitch('use-angle', 'd3d11');
-} else {
-  app.commandLine.appendSwitch('enable-gpu-rasterization');
 }
 
 let mainWindow = null;
@@ -68,6 +66,7 @@ if (!gotLock) {
         enableWebSQL: false,
         navigateOnDragDrop: false,
         paintWhenInitiallyHidden: false,
+        v8CacheOptions: 'bypassHeatCheck',
         devTools: false,
       },
     });

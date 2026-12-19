@@ -132,6 +132,24 @@ namespace MotorTolo
         public float sideFlip;
         public int copSide = 1;
 
+        // Multijugador LAN/WiFi (MotorNet)
+        public bool netControlled;
+        public int netSlot = -1;
+        public bool netHasTarget;
+        public float netTDist;
+        public float netTX;
+        public float netTSpeed;
+        public float netTSteer;
+        public float netTHp;
+        public float netTMaxHp;
+        public float netTBoost;
+        public float netTShield;
+        public float netTAirY;
+        public string netTWeapon = "fists";
+        public int netTUses = -1;
+        public int netTFlags;
+        public int netTPlace;
+
         // Metas de carrera
         public bool startEarly;
         public bool startLate;

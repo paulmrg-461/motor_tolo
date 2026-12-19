@@ -26,6 +26,8 @@ namespace MotorTolo
         private GUIStyle lHudBig, lHudMid, lHudSmall, lHudRightBig;
         private GUIStyle lResultTitle, lResultSub, lBoard;
         private bool stylesReady;
+        private bool netOpen;
+        private string netIp = "127.0.0.1";
 
         // Cache del HUD (se refresca a 20 Hz; evita concatenar strings y escribir
         // en IMGUI en cada evento/frame).
@@ -181,6 +183,44 @@ namespace MotorTolo
         private static void L(Rect r, string text, GUIStyle style)
         {
             GUI.Label(r, text, style);
+        }
+
+        private void DrawNetPanel(MotorGame g)
+        {
+            Box(new Rect(620f, 250f, 680f, 500f), new Color(0.03f, 0.05f, 0.1f, 0.97f));
+            L(new Rect(650f, 268f, 620f, 34f), "📡 MULTIJUGADOR LAN / WIFI", lH2);
+            L(new Rect(650f, 306f, 620f, 24f), "UDP puerto " + MotorNet.Port + " · mismo WiFi/LAN · hasta 4 jugadores", lSmall);
+            if (g.net == null)
+            {
+                if (GUI.Button(new Rect(650f, 640f, 200f, 44f), "CERRAR", bBtn)) netOpen = false;
+                return;
+            }
+            L(new Rect(650f, 344f, 620f, 26f), g.net.status, lCyan);
+            if (g.net.mode == "host")
+            {
+                L(new Rect(650f, 386f, 620f, 26f), "Tu IP: " + g.net.localIp + ":" + MotorNet.Port, lGold);
+                L(new Rect(650f, 420f, 620f, 26f), "Jugadores conectados: " + g.net.clients.Count, lSmall);
+                for (int i = 0; i < g.net.clients.Count && i < 3; i++)
+                    L(new Rect(650f, 450f + i * 26f, 620f, 24f), "P" + (i + 2) + " · " + g.net.clients[i].name, lBody);
+                if (GUI.Button(new Rect(650f, 560f, 380f, 54f), "▶ INICIAR CARRERA ONLINE", bBtnGreen))
+                {
+                    netOpen = false;
+                    g.StartRace();
+                }
+                if (GUI.Button(new Rect(1046f, 560f, 220f, 54f), "CERRAR SALA", bBtnDanger)) g.net.Leave();
+            }
+            else if (g.net.mode == "client")
+            {
+                if (GUI.Button(new Rect(650f, 560f, 300f, 54f), "SALIR DE LA SALA", bBtnDanger)) g.net.Leave();
+            }
+            else
+            {
+                L(new Rect(650f, 420f, 160f, 26f), "IP DEL ANFITRION:", lSmall);
+                netIp = GUI.TextField(new Rect(820f, 412f, 300f, 42f), netIp, 26);
+                if (GUI.Button(new Rect(650f, 486f, 280f, 58f), "CREAR SALA (HOST)", bBtnGreen)) g.net.StartHost();
+                if (GUI.Button(new Rect(950f, 486f, 280f, 58f), "UNIRSE", bBtnGold)) g.net.Join(netIp);
+            }
+            if (GUI.Button(new Rect(650f, 660f, 200f, 44f), "CERRAR", bBtn)) netOpen = false;
         }
 
         private void Update()
@@ -352,7 +392,7 @@ namespace MotorTolo
                 if (!hudReady) { hudReady = true; RefreshHudCache(g); }
             }
 
-            if (g.state == "menu") { DrawMenu(g); if (g.MapOpen) DrawCityMap(g); }
+            if (g.state == "menu") { DrawMenu(g); if (g.MapOpen) DrawCityMap(g); if (netOpen) DrawNetPanel(g); }
             else
             {
                 DrawHud(g);
@@ -378,6 +418,7 @@ namespace MotorTolo
             L(new Rect(40f, 22f, 800f, 70f), "MOTOR TOLO 3D", lTitle);
             L(new Rect(42f, 88f, 780f, 24f), "CARRERA CALLEJERA DE MOTOS A GOLPES · HECHA EN COLOMBIA", lSub);
             if (GUI.Button(new Rect(1420f, 22f, 230f, 44f), "🗺️ BARRIO 3D", bBtnSmall)) g.OpenCityMap();
+            if (GUI.Button(new Rect(1660f, 22f, 220f, 44f), "📡 EN RED", bBtnSmall)) netOpen = !netOpen;
             L(new Rect(620f, 24f, 790f, 30f), "🪙 " + g.save.coins + " MONEDAS · 🏆 " + g.save.wins + " VICTORIAS · 🏆 " + g.save.cups + " COPAS", lSmallRight);
             L(new Rect(560f, 54f, 590f, 24f), MotorSettings.RankName(g.save) + " · NV " + MotorSettings.Level(g.save) + " · ✅ " + g.save.challengesDone + " RETOS · 👑 " + g.save.nemesisWins + " NÉMESIS · " + g.save.kos + " K.O.", lSmallRight);
 

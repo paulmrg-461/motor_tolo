@@ -16,6 +16,7 @@ namespace MotorTolo
         public MotorSave save;
         public string state = "menu";
         public MotorInput input;
+        public MotorNet net;
         public MotorVoice voice;
         public MotorAudio audio;
         public MotorWorld world;
@@ -139,6 +140,7 @@ namespace MotorTolo
             QualitySettings.pixelLightCount = 1;
             save = MotorSettings.Load();
             input = new MotorInput();
+            net = new MotorNet(this);
             voice = new MotorVoice();
             voice.SetMuted(save.muted);
             audio = new MotorAudio();
@@ -171,6 +173,7 @@ namespace MotorTolo
 
         private void OnDestroy()
         {
+            if (net != null) net.Dispose();
             if (voice != null) voice.Shutdown();
             if (cityMap != null) cityMap.Dispose();
             if (Instance == this) Instance = null;
@@ -756,9 +759,20 @@ namespace MotorTolo
 
         public void ToMenu()
         {
+            if (net != null)
+            {
+                if (net.mode == "client") net.Leave();
+                else if (net.mode == "host") net.SendMenu();
+            }
             DeactivateCop();
             EnterMenu();
             audio.Play("ui");
+        }
+
+        public void EnterMenuFromNet()
+        {
+            DeactivateCop();
+            EnterMenu();
         }
 
         public void RestartRace()
@@ -821,6 +835,7 @@ namespace MotorTolo
             lightningFlash = 0f;
 
             SetupRacers();
+            if (net != null && net.mode == "host") net.SendStartRoster();
             PlaceRacersOnGrid(true);
             ResetEntities();
             SetupRaceCameras();
@@ -881,6 +896,8 @@ namespace MotorTolo
 
             int localN = Mathf.Clamp(save.humans, 1, 4);
             if (InFuga || InCup) localN = 1;
+            bool netHost = net != null && net.mode == "host" && net.clients.Count > 0;
+            if (netHost) localN = 1;
 
             RiderInfo[] localCfgs = new RiderInfo[4];
             localCfgs[0] = MotorData.Riders[Mathf.Clamp(save.rider, 0, MotorData.Riders.Length - 1)];
@@ -910,6 +927,7 @@ namespace MotorTolo
             int needRivals = 6 - localN;
             RiderInfo[] rivalCfgs = new RiderInfo[6];
             int rivalCount = 0;
+            if (netHost) needRivals = 6 - localN - net.clients.Count;
             if (InCup && save.cup != null && save.cup.standings != null)
             {
                 for (int i = 0; i < save.cup.standings.Length && rivalCount < needRivals; i++)
@@ -952,6 +970,26 @@ namespace MotorTolo
                 localPlayers.Add(r);
                 if (i == 0) player = r;
             }
+            if (netHost)
+            {
+                int[] remoteSlots = { 0, 1, 2 };
+                for (int ci = 0; ci < net.clients.Count && ci < 3; ci++)
+                {
+                    MotorNetPeer peer = net.clients[ci];
+                    RiderInfo rcfg = MotorData.Riders[Mathf.Clamp(peer.riderIdx, 0, MotorData.Riders.Length - 1)];
+                    int slot = remoteSlots[ci];
+                    if (slotUsed[slot]) continue;
+                    slotUsed[slot] = true;
+                    MotorRacer rr = CreateRacer(rcfg, false, -1, racers.Count, slot, gridX[slot], gridD[slot], false);
+                    rr.netControlled = true;
+                    rr.netSlot = peer.id;
+                    rr.isPlayer = false;
+                    rr.isLocal = false;
+                    rr.ctrl.Clear();
+                    peer.racerIndex = racers.Count;
+                    racers.Add(rr);
+                }
+            }
             int rSlot = 0;
             for (int i = 0; i < rivalCount; i++)
             {
@@ -963,13 +1001,13 @@ namespace MotorTolo
             }
             for (int i = 0; i < racers.Count; i++) racers[i].id = i;
 
-            // Nemesis: el rival mas fuerte
+            // Nemesis: el rival mas fuerte (solo IA, no jugadores remotos)
             MotorRacer best = null;
             float bestScore = -1f;
             for (int i = 0; i < racers.Count; i++)
             {
                 MotorRacer r = racers[i];
-                if (r.isLocal) continue;
+                if (r.isLocal || r.netControlled) continue;
                 float sc = r.baseMaxSpeed * r.power;
                 if (sc > bestScore) { bestScore = sc; best = r; }
             }
@@ -1917,6 +1955,7 @@ namespace MotorTolo
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (Input.GetKeyDown(KeyCode.M)) ToggleMute();
+            if (net != null) net.Tick(dt);
             if (state == "menu" && MapOpen)
             {
                 if (Input.GetKeyDown(KeyCode.Escape)) { CloseCityMap(); return; }
@@ -1962,6 +2001,16 @@ namespace MotorTolo
                 voice.Update(dt);
                 return;
             }
+            if (net != null && net.mode == "client" && (state == "countdown" || state == "race"))
+            {
+                if (state == "countdown") countdown = Mathf.Max(0f, countdown - dt);
+                if (fx != null) fx.Update(dt);
+                if (world != null) world.UpdateWeather(dt, player != null ? player.distance : 0f);
+                net.ClientFrame(dt);
+                UpdateTimers(dt);
+                voice.Update(dt);
+                return;
+            }
             if (state == "countdown")
             {
                 UpdateCountdown(dt);
@@ -1990,6 +2039,133 @@ namespace MotorTolo
             if (toastTimer > 0f) toastTimer = Mathf.Max(0f, toastTimer - dt);
             if (bannerTimer > 0f) bannerTimer = Mathf.Max(0f, bannerTimer - dt);
             if (hurtFlash > 0f) hurtFlash = Mathf.Max(0f, hurtFlash - dt * 1.3f);
+        }
+
+        public int RiderIndex(RiderInfo cfg)
+        {
+            if (cfg == null) return 0;
+            for (int i = 0; i < MotorData.Riders.Length; i++)
+                if (MotorData.Riders[i].id == cfg.id) return i;
+            return 0;
+        }
+
+        public void ReleaseNetRacer(int clientId)
+        {
+            for (int i = 0; i < racers.Count; i++)
+            {
+                MotorRacer r = racers[i];
+                if (r != null && r.netSlot == clientId)
+                {
+                    r.netControlled = false;
+                    r.netSlot = -1;
+                    r.ctrl.Clear();
+                    r.aiLaneTimer = 0.4f;
+                    r.aiThinkTimer = 0f;
+                    r.aiTargetX = r.x;
+                    r.aiDesiredX = r.x;
+                }
+            }
+        }
+
+        public void StartNetClientRace()
+        {
+            if (net == null || net.mode != "client") return;
+            ClearRacers();
+            RecomputeLanes();
+            save.route = Mathf.Clamp(net.pendingRoute, 0, MotorData.Routes.Length - 1);
+            save.difficulty = Mathf.Clamp(net.pendingDiff, 0, 2);
+            if (currentRouteId != Route.id) RebuildWorld();
+            else world.ResetToStart();
+            results.valid = false;
+            resultShown = false;
+            results.board.Clear();
+            raceTime = 0f;
+            finishCounter = 0;
+            combo = 0f;
+            comboTimer = 0f;
+            comboMax = 0;
+            furyTimer = 0f;
+            hurtFlash = 0f;
+            hornCd = 0f;
+            countdown = 3.2f;
+            countdownNum = 4;
+            elimTimer = 0f;
+            elimCount = 0;
+            fugaLives = 0;
+            fugaArrested = false;
+            heat = 0f;
+            copCooldown = 0f;
+            copSirenTimer = 0f;
+            stats.Reset();
+            PrepareChallenges();
+            toastTimer = 0f;
+            bannerTimer = 0f;
+            lightningTimer = Random.Range(4f, 8f);
+            lightningFlash = 0f;
+
+            float[] gridX = new float[6];
+            float[] gridD = new float[6];
+            gridX[0] = laneCenters[0]; gridD[0] = 0f;
+            gridX[1] = laneCenters[Mathf.Min(1, laneCount - 1)]; gridD[1] = 0f;
+            gridX[2] = laneCenters[Mathf.Min(2, laneCount - 1)]; gridD[2] = 0f;
+            gridX[3] = laneCenters[Mathf.Min(3, laneCount - 1)]; gridD[3] = 0f;
+            gridX[4] = (gridX[0] + gridX[1]) * 0.5f; gridD[4] = -4.4f;
+            gridX[5] = (gridX[2] + gridX[3]) * 0.5f; gridD[5] = -4.4f;
+            localPlayers.Clear();
+            player = null;
+            for (int i = 0; i < net.pendingRacerCount; i++)
+            {
+                RiderInfo cfg = MotorData.Riders[Mathf.Clamp(net.pendingRiderIdx[i], 0, MotorData.Riders.Length - 1)];
+                int slot = Mathf.Clamp(net.pendingGrid[i], 0, 5);
+                MotorRacer r = CreateRacer(cfg, false, -1, i, slot, gridX[slot], gridD[slot], false);
+                r.isLocal = false;
+                r.netControlled = false;
+                r.isPlayer = net.pendingIsPlayer[i];
+                r.netHasTarget = false;
+                if (r.isPlayer)
+                {
+                    r.localIdx = -1;
+                    player = r;
+                    localPlayers.Add(r);
+                }
+                racers.Add(r);
+            }
+            if (player == null && racers.Count > 0)
+            {
+                player = racers[0];
+                player.isPlayer = true;
+                localPlayers.Add(player);
+            }
+            for (int i = 0; i < racers.Count; i++) racers[i].id = i;
+            PlaceRacersOnGrid(true);
+            ResetEntities();
+            SetupRaceCameras();
+            ApplyLighting();
+            state = "countdown";
+            SetMenuVisibility();
+            audio.StartAmbient();
+            ShowToast("¡CONECTADO! A CORRER EN RED", "info");
+        }
+
+        public void FinishNetClient()
+        {
+            if (state == "finished") return;
+            if (player == null && racers.Count > 0) player = racers[0];
+            if (player == null) return;
+            if (player.finishPlace <= 0) player.finishPlace = 1;
+            if (state == "countdown") state = "race";
+            FinishRace(player, player.dead || player.eliminated);
+        }
+
+        public void NetClientVisuals(float dt)
+        {
+            ComputeLocalRange();
+            UpdateRanks();
+            UpdateAllVisuals(dt);
+            UpdateCameras(dt);
+            if (world != null) world.Update(frontDist, backDist);
+            if (audio != null && player != null)
+                audio.UpdateEngine(state == "race" ? player.speed / 58f : 0.15f, state == "race");
         }
 
         private void UpdateMenu(float dt)
@@ -2112,6 +2288,19 @@ namespace MotorTolo
                         c.hitR = false;
                     }
                     if (c.horn) HornBlast(r);
+                    IntegrateRacer(r, c, dt);
+                }
+                else if (r.netControlled)
+                {
+                    MotorControl c = r.ctrl;
+                    if ((c.hitL || c.hitR) && r.attackCd <= 0f && r.stunTimer <= 0f)
+                    {
+                        StartAttack(r, c.hitL ? -1 : 1);
+                    }
+                    if (c.horn) HornBlast(r);
+                    c.hitL = false;
+                    c.hitR = false;
+                    c.horn = false;
                     IntegrateRacer(r, c, dt);
                 }
                 else
@@ -2242,7 +2431,7 @@ namespace MotorTolo
         private void IntegrateRacer(MotorRacer r, MotorControl c, float dt)
         {
             float diffAi = Difficulty().aiSpeed;
-            bool isAI = !r.isLocal && !r.isCop;
+            bool isAI = !r.isLocal && !r.isCop && !r.netControlled;
             float aiMax = isAI ? r.baseMaxSpeed * diffAi : r.baseMaxSpeed;
             float rubber = 1f;
             if (isAI && player != null)

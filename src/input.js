@@ -115,7 +115,8 @@ export class InputManager {
     try {
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       let pad = null;
-      for (const p of pads) {
+      for (let i = 0; i < pads.length; i++) {
+        const p = pads[i];
         if (p && p.connected) { pad = p; break; }
       }
       if (!pad) { out.present = false; return out; }
@@ -132,7 +133,11 @@ export class InputManager {
       const eL = pl && !this.padPrev[2];
       const eR = pr && !this.padPrev[1];
       const eH = horn && !this.padPrev[3];
-      this.padPrev = pad.buttons.map((b) => b.pressed);
+      // Reutiliza el buffer de estados previos (sin map/array nuevo por frame).
+      const btns = pad.buttons || [];
+      const prev = this.padPrev || (this.padPrev = []);
+      if (prev.length !== btns.length) prev.length = btns.length;
+      for (let i = 0; i < btns.length; i++) prev[i] = !!btns[i].pressed;
       out.present = true; out.steer = steer; out.accel = accel; out.brake = brake; out.boost = boost;
       out.punchL = eL; out.punchR = eR; out.horn = eH; out.plHeld = pl; out.prHeld = pr;
       return out;
@@ -143,7 +148,9 @@ export class InputManager {
   }
 
   // Devuelve controles del cuadro y limpia los "just pressed".
-  poll() {
+  // Si se pasa `out`, reutiliza ese objeto (el juego lo hace para no
+  // generar basura en cada frame); sin `out` devuelve uno nuevo para tests.
+  poll(out = null) {
     let steer = 0;
     if (this._hasAny(KEY_LEFT)) steer -= 1;
     if (this._hasAny(KEY_RIGHT)) steer += 1;
@@ -160,21 +167,20 @@ export class InputManager {
     const pressR = this._wasJustAny(KEY_PUNCH_R) || !!this.touchJust.punchR || !!pad.punchR || (heldR && !this._prevPunchR);
     this._prevPunchL = heldL;
     this._prevPunchR = heldR;
-    const ctrl = {
-      accel: this._hasAny(KEY_ACCEL) || !!t.accel || !!pad.accel,
-      brake: this._hasAny(KEY_BRAKE) || !!t.brake || !!pad.brake,
-      steer: Math.max(-1, Math.min(1, steer)),
-      boost: this._hasAny(KEY_BOOST) || !!t.boost || !!pad.boost,
-      punchLeft: pressL,
-      punchRight: pressR,
-      punchLeftHeld: heldL,
-      punchRightHeld: heldR,
-      horn: this._wasJustAny(KEY_HORN) || !!this.touchJust.horn || !!pad.horn,
-      pause: this.just.has('KeyP') || this.just.has('Escape'),
-      mute: this.just.has('KeyM'),
-      restart: this.just.has('KeyR'),
-      confirm: this.just.has('Enter') || this.just.has('NumpadEnter') || this.just.has('Space'),
-    };
+    const ctrl = out || {};
+    ctrl.accel = this._hasAny(KEY_ACCEL) || !!t.accel || !!pad.accel;
+    ctrl.brake = this._hasAny(KEY_BRAKE) || !!t.brake || !!pad.brake;
+    ctrl.steer = Math.max(-1, Math.min(1, steer));
+    ctrl.boost = this._hasAny(KEY_BOOST) || !!t.boost || !!pad.boost;
+    ctrl.punchLeft = pressL;
+    ctrl.punchRight = pressR;
+    ctrl.punchLeftHeld = heldL;
+    ctrl.punchRightHeld = heldR;
+    ctrl.horn = this._wasJustAny(KEY_HORN) || !!this.touchJust.horn || !!pad.horn;
+    ctrl.pause = this.just.has('KeyP') || this.just.has('Escape');
+    ctrl.mute = this.just.has('KeyM');
+    ctrl.restart = this.just.has('KeyR');
+    ctrl.confirm = this.just.has('Enter') || this.just.has('NumpadEnter') || this.just.has('Space');
     this.just.clear();
     this._resetTouchJust();
     return ctrl;
@@ -209,9 +215,11 @@ export class InputManager {
 
   // Multijugador local: devuelve un control por jugador (hasta 4).
   // Combina teclado por jugador + un mando conectado por jugador.
-  pollLocal(count = 2) {
+  // Si se pasa `out`, reutiliza ese arreglo/objetos para evitar allocations.
+  pollLocal(count = 2, out = null) {
     const n = Math.max(1, Math.min(4, Math.floor(Number(count) || 1)));
-    const ctrls = [];
+    const ctrls = out || [];
+    if (ctrls.length !== n) ctrls.length = n;
     for (let i = 0; i < n; i++) {
       const sch = LOCAL_KEYS[i];
       let steer = 0;
@@ -223,17 +231,20 @@ export class InputManager {
       const pressL = this._wasJustAny(sch.punchL) || (heldL && !prev.l);
       const pressR = this._wasJustAny(sch.punchR) || (heldR && !prev.r);
       prev.l = heldL; prev.r = heldR;
-      ctrls.push({
-        accel: this._hasAny(sch.accel), brake: this._hasAny(sch.brake), steer: Math.max(-1, Math.min(1, steer)),
-        boost: this._hasAny(sch.boost),
-        punchLeft: pressL, punchRight: pressR,
-        punchLeftHeld: heldL, punchRightHeld: heldR,
-        horn: this._wasJustAny(sch.horn),
-        pause: this.just.has('KeyP') || this.just.has('Escape'),
-        mute: i === 0 && this.just.has('KeyM'),
-        restart: i === 0 && this.just.has('KeyR'),
-        confirm: false,
-      });
+      const c = ctrls[i] || (ctrls[i] = {});
+      c.accel = this._hasAny(sch.accel);
+      c.brake = this._hasAny(sch.brake);
+      c.steer = Math.max(-1, Math.min(1, steer));
+      c.boost = this._hasAny(sch.boost);
+      c.punchLeft = pressL;
+      c.punchRight = pressR;
+      c.punchLeftHeld = heldL;
+      c.punchRightHeld = heldR;
+      c.horn = this._wasJustAny(sch.horn);
+      c.pause = this.just.has('KeyP') || this.just.has('Escape');
+      c.mute = i === 0 && this.just.has('KeyM');
+      c.restart = i === 0 && this.just.has('KeyR');
+      c.confirm = false;
     }
     // táctil solo para P1 (en Android no hay pantalla dividida)
     if (this.touchDevice) {
@@ -252,7 +263,8 @@ export class InputManager {
     try {
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       let slot = 0;
-      for (const pad of pads) {
+      for (let pi = 0; pi < pads.length; pi++) {
+        const pad = pads[pi];
         if (!pad || !pad.connected) continue;
         if (slot >= n) break;
         const pc = this._readPadFor(pad, slot);

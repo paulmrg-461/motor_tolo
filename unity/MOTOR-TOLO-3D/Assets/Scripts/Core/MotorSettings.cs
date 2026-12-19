@@ -60,7 +60,6 @@ namespace MotorTolo
         public bool cupMode = false;
         public MotorCupState cup;
         public int cups = 0;
-        public int challengesDone = 0;
         public int challengeCoins = 0;
         public int nemesisWins = 0;
         public bool subtitles = true;

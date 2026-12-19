@@ -348,6 +348,8 @@ function barTargetFor(out, arm, gripModel) {
 
 // Actualiza la pose de los brazos: agarre del manubrio, carga del golpe y
 // golpe con la mano izquierda o derecha (con o sin objeto en la mano).
+const ARMS = ['left', 'right'];
+
 export function updateRiderPose(riderMount, opts = {}) {
   const rider = riderMount?.userData?.rider;
   if (!rider || !rider.model || rider.fallback) return;
@@ -378,7 +380,8 @@ export function updateRiderPose(riderMount, opts = {}) {
   const gRight = leanToModel(_tGripR, ik.gripR, riderMount, ik);
   const heldSide = riderMount.userData.heldWeapon ? (riderMount.userData.weaponSide || 1) : 0;
 
-  for (const name of ['left', 'right']) {
+  for (let ai = 0; ai < ARMS.length; ai++) {
+    const name = ARMS[ai];
     const arm = ik.arms[name];
     if (!arm) continue;
     const side = arm.side; // -1 izquierda, +1 derecha
