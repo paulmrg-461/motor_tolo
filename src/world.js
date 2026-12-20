@@ -3,6 +3,7 @@
 //  vallas, avisos de patrocinadores, meta y clima.
 // ============================================================
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPONSORS } from './const.js';
 
 export function roadCenter(route, s) {
@@ -666,6 +667,7 @@ function addFestivalFlags(group, route, lowQuality, rng) {
   const ropeMat = new THREE.MeshStandardMaterial({ color: 0x2a2520, roughness: 0.85 });
   let fi = 0;
   const len = route.length, half = route.roadHalf;
+  const ropeGeos = [];
   for (let si = 0; si < sets; si++) {
     const s = 230 + si * ((len - 430) / Math.max(1, sets - 1));
     const c = roadCenter(route, s);
@@ -678,7 +680,7 @@ function addFestivalFlags(group, route, lowQuality, rng) {
       pts.push(new THREE.Vector3(x, y, -s));
     }
     const curve = new THREE.CatmullRomCurve3(pts);
-    group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.022, 5, false), ropeMat));
+    ropeGeos.push(new THREE.TubeGeometry(curve, 12, 0.022, 5, false));
     for (let j = 0; j < per; j++) {
       const t = (j + 0.65) / (per + 0.3);
       const p = curve.getPoint(t);
@@ -696,6 +698,80 @@ function addFestivalFlags(group, route, lowQuality, rng) {
   flags.count = fi;
   flags.castShadow = !lowQuality;
   group.add(flags);
+  if (ropeGeos.length) {
+    const mergedRope = ropeGeos.length === 1 ? ropeGeos[0] : mergeGeometries(ropeGeos, false);
+    if (mergedRope) {
+      for (let i = 0; i < ropeGeos.length; i++) if (ropeGeos[i] !== mergedRope) ropeGeos[i].dispose();
+      mergedRope.computeBoundingSphere();
+      group.add(new THREE.Mesh(mergedRope, ropeMat));
+    } else {
+      for (let i = 0; i < ropeGeos.length; i++) group.add(new THREE.Mesh(ropeGeos[i], ropeMat));
+    }
+  }
+}
+
+// Fusiona mallas estáticas sin texturas que comparten el mismo material
+// (postes de carteles, marcos, vigas de pórtico, etc.) para bajar draw calls.
+function mergeWorldStatic(root, exclude) {
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const rel = new THREE.Matrix4();
+  const buckets = new Map();
+  const visit = (obj, blocked) => {
+    if (exclude && exclude.has(obj)) blocked = true;
+    if (!blocked && obj.isMesh && !obj.isInstancedMesh && !obj.isSkinnedMesh && !Array.isArray(obj.material) &&
+        obj.material && !obj.userData?.noMerge) {
+      const m = obj.material;
+      const hasMap = m.map || m.alphaMap || m.normalMap || m.roughnessMap || m.emissiveMap || m.metalnessMap || m.bumpMap;
+      if (!hasMap && !m.transparent) {
+        const sig = [m.type, m.color ? m.color.getHex() : -1, m.roughness ?? -1, m.metalness ?? -1,
+          m.emissive ? m.emissive.getHex() : -1, m.emissiveIntensity ?? -1, m.side ?? -1,
+          m.vertexColors ? 1 : 0, m.flatShading ? 1 : 0, m.envMapIntensity ?? -1, m.fog === false ? 0 : 1].join('|');
+        let b = buckets.get(sig);
+        if (!b) buckets.set(sig, b = { material: m, list: [] });
+        b.list.push(obj);
+      }
+    }
+    for (let i = 0; i < obj.children.length; i++) visit(obj.children[i], blocked);
+  };
+  visit(root, false);
+  const extras = [];
+  for (const b of buckets.values()) {
+    if (b.list.length < 2) continue;
+    const geos = [];
+    let cast = false, recv = false;
+    for (const mesh of b.list) {
+      mesh.updateWorldMatrix(true, false);
+      rel.multiplyMatrices(inv, mesh.matrixWorld);
+      const src = mesh.geometry;
+      const geo = src.index ? src.toNonIndexed() : src.clone();
+      geo.applyMatrix4(rel);
+      for (const k of Object.keys(geo.attributes)) {
+        if (k !== 'position' && k !== 'normal' && k !== 'uv') geo.deleteAttribute(k);
+      }
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+      geo.morphAttributes = {};
+      geos.push(geo);
+      cast = cast || !!mesh.castShadow;
+      recv = recv || !!mesh.receiveShadow;
+    }
+    let merged = mergeGeometries(geos, false);
+    if (!merged) {
+      for (const g of geos) g.dispose();
+      continue;
+    }
+    for (const g of geos) g.dispose();
+    merged.computeBoundingSphere();
+    const mesh = new THREE.Mesh(merged, b.material);
+    mesh.castShadow = cast;
+    mesh.receiveShadow = recv;
+    for (const old of b.list) {
+      if (old.material && old.material !== b.material && !old.material.userData?.cachedMat) extras.push(old.material);
+      old.parent?.remove(old);
+    }
+    root.add(mesh);
+  }
+  return extras;
 }
 
 export function buildWorld(route, lowQuality = false, scene = null) {
@@ -1063,20 +1139,47 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     });
     const snowMat = route.snowCaps ? new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.82, envMapIntensity: 0.5 }) : null;
     const mCount = lowQuality ? 18 : 36;
+    const mountGeos = [];
+    const capGeos = [];
     for (let i = 0; i < mCount; i++) {
-      const s = sMin + (i / mCount) * (sMax - sMin);
+      const ms = sMin + (i / mCount) * (sMax - sMin);
       const side = i % 2 ? 1 : -1;
       const h = 60 + rng() * 95;
       const rad = 65 + rng() * 75;
-      const mount = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 7), mMat);
-      mount.position.set(roadCenter(route, s) + side * (170 + rng() * 140), h * 0.48 - 4, -s);
-      mount.rotation.y = rng() * 3;
-      group.add(mount);
+      const px = roadCenter(route, ms) + side * (170 + rng() * 140);
+      const py = h * 0.48 - 4;
+      const pz = -ms;
+      const yaw = rng() * 3;
+      const g = new THREE.ConeGeometry(rad, h, 7);
+      g.rotateY(yaw);
+      g.translate(px, py, pz);
+      mountGeos.push(g);
       if (route.snowCaps && snowMat) {
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.34, h * 0.27, 7), snowMat);
-        cap.position.set(mount.position.x, mount.position.y + h * 0.365, mount.position.z);
-        cap.rotation.y = mount.rotation.y;
-        group.add(cap);
+        const cg = new THREE.ConeGeometry(rad * 0.34, h * 0.27, 7);
+        cg.rotateY(yaw);
+        cg.translate(px, py + h * 0.365, pz);
+        capGeos.push(cg);
+      }
+    }
+    // Un solo draw por material para todas las montañas (y sus cumbres nevadas).
+    if (mountGeos.length) {
+      const mergedM = mountGeos.length === 1 ? mountGeos[0] : mergeGeometries(mountGeos, false);
+      if (mergedM) {
+        for (let i = 0; i < mountGeos.length; i++) if (mountGeos[i] !== mergedM) mountGeos[i].dispose();
+        mergedM.computeBoundingSphere();
+        group.add(new THREE.Mesh(mergedM, mMat));
+      } else {
+        for (let i = 0; i < mountGeos.length; i++) group.add(new THREE.Mesh(mountGeos[i], mMat));
+      }
+    }
+    if (capGeos.length && snowMat) {
+      const mergedC = capGeos.length === 1 ? capGeos[0] : mergeGeometries(capGeos, false);
+      if (mergedC) {
+        for (let i = 0; i < capGeos.length; i++) if (capGeos[i] !== mergedC) capGeos[i].dispose();
+        mergedC.computeBoundingSphere();
+        group.add(new THREE.Mesh(mergedC, snowMat));
+      } else {
+        for (let i = 0; i < capGeos.length; i++) group.add(new THREE.Mesh(capGeos[i], snowMat));
       }
     }
 
@@ -1125,6 +1228,7 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   sun.position.set(-35, 66, 25);
   group.add(sun);
 
+  const mergedExtras = mergeWorldStatic(group, new Set([skyGroup, rain]));
   if (scene) scene.add(group);
   else group.userData.detached = true;
 
@@ -1171,6 +1275,7 @@ export function buildWorld(route, lowQuality = false, scene = null) {
           }
         }
       });
+      for (let i = 0; i < mergedExtras.length; i++) mergedExtras[i].dispose?.();
       group.parent?.remove(group);
     },
   };

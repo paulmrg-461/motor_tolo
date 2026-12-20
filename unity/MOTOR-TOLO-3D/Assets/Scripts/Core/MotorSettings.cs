@@ -66,6 +66,13 @@ namespace MotorTolo
         public float musicVolume = 0.7f;
         public float sfxVolume = 0.85f;
         public float voiceVolume = 0.95f;
+        public bool particles = true;
+        public bool reducedMotion = false;
+        public bool showFps = false;
+        public int fpsLimit = 120;
+        public float touchScale = 1f;
+        public bool leftHanded = false;
+        public int version = 2;
     }
 
     public static class MotorSettings
@@ -117,6 +124,19 @@ namespace MotorTolo
                         }
                         if (s.eliminationMode && s.fugaMode) s.fugaMode = false;
                         if ((s.eliminationMode || s.fugaMode) && s.cup != null) s.cup.active = false;
+                        if (s.version < 2)
+                        {
+                            s.particles = true;
+                            s.reducedMotion = false;
+                            s.showFps = false;
+                            s.fpsLimit = 120;
+                            s.touchScale = 1f;
+                            s.leftHanded = false;
+                        }
+                        s.version = 2;
+                        if (s.touchScale <= 0.01f) s.touchScale = 1f;
+                        s.touchScale = Mathf.Clamp(s.touchScale, 0.75f, 1.35f);
+                        if (s.fpsLimit != 30 && s.fpsLimit != 60 && s.fpsLimit != 120) s.fpsLimit = 120;
                         return s;
                     }
                 }

@@ -409,7 +409,57 @@ export function paintBike(bikeRoot, color, accent) {
 // ------------------------------------------------------------
 //  Armas y objetos coleccionables (modelos 3D simples)
 // ------------------------------------------------------------
+// Fusiona las mallas directas de un grupo por material (deja intactas las
+// piezas marcadas con skip, p. ej. balizas animadas).
+function mergeDirectMeshesByMaterial(root, skipFn = null) {
+  const buckets = new Map();
+  let meshCount = 0;
+  for (const ch of root.children) {
+    if (!ch.isMesh || ch.isInstancedMesh || Array.isArray(ch.material) || !ch.geometry) continue;
+    if (skipFn && skipFn(ch)) continue;
+    if (ch.userData?.noMerge) continue;
+    meshCount++;
+    const key = ch.material.uuid + '|' + (ch.castShadow ? '1' : '0');
+    let b = buckets.get(key);
+    if (!b) buckets.set(key, b = { material: ch.material, castShadow: ch.castShadow, list: [] });
+    b.list.push(ch);
+  }
+  if (meshCount <= buckets.size) return;
+  for (const b of buckets.values()) {
+    if (b.list.length < 2) continue;
+    const geos = [];
+    let cast = false;
+    for (const m of b.list) {
+      m.updateMatrix();
+      const src = m.geometry;
+      const geo = src.index ? src.toNonIndexed() : src.clone();
+      geo.applyMatrix4(m.matrix);
+      for (const k of Object.keys(geo.attributes)) {
+        if (k !== 'position' && k !== 'normal' && k !== 'uv') geo.deleteAttribute(k);
+      }
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+      geo.morphAttributes = {};
+      geos.push(geo);
+      cast = cast || !!m.castShadow;
+    }
+    let merged = mergeGeometries(geos, false);
+    if (!merged) { for (const g of geos) g.dispose(); continue; }
+    for (const g of geos) g.dispose();
+    const mesh = new THREE.Mesh(merged, b.material);
+    mesh.castShadow = cast;
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = true;
+    for (const old of b.list) root.remove(old);
+    root.add(mesh);
+  }
+}
+
+const _weaponTemplateCache = new Map();
+
 export function makeWeaponModel(type) {
+  const cached = _weaponTemplateCache.get(type);
+  if (cached) return cached.clone(true);
   const g = new THREE.Group();
   const metal = mat(0xb9c1cc, { roughness: 0.32, metalness: 0.75 });
   const dark = mat(0x242830, { roughness: 0.7, metalness: 0.3 });
@@ -669,9 +719,13 @@ export function makeWeaponModel(type) {
       g.add(glove);
     }
   }
+  mergeDirectMeshesByMaterial(g);
   g.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
-  return g;
+  _weaponTemplateCache.set(type, g);
+  return g.clone(true);
 }
+
+let _pickupRingGeo = null, _pickupBeamGeo = null, _pickupRingMat = null, _pickupBeamMat = null;
 
 export function makePickupMesh(type) {
   const g = new THREE.Group();
@@ -679,19 +733,17 @@ export function makePickupMesh(type) {
   model.scale.setScalar(1.15);
   model.position.y = 0.1;
   g.add(model);
-  // halo / anillo en el piso
-  const ring = mesh(
-    new THREE.RingGeometry(0.55, 0.78, 22),
-    new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }),
-    0, 0.04, 0
-  );
+  // halo / anillo en el piso (geometria y material compartidos)
+  if (!_pickupRingGeo) {
+    _pickupRingGeo = new THREE.RingGeometry(0.55, 0.78, 22);
+    _pickupBeamGeo = new THREE.CylinderGeometry(0.22, 0.55, 2.6, 12, 1, true);
+    _pickupRingMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
+    _pickupBeamMat = new THREE.MeshBasicMaterial({ color: 0xffe98a, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
+  }
+  const ring = mesh(_pickupRingGeo, _pickupRingMat, 0, 0.04, 0);
   ring.rotation.x = -Math.PI / 2;
   g.add(ring);
-  const beam = mesh(
-    new THREE.CylinderGeometry(0.22, 0.55, 2.6, 12, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xffe98a, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }),
-    0, 1.35, 0
-  );
+  const beam = mesh(_pickupBeamGeo, _pickupBeamMat, 0, 1.35, 0);
   g.add(beam);
   g.userData.spin = model;
   g.userData.ring = ring;
@@ -1494,6 +1546,17 @@ export function makeCoinMesh() {
   return m;
 }
 
+// Lote instanciado para todas las monedas de la ruta: un solo draw call.
+export function makeCoinBatch(capacity) {
+  if (!_coinGeo) makeCoinMesh();
+  const batch = new THREE.InstancedMesh(_coinGeo, _coinMat, Math.max(1, capacity));
+  batch.frustumCulled = false;
+  batch.castShadow = true;
+  batch.count = 0;
+  batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  return batch;
+}
+
 // ------------------------------------------------------------
 //  Rampas de salto: rampa metálica con franjas de peligro,
 //  flechas luminosas y balizas amarillas.
@@ -1569,15 +1632,26 @@ export function makeRampMesh() {
   deck.position.set(0, H / 2 + 0.06, 0);
   deck.rotation.x = ang;
   g.add(deck);
+  const beaconBatch = new THREE.InstancedMesh(_rampBeaconGeo, _rampBeaconMat, 2);
+  const beaconPos = new Float32Array(6);
+  const bDummy = new THREE.Object3D();
+  let bi = 0;
   for (const side of [-1, 1]) {
     const rail = new THREE.Mesh(_rampGeo.rail, _rampSideMat);
     rail.position.set(side * (W / 2 - 0.05), H / 2 + 0.16, 0);
     rail.rotation.x = ang;
     g.add(rail);
-    const beacon = new THREE.Mesh(_rampBeaconGeo, _rampBeaconMat.clone());
-    beacon.position.set(side * (W / 2 - 0.1), H + 0.22, -L / 2 + 0.12);
-    g.add(beacon);
+    const bx = side * (W / 2 - 0.1), by = H + 0.22, bz = -L / 2 + 0.12;
+    beaconPos[bi * 3] = bx; beaconPos[bi * 3 + 1] = by; beaconPos[bi * 3 + 2] = bz;
+    bDummy.position.set(bx, by, bz);
+    bDummy.scale.setScalar(1);
+    bDummy.updateMatrix();
+    beaconBatch.setMatrixAt(bi, bDummy.matrix);
+    bi++;
   }
+  beaconBatch.instanceMatrix.needsUpdate = true;
+  beaconBatch.frustumCulled = false;
+  g.add(beaconBatch);
   // soporte trasero alto y travesaños
   const support = new THREE.Mesh(_rampGeo.support, _rampSideMat);
   support.position.set(0, (H * 0.86) / 2, -L / 2 + 0.28);
@@ -1591,8 +1665,10 @@ export function makeRampMesh() {
   const lip = new THREE.Mesh(_rampGeo.lip, _rampSideMat);
   lip.position.set(0, H + 0.04, -L / 2 + 0.02);
   g.add(lip);
+  mergeDirectMeshesByMaterial(g);
   g.userData.ramp = true;
-  g.userData.beacons = g.children.filter((o) => o.isMesh && o.material?.isMeshBasicMaterial);
+  g.userData.beaconBatch = beaconBatch;
+  g.userData.beaconPos = beaconPos;
   g.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
   return g;
 }
@@ -1668,16 +1744,30 @@ export function makeNitroPadMesh() {
   glow.rotation.x = -Math.PI / 2; glow.position.y = 0.045; g.add(glow);
   const plate = new THREE.Mesh(_padGeo.plate, _padMat);
   plate.rotation.x = -Math.PI / 2; plate.position.y = 0.062; g.add(plate);
+  const beaconBatch = new THREE.InstancedMesh(_padBeaconGeo, _padEdgeMat, 4);
+  const beaconPos = new Float32Array(12);
+  const bDummy = new THREE.Object3D();
+  let bi = 0;
   for (const side of [-1, 1]) {
     const edge = new THREE.Mesh(_padGeo.edge, _padEdgeMat);
     edge.position.set(side * 1.38, 0.075, 0); g.add(edge);
-    const beacon = new THREE.Mesh(_padBeaconGeo, _padEdgeMat.clone());
-    beacon.position.set(side * 1.38, 0.16, 1.98); g.add(beacon);
-    const beacon2 = new THREE.Mesh(_padBeaconGeo, beacon.material);
-    beacon2.position.set(side * 1.38, 0.16, -1.98); g.add(beacon2);
+    for (const bz of [1.98, -1.98]) {
+      const bx = side * 1.38, by = 0.16;
+      beaconPos[bi * 3] = bx; beaconPos[bi * 3 + 1] = by; beaconPos[bi * 3 + 2] = bz;
+      bDummy.position.set(bx, by, bz);
+      bDummy.scale.setScalar(1);
+      bDummy.updateMatrix();
+      beaconBatch.setMatrixAt(bi, bDummy.matrix);
+      bi++;
+    }
   }
+  beaconBatch.instanceMatrix.needsUpdate = true;
+  beaconBatch.frustumCulled = false;
+  g.add(beaconBatch);
+  mergeDirectMeshesByMaterial(g);
   g.userData.nitroPad = true;
-  g.userData.beacons = g.children.filter((o) => o.isMesh && o.geometry === _padGeo.beacon);
+  g.userData.beaconBatch = beaconBatch;
+  g.userData.beaconPos = beaconPos;
   g.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
   return g;
 }

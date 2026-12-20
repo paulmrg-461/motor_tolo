@@ -305,7 +305,8 @@ const allRiders = await p.evaluate(() => {
   // Nuevo personaje: Negro Espanta La Virgen
   const espFull = pick('Negro Espanta La Virgen');
   const ep = g.player, esm = ep.riderMount.userData.rider, emodel = esm.model;
-  const ekit = emodel.getObjectByName('Kit_jersey');
+  const ekit = emodel.getObjectByName('Kit_all');
+  const ekitOld = emodel.getObjectByName('Kit_jersey');
   const etUp = emodel.getObjectByName('CustomTeeth_upper');
   const etLo = emodel.getObjectByName('CustomTeeth_lower');
   const etMo = emodel.getObjectByName('CustomTeeth_mouth');
@@ -320,7 +321,8 @@ const allRiders = await p.evaluate(() => {
     skin: ep.cfg.skin, scale: esm.scale, bikeModel: ep.bike.modelId,
     teeth: !!etUp?.visible && !!etLo?.visible && !!etMo?.visible,
     teethVerts: [etUp?.geometry?.attributes?.position?.count || 0, etLo?.geometry?.attributes?.position?.count || 0, etMo?.geometry?.attributes?.position?.count || 0],
-    afro: !!eHair?.visible, kitSleeveless: !!ekit?.userData?.camisilla, shirt: ekit?.material?.color?.getHex(),
+    afro: !!eHair?.visible, kitSleeveless: !!ekit?.userData?.camisilla, shirt: ekit?.userData?.shirt,
+    kitMerged: !!ekit?.material?.vertexColors && !ekitOld && !!emodel.getObjectByName('Decals_all'),
     decalNames,
     otherCardNums: ['Vitor Tolo', 'Cesar Noso', 'Lola Mera'].filter((n) => { const q = pick(n); return q.card.includes('#'); }),
   };
@@ -336,7 +338,7 @@ const allRiders = await p.evaluate(() => {
 });
 check('42 pilotos del fútbol en moto con selector rápido agrupado por equipo', allRiders.count === 42 && allRiders.unique === 42 && allRiders.valid && allRiders.missing.length === 0 && allRiders.optCount === 42 && allRiders.optGroups === 8, JSON.stringify({ count: allRiders.count, missing: allRiders.missing, groups: allRiders.optGroups }));
 check('elegir Cesar Noso, Kerry Copito, Rosa Melpito y Benito Camelo en el garaje', allRiders.cesar.full === 'Cesar Noso' && allRiders.cesar.team.includes('NARANJAS') && allRiders.cesar.card.includes('Cesar Noso') && allRiders.cesar.card.includes('NARANJAS') && allRiders.cesar.unique === 6 && allRiders.kerry.full === 'Kerry Copito' && allRiders.kerry.team.includes('MORADOS') && allRiders.rosa.full === 'Rosa Melpito' && allRiders.rosa.team.includes('DORADOS') && allRiders.benito.full === 'Benito Camelo' && allRiders.benito.team.includes('ROSADAS') && allRiders.restored === 'Vitor Tolo' && allRiders.countLabel.includes('1 / 42') && allRiders.hiddenOk, JSON.stringify({ cesar: allRiders.cesar.team, kerry: allRiders.kerry.team, rosa: allRiders.rosa.team, benito: allRiders.benito.team }));
-check('Negro Espanta La Virgen: alto, flaco, afro, muelón y camisilla sin números', allRiders.espanta.full === 'Negro Espanta La Virgen' && allRiders.espanta.size === 'tall' && allRiders.espanta.bodyType === 'thin' && allRiders.espanta.hairStyle === 'afro' && allRiders.espanta.bigTeeth && allRiders.espanta.camisilla && !allRiders.espanta.hasNumber && allRiders.espanta.skin === 0x2c1b12 && allRiders.espanta.scale > 0.94 && allRiders.espanta.teeth && allRiders.espanta.teethVerts.every((n) => n > 100) && allRiders.espanta.afro && allRiders.espanta.kitSleeveless && allRiders.espanta.shirt === 0xf2efe4 && allRiders.espanta.decalNames.length === 0 && allRiders.espanta.card.includes('Negro Espanta La Virgen') && allRiders.espanta.tags.includes('ALTO') && allRiders.espanta.tags.includes('FLACO') && allRiders.espanta.tags.some((t) => t.includes('MUELÓN')) && allRiders.espanta.tags.some((t) => t.includes('CAMISILLA')) && !allRiders.espanta.card.includes('#') && allRiders.espanta.otherCardNums.length === 0, JSON.stringify(allRiders.espanta));
+check('Negro Espanta La Virgen: alto, flaco, afro, muelón y camisilla sin números', allRiders.espanta.full === 'Negro Espanta La Virgen' && allRiders.espanta.size === 'tall' && allRiders.espanta.bodyType === 'thin' && allRiders.espanta.hairStyle === 'afro' && allRiders.espanta.bigTeeth && allRiders.espanta.camisilla && !allRiders.espanta.hasNumber && allRiders.espanta.skin === 0x2c1b12 && allRiders.espanta.scale > 0.94 && allRiders.espanta.teeth && allRiders.espanta.teethVerts.every((n) => n > 100) && allRiders.espanta.afro && allRiders.espanta.kitSleeveless && allRiders.espanta.shirt === 0xf2efe4 && allRiders.espanta.kitMerged && allRiders.espanta.decalNames.length === 0 && allRiders.espanta.card.includes('Negro Espanta La Virgen') && allRiders.espanta.tags.includes('ALTO') && allRiders.espanta.tags.includes('FLACO') && allRiders.espanta.tags.some((t) => t.includes('MUELÓN')) && allRiders.espanta.tags.some((t) => t.includes('CAMISILLA')) && !allRiders.espanta.card.includes('#') && allRiders.espanta.otherCardNums.length === 0, JSON.stringify(allRiders.espanta));
 
 // 3) Ayuda y récords abren y cierran
 const modals = await p.evaluate(() => {
@@ -1313,6 +1315,7 @@ const coinSprintTest = await p.evaluate(() => {
     totalCoins: g.coinLines.reduce((n, l) => n + l.coins.length, 0),
     active: line.coins.every((x) => x.active),
     y: c.mesh.position.y,
+    batch: !!g.coinBatch && g.coinBatch.isInstancedMesh && g.coinBatch.count > 0 && g.coinBatch.count <= 64,
   };
   g.stats.coinPickups = 0; g.stats.rutaCoins = 0; pl.boost = 40;
   pl.distance = c.distance; pl.x = c.x; pl.crashed = false; pl.dead = false; pl.finished = false;
@@ -1350,7 +1353,7 @@ const coinSprintTest = await p.evaluate(() => {
   T.ui.updateHUD(g);
   return { before, coins, hudCoins, sprint, sprintHud };
 });
-check('monedas de ruta: líneas doradas dan +2 monedas y +2 nitro con contador en HUD', coinSprintTest.before.lines >= 6 && coinSprintTest.before.totalCoins >= 18 && coinSprintTest.before.active && coinSprintTest.before.y > 0.4 && coinSprintTest.coins.picked && coinSprintTest.coins.coinPickups === 1 && coinSprintTest.coins.rutaCoins === 2 && coinSprintTest.coins.boost === 42 && coinSprintTest.coins.meshHidden && coinSprintTest.hudCoins.includes('2'), JSON.stringify(coinSprintTest));
+check('monedas de ruta: líneas doradas dan +2 monedas y +2 nitro con contador en HUD', coinSprintTest.before.lines >= 6 && coinSprintTest.before.totalCoins >= 18 && coinSprintTest.before.active && coinSprintTest.before.y > 0.4 && coinSprintTest.before.batch && coinSprintTest.coins.picked && coinSprintTest.coins.coinPickups === 1 && coinSprintTest.coins.rutaCoins === 2 && coinSprintTest.coins.boost === 42 && coinSprintTest.coins.meshHidden && coinSprintTest.hudCoins.includes('2'), JSON.stringify(coinSprintTest));
 check('sprint final al 92%: aviso, nitro extra, rivales acelerados y HUD', !coinSprintTest.sprint.before && coinSprintTest.sprint.active && coinSprintTest.sprint.boost === 45 && coinSprintTest.sprint.event.includes('SPRINT FINAL') && coinSprintTest.sprint.rivalBoost >= 65 && coinSprintTest.sprintHud.route.includes('SPRINT') && coinSprintTest.sprintHud.body, JSON.stringify(coinSprintTest));
 
 check('entrada de golpe: mantener carga y soltar/tocar rápido dispara el golpe', heavyTest.inputFlow.press1 && heavyTest.inputFlow.hold2 && heavyTest.inputFlow.release3 && heavyTest.inputFlow.tap4, JSON.stringify(heavyTest.inputFlow));
@@ -1452,7 +1455,7 @@ const rampTest = await p.evaluate(() => {
   const info = {
     count: g.ramps.length,
     visible: g.ramps.every((r) => r.mesh && r.mesh.visible),
-    beacons: g.ramps.every((r) => (r.mesh.userData.beacons || []).length === 2),
+    beacons: g.ramps.every((r) => r.mesh.userData.beaconBatch?.count === 2),
     children: g.ramps[0].mesh.children.length,
   };
   const ramp = g.ramps[0];
@@ -1512,7 +1515,7 @@ const rampTest = await p.evaluate(() => {
   g.prepareChallenges(); T.ui.updateHUD(g);
   return { info, air, land, skip };
 });
-check('rampas de salto: despegue con física aérea, HUD EN EL AIRE y aterrizaje con nitro', rampTest.info.count >= 5 && rampTest.info.count <= 7 && rampTest.info.visible && rampTest.info.beacons && rampTest.info.children >= 8 && rampTest.air.tookOff && rampTest.air.airborne && rampTest.air.airY > 0.6 && rampTest.air.maxY > 0.7 && rampTest.air.hudDuring && !rampTest.air.hudDuring.hidden && rampTest.air.hudDuring.text.includes('EN EL AIRE') && rampTest.air.hudDuring.groupY > 0.6 && rampTest.air.hudDuring.leanX > 0.01 && rampTest.air.toast.includes('RAMPA') && rampTest.land.landed && rampTest.land.jumps === 1 && rampTest.land.bestAir > 1.5 && rampTest.land.boostGain >= 10 && rampTest.land.hudHidden && rampTest.land.toast.includes('SALTO LIMPIO') && rampTest.land.groupY < 0.15 && rampTest.skip.crashed === false && rampTest.skip.hit === false, JSON.stringify(rampTest));
+check('rampas de salto: despegue con física aérea, HUD EN EL AIRE y aterrizaje con nitro', rampTest.info.count >= 5 && rampTest.info.count <= 7 && rampTest.info.visible && rampTest.info.beacons && rampTest.info.children >= 3 && rampTest.air.tookOff && rampTest.air.airborne && rampTest.air.airY > 0.6 && rampTest.air.maxY > 0.7 && rampTest.air.hudDuring && !rampTest.air.hudDuring.hidden && rampTest.air.hudDuring.text.includes('EN EL AIRE') && rampTest.air.hudDuring.groupY > 0.6 && rampTest.air.hudDuring.leanX > 0.01 && rampTest.air.toast.includes('RAMPA') && rampTest.land.landed && rampTest.land.jumps === 1 && rampTest.land.bestAir > 1.5 && rampTest.land.boostGain >= 10 && rampTest.land.hudHidden && rampTest.land.toast.includes('SALTO LIMPIO') && rampTest.land.groupY < 0.15 && rampTest.skip.crashed === false && rampTest.skip.hit === false, JSON.stringify(rampTest));
 
 // 8b2b) Truco aéreo: mantener nitro en el aire para girar 360° y aterrizar con bonus
 const trickTest = await p.evaluate(() => {
@@ -1581,7 +1584,7 @@ const nitroPadTest = await p.evaluate(() => {
   const info = {
     count: g.nitroPads.length,
     visible: g.nitroPads.every((p) => p.mesh.visible),
-    beacons: g.nitroPads.every((p) => (p.mesh.userData.beacons || []).length === 4),
+    beacons: g.nitroPads.every((p) => p.mesh.userData.beaconBatch?.count === 4),
     children: g.nitroPads[0].mesh.children.length,
   };
   const pad = g.nitroPads[0];
@@ -1611,7 +1614,7 @@ const nitroPadTest = await p.evaluate(() => {
   revive(pl); g.debugControls = null; g.furyTimer = 0; g.combo = 0; g.comboTimer = 0; g.prepareChallenges(); T.ui.updateHUD(g);
   return { info, got, sp0, boostOn, respawn, countAfter: g.nitroPads.length };
 });
-check('placas de nitro: impulso automático, +34 nitro, reto/estadística y reciclaje delante', nitroPadTest.info.count >= 4 && nitroPadTest.info.count <= 6 && nitroPadTest.info.visible && nitroPadTest.info.beacons && nitroPadTest.info.children >= 8 && !nitroPadTest.got.active && nitroPadTest.got.hidden && nitroPadTest.got.boost === 74 && nitroPadTest.got.padTurbo >= 0.99 && nitroPadTest.got.stat === 1 && nitroPadTest.got.toast.includes('PLACA DE NITRO') && nitroPadTest.boostOn.boosting && nitroPadTest.boostOn.padTurbo < 1 && nitroPadTest.boostOn.speed > nitroPadTest.sp0 && nitroPadTest.respawn.active && nitroPadTest.respawn.visible && nitroPadTest.respawn.ahead && nitroPadTest.countAfter >= 4, JSON.stringify(nitroPadTest));
+check('placas de nitro: impulso automático, +34 nitro, reto/estadística y reciclaje delante', nitroPadTest.info.count >= 4 && nitroPadTest.info.count <= 6 && nitroPadTest.info.visible && nitroPadTest.info.beacons && nitroPadTest.info.children >= 4 && !nitroPadTest.got.active && nitroPadTest.got.hidden && nitroPadTest.got.boost === 74 && nitroPadTest.got.padTurbo >= 0.99 && nitroPadTest.got.stat === 1 && nitroPadTest.got.toast.includes('PLACA DE NITRO') && nitroPadTest.boostOn.boosting && nitroPadTest.boostOn.padTurbo < 1 && nitroPadTest.boostOn.speed > nitroPadTest.sp0 && nitroPadTest.respawn.active && nitroPadTest.respawn.visible && nitroPadTest.respawn.ahead && nitroPadTest.countAfter >= 4, JSON.stringify(nitroPadTest));
 
 // 8b4) Embestida con nitro: daño extra, tambaque y reto
 const ramTest = await p.evaluate(() => {

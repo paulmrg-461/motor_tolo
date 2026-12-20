@@ -156,6 +156,7 @@ namespace MotorTolo
             SetupLighting();
             fx = new MotorFx();
             fx.Init(transform);
+            ApplySettings();
             cityMap = new MotorCityMap();
             cityMap.Init(MotorData.Routes);
             lightningTimer = Random.Range(4f, 8f);
@@ -229,6 +230,7 @@ namespace MotorTolo
                 mainCamera.gameObject.AddComponent<AudioListener>();
             mainRig = new MotorCamera();
             mainRig.Init(mainCamera);
+            mainRig.shakeEnabled = save == null || !save.reducedMotion;
             mainRig.SetViewport(new Rect(0f, 0f, 1f, 1f), true);
         }
 
@@ -734,6 +736,11 @@ namespace MotorTolo
                 voice.SetMuted(save.muted);
                 voice.SetVolume(save.voiceVolume);
             }
+            if (fx != null) fx.SetEnabled(save.particles);
+            Application.targetFrameRate = Mathf.Clamp(save.fpsLimit, 30, 120);
+            if (mainRig != null) mainRig.shakeEnabled = !save.reducedMotion;
+            for (int i = 0; i < extraRigs.Count; i++)
+                if (extraRigs[i] != null) extraRigs[i].shakeEnabled = !save.reducedMotion;
         }
 
         public void SetMusicVolume(float v)
@@ -776,6 +783,54 @@ namespace MotorTolo
             ShowToast(save.autoThrottle ? "Auto-acelerar activado" : "Auto-acelerar desactivado", "info");
         }
 
+        public void ToggleParticles()
+        {
+            save.particles = !save.particles;
+            MotorSettings.Save(save);
+            ApplySettings();
+            audio.Play("ui");
+            ShowToast(save.particles ? "Partículas activadas" : "Partículas desactivadas", "info");
+        }
+
+        public void ToggleReducedMotion()
+        {
+            save.reducedMotion = !save.reducedMotion;
+            MotorSettings.Save(save);
+            ApplySettings();
+            audio.Play("ui");
+            ShowToast(save.reducedMotion ? "Movimiento reducido" : "Movimiento normal", "info");
+        }
+
+        public void ToggleShowFps()
+        {
+            save.showFps = !save.showFps;
+            MotorSettings.Save(save);
+            audio.Play("ui");
+        }
+
+        public void ToggleLeftHanded()
+        {
+            save.leftHanded = !save.leftHanded;
+            MotorSettings.Save(save);
+            audio.Play("ui");
+        }
+
+        public void SetTouchScale(float v)
+        {
+            save.touchScale = Mathf.Clamp(v, 0.75f, 1.35f);
+            MotorSettings.Save(save);
+            audio.Play("ui");
+        }
+
+        public void SetFpsLimit(int fps)
+        {
+            if (fps != 30 && fps != 60 && fps != 120) fps = 120;
+            save.fpsLimit = fps;
+            MotorSettings.Save(save);
+            ApplySettings();
+            audio.Play("ui");
+        }
+
         public void ResetSettings()
         {
             save.muted = false;
@@ -784,6 +839,12 @@ namespace MotorTolo
             save.musicVolume = 0.7f;
             save.sfxVolume = 0.85f;
             save.voiceVolume = 0.95f;
+            save.particles = true;
+            save.reducedMotion = false;
+            save.showFps = false;
+            save.fpsLimit = 120;
+            save.touchScale = 1f;
+            save.leftHanded = false;
             MotorSettings.Save(save);
             ApplySettings();
             audio.Play("ui");
@@ -3817,6 +3878,7 @@ namespace MotorTolo
                 cam.allowMSAA = false;
                 MotorCamera rig = new MotorCamera();
                 rig.Init(cam);
+                rig.shakeEnabled = !save.reducedMotion;
                 world.SetCameraBackground(cam);
                 extraRigs.Add(rig);
             }

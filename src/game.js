@@ -13,7 +13,7 @@ import { clamp, damp, rand, randInt, chance, pick, dist2 } from './utils.js';
 import {
   buildWorld, roadCenter, roadSlope, roadYaw,
 } from './world.js';
-import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makeTrafficCar, createTrafficBatch, makeCopBike, makePotholeMesh, makeCoinMesh, makeRampMesh, makeNitroPadMesh, setBikeNeon } from './bikes.js';
+import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makeTrafficCar, createTrafficBatch, makeCopBike, makePotholeMesh, makeCoinMesh, makeCoinBatch, makeRampMesh, makeNitroPadMesh, setBikeNeon } from './bikes.js';
 import { BIKE_MODEL_INFO } from './bikeModels.js';
 import { LOCAL_PLAYER_COLORS, localPlayerPaletteIndex } from './splitscreen.js';
 import { createRider, updateRiderPose, mountWeaponOnRider } from './rider.js';
@@ -177,6 +177,8 @@ export class Game {
     this.pickups = [];
     this.traffic = [];
     this.trafficBatch = null;
+    this.coinBatch = null;
+    this._coinDummy = null;
     this.potholes = [];
     this.ramps = [];
     this.nitroPads = [];
@@ -485,6 +487,7 @@ export class Game {
       this.trafficBatch.root.visible = true;
       this.trafficBatch.sync(this.traffic, false);
     }
+    if (this.coinBatch) this.coinBatch.visible = true;
     this.ui?.onRaceStart?.();
     this.ui?.setCountdown?.(3);
     this.ui?.toast?.('¡Abrance la carrera!', 'info');
@@ -1279,11 +1282,18 @@ export class Game {
       const ramp = ramps[ri];
       if (!ramp.active) continue;
       if (ramp._pulse > 0) ramp._pulse = Math.max(0, ramp._pulse - dt * 2.2);
-      const beacons = ramp.mesh?.userData?.beacons || [];
-      for (let i = 0; i < beacons.length; i++) {
-        const b = beacons[i];
-        const pulse = 0.78 + 0.3 * Math.sin(this.time * 6 + i * 2.2 + ramp.distance * 0.01);
-        b.scale.setScalar(pulse + (ramp._pulse || 0) * 0.9);
+      const rBatch = ramp.mesh?.userData?.beaconBatch;
+      if (rBatch) {
+        const bPos = ramp.mesh.userData.beaconPos;
+        const dummy = this._beaconDummy || (this._beaconDummy = new THREE.Object3D());
+        for (let i = 0; i < rBatch.count; i++) {
+          const pulse = 0.78 + 0.3 * Math.sin(this.time * 6 + i * 2.2 + ramp.distance * 0.01);
+          dummy.position.set(bPos[i * 3], bPos[i * 3 + 1], bPos[i * 3 + 2]);
+          dummy.scale.setScalar(pulse + (ramp._pulse || 0) * 0.9);
+          dummy.updateMatrix();
+          rBatch.setMatrixAt(i, dummy.matrix);
+        }
+        rBatch.instanceMatrix.needsUpdate = true;
       }
       if (racing && ramp.distance < refs.back - 80) {
         if (refs.front < this.raceDistance - 240) {
@@ -1393,9 +1403,17 @@ export class Game {
     const pads = this.nitroPads;
     for (let pi = 0; pi < pads.length; pi++) {
       const pad = pads[pi];
-      const beacons = pad.mesh?.userData?.beacons || [];
-      for (let i = 0; i < beacons.length; i++) {
-        beacons[i].scale.setScalar(0.8 + 0.35 * Math.sin(this.time * 7 + i * 1.7 + pad.distance * 0.02));
+      const pBatch = pad.mesh?.userData?.beaconBatch;
+      if (pBatch) {
+        const bPos = pad.mesh.userData.beaconPos;
+        const dummy = this._beaconDummy || (this._beaconDummy = new THREE.Object3D());
+        for (let i = 0; i < pBatch.count; i++) {
+          dummy.position.set(bPos[i * 3], bPos[i * 3 + 1], bPos[i * 3 + 2]);
+          dummy.scale.setScalar(0.8 + 0.35 * Math.sin(this.time * 7 + i * 1.7 + pad.distance * 0.02));
+          dummy.updateMatrix();
+          pBatch.setMatrixAt(i, dummy.matrix);
+        }
+        pBatch.instanceMatrix.needsUpdate = true;
       }
       if (!pad.active) {
         if (pad.respawnIn > 0) pad.respawnIn = Math.max(0, pad.respawnIn - dt);
@@ -1440,6 +1458,11 @@ export class Game {
   }
 
   clearCoins() {
+    if (this.coinBatch) {
+      if (this.coinBatch.parent) this.coinBatch.parent.remove(this.coinBatch);
+      this.coinBatch.dispose?.();
+      this.coinBatch = null;
+    }
     for (const line of this.coinLines) {
       for (const c of line.coins) {
         if (c.mesh?.parent) c.mesh.parent.remove(c.mesh);
@@ -1448,25 +1471,57 @@ export class Game {
     this.coinLines = [];
   }
 
+  syncCoinBatch() {
+    const batch = this.coinBatch;
+    if (!batch) return;
+    const dummy = this._coinDummy || (this._coinDummy = new THREE.Object3D());
+    let idx = 0;
+    const max = batch.instanceMatrix.count;
+    const lines = this.coinLines;
+    for (let li = 0; li < lines.length; li++) {
+      const coins = lines[li].coins;
+      for (let ci = 0; ci < coins.length; ci++) {
+        const c = coins[ci];
+        if (!c.mesh || !c.mesh.visible || !c.active) continue;
+        if (idx >= max) break;
+        dummy.position.copy(c.mesh.position);
+        dummy.rotation.copy(c.mesh.rotation);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        batch.setMatrixAt(idx, dummy.matrix);
+        idx++;
+      }
+    }
+    batch.count = idx;
+    batch.instanceMatrix.needsUpdate = true;
+  }
+
   spawnCoins() {
     const route = this.route;
     const lanes = this.laneCenters();
     const lineCount = this.lowQuality ? 8 : 11;
     let s = 135 + rand(0, 25);
+    let total = 0;
     for (let i = 0; i < lineCount; i++) {
       const laneX = lanes[randInt(0, lanes.length - 1)];
       const count = randInt(3, 5);
       const pattern = randInt(0, 2);
       const line = { x: laneX, distance: s, count, pattern, coins: [] };
       for (let k = 0; k < count; k++) {
+        // El mesh liviano guarda posicion/visible para el HUD y los tests;
+        // el lote instanciado es el que se dibuja (1 draw call para todas).
         const mesh = makeCoinMesh();
         mesh.visible = true;
-        this.scene.add(mesh);
         line.coins.push({ mesh, k, active: true, x: 0, distance: s + k * 1.9 });
+        total++;
       }
       this.coinLines.push(line);
       s += rand(105, 165);
     }
+    this.coinBatch = makeCoinBatch(total);
+    this.scene.add(this.coinBatch);
+    const menu = this.state === 'menu';
+    for (const line of this.coinLines) for (const c of line.coins) c.mesh.visible = !menu && c.active;
   }
 
   collectCoin(racer, c) {
@@ -1543,6 +1598,7 @@ export class Game {
         }
       }
     }
+    this.syncCoinBatch();
   }
 
   updateFinalSprint() {
@@ -1812,6 +1868,7 @@ export class Game {
     for (const r of this.ramps) if (r.mesh) r.mesh.visible = !menu && r.active;
     for (const p of this.nitroPads) if (p.mesh) p.mesh.visible = !menu && p.active;
     for (const line of this.coinLines) for (const c of line.coins) if (c.mesh) c.mesh.visible = !menu && c.active;
+    if (this.coinBatch) { this.coinBatch.visible = !menu; this.syncCoinBatch(); }
   }
 
   updateNameTagVisibility(r) {

@@ -122,11 +122,14 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   regresiva, banners, avisos, subtítulos, flash de daño, pausa y resultados con
   tabla de posiciones, monedas, XP y rango. Escala a 1920×1080 virtuales con
   `GUI.matrix`; estilos y texturas IMGUI cacheados.
-- **Panel de Ajustes** (`UI/MotorUI.cs`, abierto desde el menú o la pausa):
-  sliders de música, efectos y voz, interruptores de subtítulos, auto-acelerar y
-  silencio total, restablecer ajustes y borrar progreso con confirmación en dos
-  toques; todo se guarda al instante en `MotorSave` y se aplica con
-  `MotorGame.ApplySettings()`. `Esc` cierra el panel antes de reanudar o salir.
+- **Panel de Ajustes** (`UI/MotorUI.cs`, abierto desde el menú o la pausa, dos
+  páginas): sliders de música, efectos y voz, subtítulos, auto-acelerar y silencio
+  total; partículas/efectos, reducir movimiento, mostrar FPS, límite 30/60/120 FPS,
+  modo zurdo y tamaño de botones táctiles (75–135%); restablecer ajustes y borrar
+  progreso con confirmación en dos toques. Todo se guarda al instante en
+  `MotorSave` y se aplica con `MotorGame.ApplySettings()` (`MotorFx.SetEnabled`,
+  `Application.targetFrameRate`, `MotorCamera.shakeEnabled`); los controles táctiles
+  escalan/migran desde sus anclas. `Esc` cierra el panel antes de reanudar o salir.
 - **Escena y build**: `Assets/Scenes/Main.unity`, `EditorBuildSettings.asset`,
   `Scripts/Core/MotorBootstrap.cs` y `Scripts/Editor/MotorBuild.cs` (menús y
   métodos batch Windows/Linux x64).

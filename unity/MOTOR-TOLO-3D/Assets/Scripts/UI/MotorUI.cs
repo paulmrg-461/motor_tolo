@@ -29,12 +29,20 @@ namespace MotorTolo
         private bool netOpen;
         private bool settingsOpen;
         private bool confirmReset;
+        private int settingsPage;
+        private float fpsAccum;
+        private int fpsFrames;
+        private int fpsShown = -1;
+        private string fpsText = "";
+        private static readonly int[] FpsLimits = { 30, 60, 120 };
+        private static readonly string[] FpsLabels = { "30 FPS", "60 FPS", "120 FPS" };
         private string netIp = "127.0.0.1";
 
         public bool HandleBack()
         {
             if (!settingsOpen) return false;
             settingsOpen = false;
+            settingsPage = 0;
             confirmReset = false;
             MotorGame g = MotorGame.Instance;
             if (g != null && g.audio != null) g.audio.Play("ui");
@@ -245,6 +253,15 @@ namespace MotorTolo
                 hudReady = false;
                 hudAccum = 0f;
             }
+            fpsAccum += Time.unscaledDeltaTime;
+            fpsFrames++;
+            if (fpsAccum >= 0.5f)
+            {
+                int v = Mathf.RoundToInt(fpsFrames / Mathf.Max(0.001f, fpsAccum));
+                fpsFrames = 0;
+                fpsAccum = 0f;
+                if (v != fpsShown) { fpsShown = v; fpsText = v.ToString() + " FPS"; }
+            }
             UpdateTouchInput(g);
             if (g.state == "race" || g.state == "countdown" || g.state == "finished")
             {
@@ -261,6 +278,17 @@ namespace MotorTolo
         private static bool PointIn(Rect r, float vx, float vy)
         {
             return vx >= r.x && vx <= r.xMax && vy >= r.y && vy <= r.yMax;
+        }
+
+        private Rect TouchRect(MotorGame g, Rect baseRect, bool leftCluster)
+        {
+            float sc = g != null && g.save != null ? Mathf.Clamp(g.save.touchScale, 0.75f, 1.35f) : 1f;
+            float w = baseRect.width * sc;
+            float h = baseRect.height * sc;
+            float x = leftCluster ? baseRect.x * sc : 1920f - (1920f - baseRect.x) * sc;
+            float y = 1080f - (1080f - baseRect.y - baseRect.height) * sc - h;
+            if (g != null && g.save != null && g.save.leftHanded) x = 1920f - x - w;
+            return new Rect(x, y, w, h);
         }
 
         private void UpdateTouchInput(MotorGame g)
@@ -284,13 +312,13 @@ namespace MotorTolo
                 if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled) continue;
                 float vx = t.position.x * 1920f / sw;
                 float vy = (sh - t.position.y) * 1080f / sh;
-                if (PointIn(TrLeft, vx, vy)) l = true;
-                if (PointIn(TrRight, vx, vy)) r = true;
-                if (PointIn(TrPunchL, vx, vy)) pl = true;
-                if (PointIn(TrPunchR, vx, vy)) pr = true;
-                if (PointIn(TrHorn, vx, vy)) ho = true;
-                if (PointIn(TrNitro, vx, vy)) ni = true;
-                if (PointIn(TrBrake, vx, vy)) br = true;
+                if (PointIn(TouchRect(g, TrLeft, true), vx, vy)) l = true;
+                if (PointIn(TouchRect(g, TrRight, true), vx, vy)) r = true;
+                if (PointIn(TouchRect(g, TrPunchL, true), vx, vy)) pl = true;
+                if (PointIn(TouchRect(g, TrPunchR, true), vx, vy)) pr = true;
+                if (PointIn(TouchRect(g, TrHorn, true), vx, vy)) ho = true;
+                if (PointIn(TouchRect(g, TrNitro, false), vx, vy)) ni = true;
+                if (PointIn(TouchRect(g, TrBrake, false), vx, vy)) br = true;
             }
             g.input.TouchLeft = l;
             g.input.TouchRight = r;
@@ -305,13 +333,13 @@ namespace MotorTolo
         {
             if (!Application.isMobilePlatform || g.input == null) return;
             if (g.state != "race" && g.state != "countdown") return;
-            TouchBtn(TrLeft, "◀", g.input.TouchLeft);
-            TouchBtn(TrRight, "▶", g.input.TouchRight);
-            TouchBtn(TrPunchL, "👊", g.input.TouchPunchL);
-            TouchBtn(TrPunchR, "👊", g.input.TouchPunchR);
-            TouchBtn(TrHorn, "📣", g.input.TouchHorn);
-            TouchBtn(TrNitro, "🔥", g.input.TouchNitro);
-            TouchBtn(TrBrake, "🛑", g.input.TouchBrake);
+            TouchBtn(TouchRect(g, TrLeft, true), "◀", g.input.TouchLeft);
+            TouchBtn(TouchRect(g, TrRight, true), "▶", g.input.TouchRight);
+            TouchBtn(TouchRect(g, TrPunchL, true), "👊", g.input.TouchPunchL);
+            TouchBtn(TouchRect(g, TrPunchR, true), "👊", g.input.TouchPunchR);
+            TouchBtn(TouchRect(g, TrHorn, true), "📣", g.input.TouchHorn);
+            TouchBtn(TouchRect(g, TrNitro, false), "🔥", g.input.TouchNitro);
+            TouchBtn(TouchRect(g, TrBrake, false), "🛑", g.input.TouchBrake);
         }
 
         private void TouchBtn(Rect r, string label, bool active)
@@ -428,6 +456,7 @@ namespace MotorTolo
                     else DrawFinishBanner(g);
                 }
             }
+            if (g.save.showFps && fpsText.Length > 0) DrawFps();
             GUI.matrix = old;
         }
 
@@ -580,6 +609,7 @@ namespace MotorTolo
                 if (GUI.Button(new Rect(1456f, 984f, 160f, 38f), "⚙ AJUSTES", bBtnSmall))
                 {
                     settingsOpen = true;
+                    settingsPage = 0;
                     confirmReset = false;
                 }
                 if (GUI.Button(new Rect(1622f, 984f, 264f, 38f), g.save.muted ? "🔇 SONIDO: OFF" : "🔊 SONIDO: ON", bBtnSmall)) g.ToggleMute();
@@ -600,6 +630,7 @@ namespace MotorTolo
                 if (GUI.Button(new Rect(1410f, 968f, 180f, 38f), "⚙ AJUSTES", bBtnSmall))
                 {
                     settingsOpen = true;
+                    settingsPage = 0;
                     confirmReset = false;
                 }
                 if (GUI.Button(new Rect(1596f, 968f, 290f, 38f), "☠ BORRAR PROGRESO", bBtnDanger))
@@ -848,54 +879,111 @@ namespace MotorTolo
             return delta;
         }
 
+        private float StepRow(Rect row, string label, float value, float min, float max, float step, Color fill)
+        {
+            L(new Rect(row.x, row.y, 230f, 44f), label, lH2);
+            float delta = 0f;
+            if (GUI.Button(new Rect(row.x + 236f, row.y, 44f, 44f), "-", bBtn)) delta -= step;
+            float barW = row.width - 460f;
+            Fill(new Rect(row.x + 292f, row.y + 15f, barW, 14f), new Color(0.12f, 0.14f, 0.2f, 1f));
+            float frac = Mathf.Clamp01((value - min) / Mathf.Max(0.0001f, max - min));
+            if (frac > 0.001f) Fill(new Rect(row.x + 292f, row.y + 15f, barW * frac, 14f), fill);
+            if (GUI.Button(new Rect(row.x + row.width - 156f, row.y, 44f, 44f), "+", bBtn)) delta += step;
+            L(new Rect(row.x + row.width - 104f, row.y, 104f, 44f), Mathf.RoundToInt(value * 100f) + "%", lGold);
+            return delta;
+        }
+
         private bool ToggleRow(Rect row, string label, bool on)
         {
             L(new Rect(row.x, row.y, row.width - 190f, 44f), label, lH2);
             return GUI.Button(new Rect(row.x + row.width - 180f, row.y, 180f, 44f), on ? "SÍ" : "NO", on ? bBtnGreen : bBtnSmall);
         }
 
+        private void DrawFps()
+        {
+            Box(new Rect(18f, 1038f, 112f, 28f), new Color(0.03f, 0.045f, 0.09f, 0.82f));
+            L(new Rect(18f, 1038f, 112f, 28f), fpsText, lGreen);
+        }
+
         private void DrawSettings(MotorGame g)
         {
             Fill(new Rect(0f, 0f, 1920f, 1080f), new Color(0.01f, 0.015f, 0.035f, 0.9f));
             Box(new Rect(430f, 80f, 1060f, 920f), new Color(0.035f, 0.055f, 0.11f, 0.98f));
-            L(new Rect(470f, 104f, 980f, 66f), "⚙ AJUSTES", lTitle);
-            L(new Rect(470f, 176f, 980f, 26f), "AUDIO, SUBTITULOS, AUTO-ACELERAR Y DATOS · SE GUARDA SOLO", lSub);
+            L(new Rect(470f, 104f, 980f, 66f), settingsPage == 0 ? "⚙ AJUSTES" : "⚙ AJUSTES · PANTALLA", lTitle);
+            L(new Rect(470f, 176f, 980f, 26f), settingsPage == 0
+                ? "AUDIO, SUBTITULOS, AUTO-ACELERAR Y DATOS · SE GUARDA SOLO"
+                : "PARTICULAS, FPS Y CONTROLES TACTILES · SE GUARDA SOLO", lSub);
             float rowX = 470f, rowW = 980f;
 
-            L(new Rect(rowX, 220f, 300f, 28f), "AUDIO", lCyan);
-            float d = SliderRow(new Rect(rowX, 252f, rowW, 44f), "MÚSICA", g.save.musicVolume, new Color(0.3f, 0.75f, 1f, 1f));
-            if (d != 0f) g.SetMusicVolume(Mathf.Clamp01(Mathf.Round((g.save.musicVolume + d) * 100f) / 100f));
-            d = SliderRow(new Rect(rowX, 304f, rowW, 44f), "EFECTOS", g.save.sfxVolume, new Color(0.6f, 1f, 0.35f, 1f));
-            if (d != 0f) g.SetSfxVolume(Mathf.Clamp01(Mathf.Round((g.save.sfxVolume + d) * 100f) / 100f));
-            d = SliderRow(new Rect(rowX, 356f, rowW, 44f), "VOZ", g.save.voiceVolume, new Color(1f, 0.82f, 0.25f, 1f));
-            if (d != 0f) g.SetVoiceVolume(Mathf.Clamp01(Mathf.Round((g.save.voiceVolume + d) * 100f) / 100f));
-
-            L(new Rect(rowX, 424f, 300f, 28f), "JUEGO", lCyan);
-            if (ToggleRow(new Rect(rowX, 456f, rowW, 44f), "SUBTITULOS EN PANTALLA", g.save.subtitles)) g.ToggleSubtitles();
-            if (ToggleRow(new Rect(rowX, 508f, rowW, 44f), "AUTO-ACELERAR EN CARRERA", g.save.autoThrottle)) g.ToggleAutoThrottle();
-            if (ToggleRow(new Rect(rowX, 560f, rowW, 44f), "SILENCIO TOTAL", g.save.muted)) g.ToggleMute();
-
-            L(new Rect(rowX, 628f, 300f, 28f), "DATOS", lCyan);
-            if (GUI.Button(new Rect(rowX, 660f, 420f, 48f), "RESTABLECER AJUSTES", bBtn)) g.ResetSettings();
-            string resetLabel = confirmReset ? "¿SEGURO? TOCÁ DE NUEVO" : "☠ BORRAR PROGRESO";
-            bool resetClicked = confirmReset
-                ? GUI.Button(new Rect(rowX + 480f, 660f, 440f, 48f), resetLabel, bBtnDanger)
-                : GUI.Button(new Rect(rowX + 480f, 660f, 440f, 48f), resetLabel, bBtnSmall);
-            if (resetClicked)
+            if (settingsPage == 0)
             {
-                if (!confirmReset) confirmReset = true;
-                else { confirmReset = false; g.ResetProgress(); }
-            }
-            L(new Rect(rowX, 720f, rowW, 26f), confirmReset ? "Se borran monedas, mejoras, copas, retos y récords." : "El progreso y los ajustes se guardan en este dispositivo.", confirmReset ? lGold : lSmall);
+                L(new Rect(rowX, 220f, 300f, 28f), "AUDIO", lCyan);
+                float d = SliderRow(new Rect(rowX, 252f, rowW, 44f), "MÚSICA", g.save.musicVolume, new Color(0.3f, 0.75f, 1f, 1f));
+                if (d != 0f) g.SetMusicVolume(Mathf.Clamp01(Mathf.Round((g.save.musicVolume + d) * 100f) / 100f));
+                d = SliderRow(new Rect(rowX, 304f, rowW, 44f), "EFECTOS", g.save.sfxVolume, new Color(0.6f, 1f, 0.35f, 1f));
+                if (d != 0f) g.SetSfxVolume(Mathf.Clamp01(Mathf.Round((g.save.sfxVolume + d) * 100f) / 100f));
+                d = SliderRow(new Rect(rowX, 356f, rowW, 44f), "VOZ", g.save.voiceVolume, new Color(1f, 0.82f, 0.25f, 1f));
+                if (d != 0f) g.SetVoiceVolume(Mathf.Clamp01(Mathf.Round((g.save.voiceVolume + d) * 100f) / 100f));
 
-            if (GUI.Button(new Rect(rowX + 230f, 780f, 520f, 62f), "CERRAR AJUSTES", bBtnGold))
+                L(new Rect(rowX, 424f, 300f, 28f), "JUEGO", lCyan);
+                if (ToggleRow(new Rect(rowX, 456f, rowW, 44f), "SUBTITULOS EN PANTALLA", g.save.subtitles)) g.ToggleSubtitles();
+                if (ToggleRow(new Rect(rowX, 508f, rowW, 44f), "AUTO-ACELERAR EN CARRERA", g.save.autoThrottle)) g.ToggleAutoThrottle();
+                if (ToggleRow(new Rect(rowX, 560f, rowW, 44f), "SILENCIO TOTAL", g.save.muted)) g.ToggleMute();
+
+                L(new Rect(rowX, 628f, 300f, 28f), "DATOS", lCyan);
+                if (GUI.Button(new Rect(rowX, 660f, 420f, 48f), "RESTABLECER AJUSTES", bBtn)) g.ResetSettings();
+                string resetLabel = confirmReset ? "¿SEGURO? TOCÁ DE NUEVO" : "☠ BORRAR PROGRESO";
+                bool resetClicked = confirmReset
+                    ? GUI.Button(new Rect(rowX + 480f, 660f, 440f, 48f), resetLabel, bBtnDanger)
+                    : GUI.Button(new Rect(rowX + 480f, 660f, 440f, 48f), resetLabel, bBtnSmall);
+                if (resetClicked)
+                {
+                    if (!confirmReset) confirmReset = true;
+                    else { confirmReset = false; g.ResetProgress(); }
+                }
+                L(new Rect(rowX, 720f, rowW, 26f), confirmReset ? "Se borran monedas, mejoras, copas, retos y récords." : "El progreso y los ajustes se guardan en este dispositivo.", confirmReset ? lGold : lSmall);
+                L(new Rect(rowX, 860f, rowW, 26f), "Volúmenes y subtítulos se aplican al instante. El auto-acelerar acelera solo si no frenás.", lSmall);
+                L(new Rect(rowX, 888f, rowW, 26f), "El silencio total también se alterna con la tecla M durante la carrera.", lSmall);
+            }
+            else
+            {
+                L(new Rect(rowX, 220f, 500f, 28f), "PANTALLA Y RENDIMIENTO", lCyan);
+                if (ToggleRow(new Rect(rowX, 252f, rowW, 44f), "PARTICULAS Y EFECTOS", g.save.particles)) g.ToggleParticles();
+                if (ToggleRow(new Rect(rowX, 304f, rowW, 44f), "REDUCIR MOVIMIENTO", g.save.reducedMotion)) g.ToggleReducedMotion();
+                if (ToggleRow(new Rect(rowX, 356f, rowW, 44f), "MOSTRAR FPS EN PANTALLA", g.save.showFps)) g.ToggleShowFps();
+
+                L(new Rect(rowX, 432f, 220f, 44f), "LIMITE DE FPS", lH2);
+                for (int i = 0; i < FpsLimits.Length; i++)
+                {
+                    bool sel = g.save.fpsLimit == FpsLimits[i];
+                    if (GUI.Button(new Rect(rowX + 250f + i * 232f, 432f, 214f, 44f), FpsLabels[i], sel ? bBtnGreen : bBtn))
+                        g.SetFpsLimit(FpsLimits[i]);
+                }
+
+                L(new Rect(rowX, 516f, 500f, 28f), "CONTROLES TACTILES", lCyan);
+                if (ToggleRow(new Rect(rowX, 548f, rowW, 44f), "MODO ZURDO (BOTONES A LA IZQUIERDA)", g.save.leftHanded)) g.ToggleLeftHanded();
+                float sd = StepRow(new Rect(rowX, 600f, rowW, 44f), "TAMANO DE BOTONES", g.save.touchScale, 0.75f, 1.35f, 0.05f, new Color(0.3f, 0.75f, 1f, 1f));
+                if (sd != 0f) g.SetTouchScale(Mathf.Round((g.save.touchScale + sd) * 100f) / 100f);
+
+                L(new Rect(rowX, 676f, rowW, 26f), "El limite de FPS y los efectos se aplican al instante en la carrera.", lSmall);
+                L(new Rect(rowX, 704f, rowW, 26f), "El modo zurdo y el tamano solo cambian los botones tactiles de Android/iOS.", lSmall);
+                L(new Rect(rowX, 860f, rowW, 26f), "Reducir movimiento desactiva la sacudida de camara y el FOV agresivo.", lSmall);
+                L(new Rect(rowX, 888f, rowW, 26f), "FPS: 30 ahorra bateria · 60 para moviles · 120 en PC potente.", lSmall);
+            }
+
+            if (GUI.Button(new Rect(rowX, 780f, 460f, 62f), "CERRAR AJUSTES", bBtnGold))
             {
                 settingsOpen = false;
+                settingsPage = 0;
                 confirmReset = false;
                 if (g.audio != null) g.audio.Play("ui");
             }
-            L(new Rect(rowX, 860f, rowW, 26f), "Volúmenes y subtítulos se aplican al instante. El auto-acelerar acelera solo si no frenás.", lSmall);
-            L(new Rect(rowX, 888f, rowW, 26f), "El silencio total también se alterna con la tecla M durante la carrera.", lSmall);
+            if (GUI.Button(new Rect(rowX + 500f, 780f, 460f, 62f), settingsPage == 0 ? "MÁS AJUSTES  ›" : "‹  GENERAL", bBtn))
+            {
+                settingsPage = settingsPage == 0 ? 1 : 0;
+                confirmReset = false;
+                if (g.audio != null) g.audio.Play("ui");
+            }
         }
 
         private void DrawPause(MotorGame g)
@@ -910,6 +998,7 @@ namespace MotorTolo
             if (GUI.Button(new Rect(1064f, 480f, 196f, 54f), "⚙ AJUSTES", bBtn))
             {
                 settingsOpen = true;
+                settingsPage = 0;
                 confirmReset = false;
             }
             if (GUI.Button(new Rect(660f, 550f, 292f, 54f), g.save.muted ? "🔇 SONIDO OFF" : "🔊 SONIDO ON", bBtn)) g.ToggleMute();

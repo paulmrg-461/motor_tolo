@@ -7,6 +7,7 @@ namespace MotorTolo
     public class MotorCamera
     {
         public Camera cam;
+        public bool shakeEnabled = true;
         private Vector3 pos;
         private Vector3 target;
         private float trauma;
@@ -48,11 +49,13 @@ namespace MotorTolo
 
         public void AddTrauma(float amount)
         {
+            if (!shakeEnabled) return;
             trauma = Mathf.Clamp01(trauma + amount);
         }
 
         public void PunchFov(float amount)
         {
+            if (!shakeEnabled) return;
             fovKick = Mathf.Clamp(fovKick + amount, -6f, 9f);
         }
 

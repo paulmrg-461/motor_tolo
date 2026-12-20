@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import maleGlb from '../assets/models/player_male.glb';
 import femaleGlb from '../assets/models/player_female.glb';
 import animGlb from '../assets/models/player_anims.glb';
@@ -427,7 +428,7 @@ function crestTexture(color) {
   });
 }
 
-function skinnedPlaneGeometry(cx, cy, w, h, z, front, spineIdx) {
+function skinnedPlaneGeometry(cx, cy, w, h, z, front, spineIdx, uvRect = null) {
   const x0 = cx - w / 2, x1 = cx + w / 2;
   const y0 = cy - h / 2, y1 = cy + h / 2;
   let P, U;
@@ -437,6 +438,13 @@ function skinnedPlaneGeometry(cx, cy, w, h, z, front, spineIdx) {
   } else {
     P = [x1, y0, z, x0, y0, z, x0, y1, z, x1, y1, z];
     U = [0, 0, 1, 0, 1, 1, 0, 1];
+  }
+  if (uvRect) {
+    const u0 = uvRect[0], v0 = uvRect[1], u1 = uvRect[2], v1 = uvRect[3];
+    for (let i = 0; i < U.length; i += 2) {
+      U[i] = u0 + U[i] * (u1 - u0);
+      U[i + 1] = v0 + U[i + 1] * (v1 - v0);
+    }
   }
   const SI = [];
   const SW = [];
@@ -456,35 +464,50 @@ function skinnedPlaneGeometry(cx, cy, w, h, z, front, spineIdx) {
 
 function addDecals(root, body, gender, bodyType, cfg, team) {
   const spineIdx = body.skeleton.bones.findIndex((b) => b.name === 'spine_03');
-  if (spineIdx < 0) return;
+  if (spineIdx < 0) return [];
   const b = ASSETS.morphs[gender]?.[bodyType]?.bounds || { front: 0.15, back: -0.16 };
   const accentCss = hexCss(team.accent);
-  const whiteCss = '#ffffff';
-  const nameColor = whiteCss;
-  const decals = [];
-  const makeDecal = (cx, cy, w, h, z, front, map, name) => {
-    const mat = new THREE.MeshBasicMaterial({
-      map, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-    });
-    const mesh = new THREE.SkinnedMesh(skinnedPlaneGeometry(cx, cy, w, h, z, front, spineIdx), mat);
-    mesh.name = name;
-    mesh.frustumCulled = false;
-    mesh.bind(body.skeleton, body.bindMatrix);
-    mesh.bindMode = body.bindMode || 'attached';
-    mesh.position.copy(body.position);
-    mesh.quaternion.copy(body.quaternion);
-    mesh.scale.copy(body.scale);
-    body.parent.add(mesh);
-    decals.push(mesh);
-    return mesh;
-  };
-  // Sin números de camiseta: cada corredor se identifica por su nombre y equipo.
-  const nameTex = nameTexture(cfg.name, nameColor);
-  makeDecal(0, 1.335, 0.38, 0.075, b.back, false, nameTex, 'Decal_name');
-  const crest = crestTexture(accentCss);
-  makeDecal(-0.085, 1.325, 0.065, 0.065, b.front, true, crest, 'Decal_crest');
-  return decals;
+  // Un solo atlas y una sola malla skinned para nombre y escudo (sin números).
+  const W = 512, H = 128;
+  const atlasCanvas = document.createElement('canvas');
+  atlasCanvas.width = W; atlasCanvas.height = H;
+  const actx = atlasCanvas.getContext('2d');
+  const uvFor = (x, y, w, h) => [x / W, 1 - (y + h) / H, (x + w) / W, 1 - y / H];
+  const specs = [];
+  const nameTex = nameTexture(cfg.name, '#ffffff');
+  actx.drawImage(nameTex.image, 0, 0);
+  nameTex.dispose();
+  specs.push({ cx: 0, cy: 1.335, w: 0.38, h: 0.075, z: b.back, front: false, uv: uvFor(0, 0, 256, 64) });
+  const crestTex = crestTexture(accentCss);
+  actx.drawImage(crestTex.image, 256, 0);
+  crestTex.dispose();
+  specs.push({ cx: -0.085, cy: 1.325, w: 0.065, h: 0.065, z: b.front, front: true, uv: uvFor(256, 0, 64, 64) });
+  const atlasTex = new THREE.CanvasTexture(atlasCanvas);
+  atlasTex.colorSpace = THREE.SRGBColorSpace;
+  atlasTex.anisotropy = 4;
+  atlasTex.needsUpdate = true;
+  const mat = new THREE.MeshBasicMaterial({
+    map: atlasTex, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+  });
+  const geos = [];
+  for (let i = 0; i < specs.length; i++) {
+    const sp = specs[i];
+    geos.push(skinnedPlaneGeometry(sp.cx, sp.cy, sp.w, sp.h, sp.z, sp.front, spineIdx, sp.uv));
+  }
+  const merged = mergeGeometries(geos, false);
+  for (let i = 0; i < geos.length; i++) geos[i].dispose();
+  if (!merged) return [];
+  const mesh = new THREE.SkinnedMesh(merged, mat);
+  mesh.name = 'Decals_all';
+  mesh.frustumCulled = false;
+  mesh.bind(body.skeleton, body.bindMatrix);
+  mesh.bindMode = body.bindMode || 'attached';
+  mesh.position.copy(body.position);
+  mesh.quaternion.copy(body.quaternion);
+  mesh.scale.copy(body.scale);
+  body.parent.add(mesh);
+  return [mesh];
 }
 
 function makeTagSprite(text, color) {
@@ -538,6 +561,92 @@ function rigPlay(rig, name, { loop = true, fade = 0.14, timeScale = 1, force = f
   rig.currentAction = act;
   rig.currentName = name;
   return true;
+}
+
+const _kitMergeCache = new Map();
+const _hairMergeCache = new Map();
+
+function mergedKitGeometry(kitGeos, cfg, sleeveless) {
+  const shirt = cfg.shirt ?? 0xe8352f;
+  const shorts = cfg.shorts ?? 0x1b2436;
+  const socks = cfg.socks ?? 0xf4f4f4;
+  const boots = cfg.shoe ?? 0x252a33;
+  const keys = Object.keys(kitGeos).filter((k) => k !== 'sleeveless');
+  if (!keys.length) return null;
+  const jerseyGeo = sleeveless && kitGeos.sleeveless ? kitGeos.sleeveless : kitGeos.jersey;
+  const cacheKey = `${shirt}|${shorts}|${socks}|${boots}|${sleeveless ? 1 : 0}|${jerseyGeo?.uuid || ''}|${kitGeos.shorts?.uuid || ''}|${kitGeos.socks?.uuid || ''}|${kitGeos.boots?.uuid || ''}`;
+  if (_kitMergeCache.has(cacheKey)) return _kitMergeCache.get(cacheKey);
+  const colors = {
+    jersey: new THREE.Color(shirt),
+    shorts: new THREE.Color(shorts),
+    socks: new THREE.Color(socks),
+    boots: new THREE.Color(boots),
+  };
+  const parts = [];
+  for (const key of keys) {
+    const src = key === 'jersey' ? jerseyGeo : kitGeos[key];
+    if (!src?.attributes?.position || !src.attributes.normal || !src.attributes.skinIndex || !src.attributes.skinWeight) return null;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', src.attributes.position);
+    geo.setAttribute('normal', src.attributes.normal);
+    if (src.attributes.uv) geo.setAttribute('uv', src.attributes.uv);
+    else geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(src.attributes.position.count * 2), 2));
+    geo.setAttribute('skinIndex', src.attributes.skinIndex);
+    geo.setAttribute('skinWeight', src.attributes.skinWeight);
+    const n = src.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    const c = colors[key] || colors.jersey;
+    for (let i = 0; i < n; i++) {
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    parts.push(geo);
+  }
+  const merged = mergeGeometries(parts, false);
+  if (!merged) return null;
+  merged.userData.sharedKitMerge = true;
+  _kitMergeCache.set(cacheKey, merged);
+  return merged;
+}
+
+function mergedHairGeometry(parts) {
+  if (!parts || !parts.length) return null;
+  const key = parts.map((p) => p.name + ':' + p.geometry.uuid).join('|');
+  if (_hairMergeCache.has(key)) return _hairMergeCache.get(key);
+  const geos = [];
+  for (let i = 0; i < parts.length; i++) {
+    const src = parts[i].geometry;
+    const at = src && src.attributes;
+    if (!at || !at.position || !at.normal || !at.uv || !at.skinIndex || !at.skinWeight || !src.index) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', at.position);
+    g.setAttribute('normal', at.normal);
+    g.setAttribute('uv', at.uv);
+    g.setAttribute('skinIndex', at.skinIndex);
+    g.setAttribute('skinWeight', at.skinWeight);
+    const n = at.position.count;
+    const col = new Float32Array(n * 4);
+    if (at.color) {
+      const srcCol = at.color;
+      const div = srcCol.normalized && srcCol.array instanceof Uint8Array ? 255 : (srcCol.normalized && srcCol.array instanceof Uint16Array ? 65535 : 1);
+      for (let k = 0; k < n; k++) {
+        col[k * 4] = srcCol.getX(k) / div;
+        col[k * 4 + 1] = srcCol.getY(k) / div;
+        col[k * 4 + 2] = srcCol.getZ(k) / div;
+        col[k * 4 + 3] = srcCol.itemSize > 3 ? srcCol.getW(k) / div : 1;
+      }
+    } else {
+      for (let k = 0; k < n; k++) { col[k * 4] = 1; col[k * 4 + 1] = 1; col[k * 4 + 2] = 1; col[k * 4 + 3] = 1; }
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    g.setIndex(src.index);
+    geos.push(g);
+  }
+  const merged = mergeGeometries(geos, false);
+  if (!merged) return null;
+  merged.userData.sharedHairMerge = true;
+  _hairMergeCache.set(key, merged);
+  return merged;
 }
 
 export function makeRiggedCharacter(cfg, teamId, opts = {}) {
@@ -621,11 +730,48 @@ export function makeRiggedCharacter(cfg, teamId, opts = {}) {
       chosenHair = gender === 'female' ? 'Hair_Long' : 'Hair_SimpleParted';
     }
     const showBeard = gender === 'male' && (!!cfg.beard || !!cfg.mustache);
+    const hairMeshes = [];
     root.traverse((o) => {
-      if (!o.isMesh || !/^Hair_/.test(o.name)) return;
-      if (o.name === 'Hair_Beard') o.visible = showBeard;
-      else o.visible = o.name === chosenHair;
+      if ((o.isMesh || o.isSkinnedMesh) && (o.name === 'Eyebrows' || /^Hair_/.test(o.name))) hairMeshes.push(o);
     });
+    const keptHair = [];
+    const eyebrowMesh = hairMeshes.find((o) => o.name === 'Eyebrows' && o.isSkinnedMesh);
+    if (eyebrowMesh) keptHair.push(eyebrowMesh);
+    const chosenMesh = chosenHair ? hairMeshes.find((o) => o.name === chosenHair && o.isSkinnedMesh) : null;
+    if (chosenMesh) keptHair.push(chosenMesh);
+    const beardMesh = showBeard ? hairMeshes.find((o) => o.name === 'Hair_Beard' && o.isSkinnedMesh) : null;
+    if (beardMesh) keptHair.push(beardMesh);
+    if (keptHair.length > 1) {
+      const mergedHair = mergedHairGeometry(keptHair);
+      if (mergedHair && eyebrowMesh) {
+        const hairBase = keptHair[0];
+        const parent = hairBase.parent;
+        const mesh = new THREE.SkinnedMesh(mergedHair, eyebrowMesh.material);
+        mesh.name = 'Hair_all';
+        mesh.castShadow = true;
+        mesh.receiveShadow = false;
+        mesh.frustumCulled = false;
+        mesh.bind(body.skeleton, body.bindMatrix);
+        mesh.bindMode = body.bindMode || 'attached';
+        mesh.position.copy(body.position);
+        mesh.quaternion.copy(body.quaternion);
+        mesh.scale.copy(body.scale);
+        for (const o of hairMeshes) o.parent?.remove(o);
+        parent.add(mesh);
+      } else {
+        for (const o of hairMeshes) {
+          if (o.name === 'Hair_Beard') o.visible = showBeard;
+          else if (o.name === 'Eyebrows') o.visible = true;
+          else o.visible = o.name === chosenHair;
+        }
+      }
+    } else {
+      if (keptHair.length === 1) keptHair[0].visible = true;
+      for (const o of hairMeshes) {
+        if (keptHair.includes(o)) continue;
+        o.parent?.remove(o);
+      }
+    }
     if (customHairStyle) {
       const customMat = new THREE.MeshStandardMaterial({
         color: cfg.hair ?? 0x1b1410, roughness: 0.9, metalness: 0,
@@ -634,24 +780,17 @@ export function makeRiggedCharacter(cfg, teamId, opts = {}) {
     }
     if (cfg.bigTeeth || cfg.teeth) buildCustomTeeth(body);
 
-    // ropa: camiseta (o camisilla sin mangas), pantalón, medias y botines
+    // ropa: una sola SkinnedMesh con colores por vértice
     const kitGeos = morph.kitGeos;
     const sleeveless = !!(cfg.camisilla || cfg.sleeveless);
-    const kitMats = {
-      jersey: new THREE.MeshStandardMaterial({
-        color: cfg.shirt, roughness: sleeveless ? 0.82 : 0.66, metalness: 0.02, envMapIntensity: sleeveless ? 0.4 : 0.55,
-      }),
-      shorts: new THREE.MeshStandardMaterial({ color: cfg.shorts, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.5 }),
-      socks: new THREE.MeshStandardMaterial({ color: cfg.socks ?? 0xf4f4f4, roughness: 0.82, metalness: 0, envMapIntensity: 0.4 }),
-      boots: new THREE.MeshStandardMaterial({ color: cfg.shoe ?? 0x252a33, roughness: 0.42, metalness: 0.15, envMapIntensity: 0.8 }),
-    };
     const kitMeshes = {};
-    for (const key of Object.keys(kitGeos)) {
-      if (key === 'sleeveless') continue;
-      const geo = key === 'jersey' && sleeveless && kitGeos.sleeveless ? kitGeos.sleeveless : kitGeos[key];
-      const mesh = new THREE.SkinnedMesh(geo, kitMats[key]);
-      mesh.name = `Kit_${key}`;
-      mesh.userData.camisilla = key === 'jersey' && sleeveless;
+    const mergedKit = mergedKitGeometry(kitGeos, cfg, sleeveless);
+    if (mergedKit) {
+      const kitMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.02, envMapIntensity: 0.55 });
+      const mesh = new THREE.SkinnedMesh(mergedKit, kitMat);
+      mesh.name = 'Kit_all';
+      mesh.userData.camisilla = sleeveless;
+      mesh.userData.shirt = cfg.shirt;
       mesh.castShadow = true;
       mesh.receiveShadow = false;
       mesh.frustumCulled = false;
@@ -661,7 +800,31 @@ export function makeRiggedCharacter(cfg, teamId, opts = {}) {
       mesh.quaternion.copy(body.quaternion);
       mesh.scale.copy(body.scale);
       body.parent.add(mesh);
-      kitMeshes[key] = mesh;
+      kitMeshes.jersey = mesh;
+    } else {
+      const kitMats = {
+        jersey: new THREE.MeshStandardMaterial({ color: cfg.shirt, roughness: sleeveless ? 0.82 : 0.66, metalness: 0.02, envMapIntensity: sleeveless ? 0.4 : 0.55 }),
+        shorts: new THREE.MeshStandardMaterial({ color: cfg.shorts, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.5 }),
+        socks: new THREE.MeshStandardMaterial({ color: cfg.socks ?? 0xf4f4f4, roughness: 0.82, metalness: 0, envMapIntensity: 0.4 }),
+        boots: new THREE.MeshStandardMaterial({ color: cfg.shoe ?? 0x252a33, roughness: 0.42, metalness: 0.15, envMapIntensity: 0.8 }),
+      };
+      for (const key of Object.keys(kitGeos)) {
+        if (key === 'sleeveless') continue;
+        const geo = key === 'jersey' && sleeveless && kitGeos.sleeveless ? kitGeos.sleeveless : kitGeos[key];
+        const mesh = new THREE.SkinnedMesh(geo, kitMats[key]);
+        mesh.name = `Kit_${key}`;
+        mesh.userData.camisilla = key === 'jersey' && sleeveless;
+        mesh.castShadow = true;
+        mesh.receiveShadow = false;
+        mesh.frustumCulled = false;
+        mesh.bind(body.skeleton, body.bindMatrix);
+        mesh.bindMode = body.bindMode || 'attached';
+        mesh.position.copy(body.position);
+        mesh.quaternion.copy(body.quaternion);
+        mesh.scale.copy(body.scale);
+        body.parent.add(mesh);
+        kitMeshes[key] = mesh;
+      }
     }
 
     // nombre y escudo pegados al torso (sin números)
@@ -836,7 +999,7 @@ export function makeRiggedCharacter(cfg, teamId, opts = {}) {
     }
     const geos = new Set(), mats = new Set(), texs = new Set();
     group.traverse((o) => {
-      if (o.geometry && !sharedGeos.has(o.geometry)) geos.add(o.geometry);
+      if (o.geometry && !sharedGeos.has(o.geometry) && !o.geometry.userData?.sharedKitMerge && !o.geometry.userData?.sharedHairMerge) geos.add(o.geometry);
       const list = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
       for (const m of list) {
         mats.add(m);
