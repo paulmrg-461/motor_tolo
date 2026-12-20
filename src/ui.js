@@ -1971,25 +1971,79 @@ export class UI {
   updateLeaderboard(game) {
     const list = game.sortedRacers || game.racers;
     if (!list) return;
-    let stateKey = '';
+    // Filas persistentes por corredor: se crean una vez por carrera y luego
+    // solo se actualizan posición/vida/clases cuando cambian (sin innerHTML por tick).
+    let map = this._leaderRows;
+    let rebuild = !map || !this._leaderOrder || this._leaderOrder.length !== list.length;
+    if (!rebuild) {
+      for (let i = 0; i < list.length; i++) {
+        if (!map.has(list[i])) { rebuild = true; break; }
+      }
+    }
+    if (rebuild) {
+      map = new Map();
+      this.el.leaderList.innerHTML = '';
+      const order = [];
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        const row = {
+          el: document.createElement('div'),
+          posKey: -1,
+          hpKey: -1,
+          nameKey: null,
+          clsMe: null,
+          clsDown: null,
+          clsDead: null,
+          clsNem: null,
+        };
+        row.el.className = 'leader-row';
+        row.el.style.setProperty('--accent', r.isPlayer ? '#ffd23f' : hexCss(r.cfg.bikeColor));
+        row.el.innerHTML = '<span class="lr-pos"></span><span class="lr-name"></span><span class="lr-hp"><i></i></span>';
+        row.pos = row.el.firstChild;
+        row.name = row.pos.nextSibling;
+        row.hp = row.name.nextSibling.firstChild;
+        this.el.leaderList.appendChild(row.el);
+        map.set(r, row);
+        order.push(r);
+      }
+      this._leaderRows = map;
+      this._leaderOrder = order;
+    } else {
+      const order = this._leaderOrder;
+      let changed = false;
+      for (let i = 0; i < list.length; i++) {
+        if (order[i] !== list[i]) { changed = true; break; }
+      }
+      if (changed) {
+        for (let i = 0; i < list.length; i++) {
+          order[i] = list[i];
+          this.el.leaderList.appendChild(map.get(list[i]).el);
+        }
+      }
+    }
     for (let i = 0; i < list.length; i++) {
       const r = list[i];
-      stateKey += `${i}${r.isPlayer ? 1 : 0}${r.crashed ? 1 : 0}${r.dead ? 1 : 0}${r.isNemesis ? 1 : 0}${r.finished ? r.finishPlace : 0}:${Math.round((r.hp / r.maxHp) * 100)};`;
-    }
-    if (stateKey === this._lastLeaderStateKey) return;
-    this._lastLeaderStateKey = stateKey;
-    const html = list.map((r, i) => {
-      const hpPct = Math.max(0, Math.min(100, (r.hp / r.maxHp) * 100));
-      const accent = r.isPlayer ? '#ffd23f' : hexCss(r.cfg.bikeColor);
-      return `<div class="leader-row${r.isPlayer ? ' me' : ''}${r.crashed ? ' down' : ''}${r.dead ? ' dead' : ''}${r.isNemesis ? ' nemesis' : ''}" style="--accent:${accent}">
-        <span class="lr-pos">${r.finished ? r.finishPlace : i + 1}</span>
-        <span class="lr-name">${r.isNemesis ? '👑 ' : ''}${r.cfg.name.split(' ')[0]}</span>
-        <span class="lr-hp"><i style="width:${hpPct.toFixed(0)}%"></i></span>
-      </div>`;
-    }).join('');
-    if (html !== this._lastLeaderKey) {
-      this._lastLeaderKey = html;
-      this.el.leaderList.innerHTML = html;
+      const row = map.get(r);
+      if (!row) continue;
+      const posKey = r.finished ? (r.finishPlace || 0) : (i + 1);
+      if (row.posKey !== posKey) {
+        row.posKey = posKey;
+        row.pos.textContent = String(posKey);
+      }
+      const nameKey = (r.isNemesis ? 1 : 0);
+      if (row.nameKey !== nameKey) {
+        row.nameKey = nameKey;
+        row.name.textContent = (r.isNemesis ? '👑 ' : '') + r.cfg.name.split(' ')[0];
+      }
+      const hpKey = Math.round(Math.max(0, Math.min(100, (r.hp / r.maxHp) * 100)));
+      if (row.hpKey !== hpKey) {
+        row.hpKey = hpKey;
+        row.hp.style.width = hpKey + '%';
+      }
+      if (row.clsMe !== r.isPlayer) { row.clsMe = r.isPlayer; row.el.classList.toggle('me', r.isPlayer); }
+      if (row.clsDown !== r.crashed) { row.clsDown = r.crashed; row.el.classList.toggle('down', r.crashed); }
+      if (row.clsDead !== r.dead) { row.clsDead = r.dead; row.el.classList.toggle('dead', r.dead); }
+      if (row.clsNem !== r.isNemesis) { row.clsNem = r.isNemesis; row.el.classList.toggle('nemesis', r.isNemesis); }
     }
   }
 
