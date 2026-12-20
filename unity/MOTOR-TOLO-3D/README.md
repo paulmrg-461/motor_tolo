@@ -112,14 +112,21 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   de menú/meta, FOV dinámico con nitro, trauma/shake, inclinación por golpe/derrape.
 - **Audio** (`Audio/MotorAudio.cs`): todos los sonidos sintetizados en runtime con
   `AudioClip.Create` (motor, golpes, choque, pickup, moneda, bocina, nitro, cuenta
-  regresiva, victoria/derrota, pedo, curación, sirena, ambiente).
-  `Audio/MotorVoice.cs` muestra subtítulos/banners y registra la voz en consola.
+  regresiva, victoria/derrota, pedo, curación, sirena, ambiente), con volúmenes
+  independientes de música, efectos y voz guardados en `MotorSave`.
+  `Audio/MotorVoice.cs` muestra subtítulos/banners, se silencia con el volumen de voz
+  en 0% (el TTS nativo no expone volumen por clip) y registra la voz en consola.
 - **UI** (`UI/MotorUI.cs`): menú/garaje completo, HUD individual y por jugador en
   pantalla dividida (posición, tiempo, progreso, vida/escudo/nitro, arma, velocidad,
   racha/FURIA, calor/La Tomba, contador de eliminación, vidas de fuga), cuenta
   regresiva, banners, avisos, subtítulos, flash de daño, pausa y resultados con
   tabla de posiciones, monedas, XP y rango. Escala a 1920×1080 virtuales con
   `GUI.matrix`; estilos y texturas IMGUI cacheados.
+- **Panel de Ajustes** (`UI/MotorUI.cs`, abierto desde el menú o la pausa):
+  sliders de música, efectos y voz, interruptores de subtítulos, auto-acelerar y
+  silencio total, restablecer ajustes y borrar progreso con confirmación en dos
+  toques; todo se guarda al instante en `MotorSave` y se aplica con
+  `MotorGame.ApplySettings()`. `Esc` cierra el panel antes de reanudar o salir.
 - **Escena y build**: `Assets/Scenes/Main.unity`, `EditorBuildSettings.asset`,
   `Scripts/Core/MotorBootstrap.cs` y `Scripts/Editor/MotorBuild.cs` (menús y
   métodos batch Windows/Linux x64).

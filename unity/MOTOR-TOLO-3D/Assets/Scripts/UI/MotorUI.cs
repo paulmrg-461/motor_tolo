@@ -27,7 +27,19 @@ namespace MotorTolo
         private GUIStyle lResultTitle, lResultSub, lBoard;
         private bool stylesReady;
         private bool netOpen;
+        private bool settingsOpen;
+        private bool confirmReset;
         private string netIp = "127.0.0.1";
+
+        public bool HandleBack()
+        {
+            if (!settingsOpen) return false;
+            settingsOpen = false;
+            confirmReset = false;
+            MotorGame g = MotorGame.Instance;
+            if (g != null && g.audio != null) g.audio.Play("ui");
+            return true;
+        }
 
         // Cache del HUD (se refresca a 20 Hz; evita concatenar strings y escribir
         // en IMGUI en cada evento/frame).
@@ -392,13 +404,24 @@ namespace MotorTolo
                 if (!hudReady) { hudReady = true; RefreshHudCache(g); }
             }
 
-            if (g.state == "menu") { DrawMenu(g); if (g.MapOpen) DrawCityMap(g); if (netOpen) DrawNetPanel(g); }
+            if (g.state != "menu" && g.state != "paused") settingsOpen = false;
+            bool wasSettingsOpen = settingsOpen;
+            if (g.state == "menu")
+            {
+                if (wasSettingsOpen) DrawSettings(g); else DrawMenu(g);
+                if (g.MapOpen) DrawCityMap(g);
+                if (netOpen) DrawNetPanel(g);
+            }
             else
             {
                 DrawHud(g);
                 DrawTouchOverlay(g);
                 if (g.state == "countdown") DrawCountdown(g);
-                if (g.state == "paused") DrawPause(g);
+                if (g.state == "paused")
+                {
+                    DrawPause(g);
+                    if (wasSettingsOpen && settingsOpen) DrawSettings(g);
+                }
                 if (g.state == "finished")
                 {
                     if (g.resultShown && g.results.valid) DrawResults(g);
@@ -553,8 +576,13 @@ namespace MotorTolo
                     L(new Rect(1214f, byCup, 640f, 24f), (i + 1) + ". " + (st.isPlayer ? "▶ " : "") + st.name + " · " + st.points + " pts", st.isPlayer ? lCyan : lSmall);
                     byCup += 22f;
                 }
-                if (GUI.Button(new Rect(1214f, 984f, 300f, 38f), "🚪 ABANDONAR COPA", bBtnDanger)) g.AbandonCup();
-                if (GUI.Button(new Rect(1530f, 984f, 254f, 38f), g.save.muted ? "🔇 SONIDO: OFF" : "🔊 SONIDO: ON", bBtnSmall)) g.ToggleMute();
+                if (GUI.Button(new Rect(1214f, 984f, 236f, 38f), "🚪 ABANDONAR COPA", bBtnDanger)) g.AbandonCup();
+                if (GUI.Button(new Rect(1456f, 984f, 160f, 38f), "⚙ AJUSTES", bBtnSmall))
+                {
+                    settingsOpen = true;
+                    confirmReset = false;
+                }
+                if (GUI.Button(new Rect(1622f, 984f, 264f, 38f), g.save.muted ? "🔇 SONIDO: OFF" : "🔊 SONIDO: ON", bBtnSmall)) g.ToggleMute();
             }
             else
             {
@@ -567,9 +595,14 @@ namespace MotorTolo
                     L(new Rect(1214f, 934f, 672f, 24f), "MEJOR MARCA: " + MotorData.Routes[Mathf.Clamp(g.save.bestRoute, 0, MotorData.Routes.Length - 1)].name + " · " + MotorMath.FormatTime(g.save.bestTime), lCyan);
                 else
                     L(new Rect(1214f, 934f, 672f, 24f), "SIN MEJOR MARCA TODAVÍA", lSmall);
-                if (GUI.Button(new Rect(1214f, 968f, 280f, 38f), g.save.muted ? "🔇 SONIDO: OFF" : "🔊 SONIDO: ON", bBtnSmall))
+                if (GUI.Button(new Rect(1214f, 968f, 190f, 38f), g.save.muted ? "🔇 SONIDO: OFF" : "🔊 SONIDO: ON", bBtnSmall))
                     g.ToggleMute();
-                if (GUI.Button(new Rect(1504f, 968f, 280f, 38f), "☠ BORRAR PROGRESO", bBtnDanger))
+                if (GUI.Button(new Rect(1410f, 968f, 180f, 38f), "⚙ AJUSTES", bBtnSmall))
+                {
+                    settingsOpen = true;
+                    confirmReset = false;
+                }
+                if (GUI.Button(new Rect(1596f, 968f, 290f, 38f), "☠ BORRAR PROGRESO", bBtnDanger))
                     g.ResetProgress();
                 L(new Rect(1214f, 1014f, 672f, 22f), "MOTOR TOLO 3D · Unity 6 / C# · 42 pilotos · 8 rutas · 21 objetos · mandos+tactil", lTiny);
             }
@@ -743,7 +776,7 @@ namespace MotorTolo
                 Fill(new Rect(0f, 0f, 1920f, 1080f), new Color(1f, 0.1f, 0.08f, Mathf.Clamp01(g.hurtFlash * 0.36f)));
 
             // Subtitulo de voz
-            if (!string.IsNullOrEmpty(g.voice.subtitle) && g.voice.subtitleTimer > 0f)
+            if (g.save.subtitles && !string.IsNullOrEmpty(g.voice.subtitle) && g.voice.subtitleTimer > 0f)
             {
                 float a = Mathf.Clamp01(g.voice.subtitleTimer * 2.5f);
                 Box(new Rect(600f, 838f, 720f, 52f), new Color(0.02f, 0.03f, 0.06f, 0.78f * a));
@@ -798,6 +831,73 @@ namespace MotorTolo
             }
         }
 
+        // ---------------------------------------------------------
+        //  Ajustes (audio, subtitulos, auto-acelerar, borrar progreso)
+        // ---------------------------------------------------------
+        private float SliderRow(Rect row, string label, float value, Color fill)
+        {
+            L(new Rect(row.x, row.y, 230f, 44f), label, lH2);
+            float delta = 0f;
+            if (GUI.Button(new Rect(row.x + 236f, row.y, 44f, 44f), "-", bBtn)) delta -= 0.1f;
+            float barW = row.width - 460f;
+            Fill(new Rect(row.x + 292f, row.y + 15f, barW, 14f), new Color(0.12f, 0.14f, 0.2f, 1f));
+            float frac = Mathf.Clamp01(value);
+            if (frac > 0.001f) Fill(new Rect(row.x + 292f, row.y + 15f, barW * frac, 14f), fill);
+            if (GUI.Button(new Rect(row.x + row.width - 156f, row.y, 44f, 44f), "+", bBtn)) delta += 0.1f;
+            L(new Rect(row.x + row.width - 104f, row.y, 104f, 44f), Mathf.RoundToInt(value * 100f) + "%", lGold);
+            return delta;
+        }
+
+        private bool ToggleRow(Rect row, string label, bool on)
+        {
+            L(new Rect(row.x, row.y, row.width - 190f, 44f), label, lH2);
+            return GUI.Button(new Rect(row.x + row.width - 180f, row.y, 180f, 44f), on ? "SÍ" : "NO", on ? bBtnGreen : bBtnSmall);
+        }
+
+        private void DrawSettings(MotorGame g)
+        {
+            Fill(new Rect(0f, 0f, 1920f, 1080f), new Color(0.01f, 0.015f, 0.035f, 0.9f));
+            Box(new Rect(430f, 80f, 1060f, 920f), new Color(0.035f, 0.055f, 0.11f, 0.98f));
+            L(new Rect(470f, 104f, 980f, 66f), "⚙ AJUSTES", lTitle);
+            L(new Rect(470f, 176f, 980f, 26f), "AUDIO, SUBTITULOS, AUTO-ACELERAR Y DATOS · SE GUARDA SOLO", lSub);
+            float rowX = 470f, rowW = 980f;
+
+            L(new Rect(rowX, 220f, 300f, 28f), "AUDIO", lCyan);
+            float d = SliderRow(new Rect(rowX, 252f, rowW, 44f), "MÚSICA", g.save.musicVolume, new Color(0.3f, 0.75f, 1f, 1f));
+            if (d != 0f) g.SetMusicVolume(Mathf.Clamp01(Mathf.Round((g.save.musicVolume + d) * 100f) / 100f));
+            d = SliderRow(new Rect(rowX, 304f, rowW, 44f), "EFECTOS", g.save.sfxVolume, new Color(0.6f, 1f, 0.35f, 1f));
+            if (d != 0f) g.SetSfxVolume(Mathf.Clamp01(Mathf.Round((g.save.sfxVolume + d) * 100f) / 100f));
+            d = SliderRow(new Rect(rowX, 356f, rowW, 44f), "VOZ", g.save.voiceVolume, new Color(1f, 0.82f, 0.25f, 1f));
+            if (d != 0f) g.SetVoiceVolume(Mathf.Clamp01(Mathf.Round((g.save.voiceVolume + d) * 100f) / 100f));
+
+            L(new Rect(rowX, 424f, 300f, 28f), "JUEGO", lCyan);
+            if (ToggleRow(new Rect(rowX, 456f, rowW, 44f), "SUBTITULOS EN PANTALLA", g.save.subtitles)) g.ToggleSubtitles();
+            if (ToggleRow(new Rect(rowX, 508f, rowW, 44f), "AUTO-ACELERAR EN CARRERA", g.save.autoThrottle)) g.ToggleAutoThrottle();
+            if (ToggleRow(new Rect(rowX, 560f, rowW, 44f), "SILENCIO TOTAL", g.save.muted)) g.ToggleMute();
+
+            L(new Rect(rowX, 628f, 300f, 28f), "DATOS", lCyan);
+            if (GUI.Button(new Rect(rowX, 660f, 420f, 48f), "RESTABLECER AJUSTES", bBtn)) g.ResetSettings();
+            string resetLabel = confirmReset ? "¿SEGURO? TOCÁ DE NUEVO" : "☠ BORRAR PROGRESO";
+            bool resetClicked = confirmReset
+                ? GUI.Button(new Rect(rowX + 480f, 660f, 440f, 48f), resetLabel, bBtnDanger)
+                : GUI.Button(new Rect(rowX + 480f, 660f, 440f, 48f), resetLabel, bBtnSmall);
+            if (resetClicked)
+            {
+                if (!confirmReset) confirmReset = true;
+                else { confirmReset = false; g.ResetProgress(); }
+            }
+            L(new Rect(rowX, 720f, rowW, 26f), confirmReset ? "Se borran monedas, mejoras, copas, retos y récords." : "El progreso y los ajustes se guardan en este dispositivo.", confirmReset ? lGold : lSmall);
+
+            if (GUI.Button(new Rect(rowX + 230f, 780f, 520f, 62f), "CERRAR AJUSTES", bBtnGold))
+            {
+                settingsOpen = false;
+                confirmReset = false;
+                if (g.audio != null) g.audio.Play("ui");
+            }
+            L(new Rect(rowX, 860f, rowW, 26f), "Volúmenes y subtítulos se aplican al instante. El auto-acelerar acelera solo si no frenás.", lSmall);
+            L(new Rect(rowX, 888f, rowW, 26f), "El silencio total también se alterna con la tecla M durante la carrera.", lSmall);
+        }
+
         private void DrawPause(MotorGame g)
         {
             Fill(new Rect(0f, 0f, 1920f, 1080f), new Color(0.01f, 0.015f, 0.035f, 0.72f));
@@ -805,8 +905,13 @@ namespace MotorTolo
             L(new Rect(560f, 260f, 800f, 70f), "PAUSA", lResultTitle);
             L(new Rect(620f, 340f, 680f, 30f), g.Route.name + " · " + g.Difficulty().label + " · " + MotorMath.FormatTime(g.raceTime), lCenterMid);
             if (GUI.Button(new Rect(660f, 400f, 600f, 64f), "▶  REANUDAR  (P / ESC)", bBtnBig)) g.TogglePause();
-            if (GUI.Button(new Rect(660f, 480f, 292f, 54f), "🔄 REINICIAR", bBtn)) g.RestartRace();
-            if (GUI.Button(new Rect(968f, 480f, 292f, 54f), "🏠 MENÚ PRINCIPAL", bBtn)) g.ToMenu();
+            if (GUI.Button(new Rect(660f, 480f, 186f, 54f), "🔄 REINICIAR", bBtn)) g.RestartRace();
+            if (GUI.Button(new Rect(856f, 480f, 198f, 54f), "🏠 MENÚ", bBtn)) g.ToMenu();
+            if (GUI.Button(new Rect(1064f, 480f, 196f, 54f), "⚙ AJUSTES", bBtn))
+            {
+                settingsOpen = true;
+                confirmReset = false;
+            }
             if (GUI.Button(new Rect(660f, 550f, 292f, 54f), g.save.muted ? "🔇 SONIDO OFF" : "🔊 SONIDO ON", bBtn)) g.ToggleMute();
             if (GUI.Button(new Rect(968f, 550f, 292f, 54f), "🎮 MANTENER: " + g.save.humans + " JUG", bBtn)) g.SetHumans(g.save.humans >= 4 ? 1 : g.save.humans + 1);
             L(new Rect(620f, 630f, 680f, 26f), "W/S acelerar-frenar · A/D manejar · Q/E golpear · ESPACIO nitro · F bocina", lCenterSmall);

@@ -1009,6 +1009,7 @@ export function makeTrafficCar(colors = [0x2f6df6, 0xe8352f, 0xf1c40f, 0xecf0f1,
     }
     out.userData.carInfo = { ...cachedTpl.carInfo, lights: { ...cachedTpl.carInfo.lights } };
     out.userData.details = cachedTpl.details;
+    out.userData.carColor = color;
     return out;
   }
   const W = def.W, L = def.L, p = def.prof;
@@ -1152,7 +1153,140 @@ export function makeTrafficCar(colors = [0x2f6df6, 0xe8352f, 0xf1c40f, 0xecf0f1,
     style, halfW: W * 0.5, halfL: L * 0.5, len: L, width: W,
     height: p[4][1], lights: { headY, frontZ, rearZ },
   };
+  g.userData.carColor = color;
   return mergeCarTemplate(g, style, geos, bodyMat);
+}
+
+// Lote instanciado para todo el tráfico: un InstancedMesh por estilo+material
+// (y un Points por halo) en vez de decenas de mallas por auto.
+export function createTrafficBatch(cars, scene, lowQuality) {
+  const root = new THREE.Group();
+  root.name = 'trafficBatch';
+  scene.add(root);
+  const byStyle = new Map();
+  for (const car of cars) {
+    let st = byStyle.get(car.style);
+    if (!st) byStyle.set(car.style, st = { style: car.style, cars: [] });
+    st.cars.push(car);
+  }
+  const styles = [];
+  const ownedMats = [];
+  const tmpColor = new THREE.Color();
+  for (const st of byStyle.values()) {
+    const tpl = CAR_CACHE.template[st.style];
+    if (!tpl) continue;
+    const list = st.cars;
+    const n = list.length;
+    const meshes = [];
+    for (let pi = 0; pi < tpl.parts.length; pi++) {
+      const part = tpl.parts[pi];
+      let mat = part.mat;
+      let recolored = false;
+      if (part.role === 'body') {
+        mat = part.mat.clone();
+        mat.color.set(0xffffff);
+        ownedMats.push(mat);
+        recolored = true;
+      }
+      const inst = new THREE.InstancedMesh(part.geo, mat, n);
+      inst.frustumCulled = false;
+      inst.castShadow = !lowQuality && !mat.transparent;
+      inst.receiveShadow = false;
+      root.add(inst);
+      if (recolored) {
+        for (let i = 0; i < n; i++) {
+          tmpColor.set(list[i].color ?? 0xffffff);
+          inst.setColorAt(i, tmpColor);
+        }
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      }
+      meshes.push(inst);
+    }
+    st.meshes = meshes;
+    st.tpl = tpl;
+    for (let i = 0; i < n; i++) { list[i]._tbStyle = st; list[i]._tbIdx = i; }
+    styles.push(st);
+  }
+  // Halos cálidos/rojos del tráfico como dos Points en vez de 2 sprites por auto.
+  const firstTpl = styles.length ? styles[0].tpl : null;
+  const glowLayers = [];
+  if (firstTpl && firstTpl.sprites && firstTpl.sprites.length) {
+    for (let si = 0; si < firstTpl.sprites.length; si++) {
+      const sp = firstTpl.sprites[si];
+      const pos = new Float32Array(cars.length * 3);
+      for (let i = 0; i < cars.length; i++) pos[i * 3 + 1] = -999;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const mat = new THREE.PointsMaterial({
+        map: sp.mat.map,
+        color: sp.mat.color,
+        size: sp.scale.x,
+        transparent: true,
+        opacity: sp.mat.opacity,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        sizeAttenuation: true,
+      });
+      const points = new THREE.Points(geo, mat);
+      points.frustumCulled = false;
+      root.add(points);
+      glowLayers.push({ si, pos, geo, mat });
+    }
+  }
+  const worldMat = new THREE.Matrix4();
+  const posV = new THREE.Vector3();
+  function sync(carsNow, menuHidden) {
+    root.visible = !menuHidden;
+    if (menuHidden) return;
+    const arrs = glowLayers.length ? glowLayers.map((l) => l.pos) : null;
+    for (let i = 0; i < carsNow.length; i++) {
+      const car = carsNow[i];
+      const st = car._tbStyle;
+      if (!st) continue;
+      const visible = car.active && car.group.visible;
+      if (visible) {
+        car.group.updateMatrix();
+        worldMat.copy(car.group.matrix);
+      } else {
+        worldMat.makeScale(0, 0, 0);
+      }
+      const idx = car._tbIdx;
+      const meshes = st.meshes;
+      for (let m = 0; m < meshes.length; m++) meshes[m].setMatrixAt(idx, worldMat);
+      for (let gi = 0; gi < glowLayers.length; gi++) {
+        const arr = arrs[gi];
+        const j = i * 3;
+        if (visible && st.tpl.sprites[glowLayers[gi].si]) {
+          const sp = st.tpl.sprites[glowLayers[gi].si];
+          posV.copy(sp.pos).applyMatrix4(worldMat);
+          arr[j] = posV.x; arr[j + 1] = posV.y; arr[j + 2] = posV.z;
+        } else {
+          arr[j] = 0; arr[j + 1] = -999; arr[j + 2] = 0;
+        }
+      }
+    }
+    for (let si = 0; si < styles.length; si++) {
+      const meshes = styles[si].meshes;
+      for (let mi = 0; mi < meshes.length; mi++) meshes[mi].instanceMatrix.needsUpdate = true;
+    }
+    for (let gi = 0; gi < glowLayers.length; gi++) {
+      const l = glowLayers[gi];
+      l.geo.attributes.position.needsUpdate = true;
+    }
+  }
+  function dispose() {
+    scene.remove(root);
+    for (let si = 0; si < styles.length; si++) {
+      const meshes = styles[si].meshes;
+      for (let mi = 0; mi < meshes.length; mi++) meshes[mi].dispose?.();
+    }
+    for (let i = 0; i < ownedMats.length; i++) ownedMats[i].dispose?.();
+    for (let gi = 0; gi < glowLayers.length; gi++) {
+      glowLayers[gi].geo.dispose();
+      glowLayers[gi].mat.dispose();
+    }
+  }
+  return { root, sync, dispose };
 }
 
 // ------------------------------------------------------------

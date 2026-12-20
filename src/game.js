@@ -13,7 +13,7 @@ import { clamp, damp, rand, randInt, chance, pick, dist2 } from './utils.js';
 import {
   buildWorld, roadCenter, roadSlope, roadYaw,
 } from './world.js';
-import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makeTrafficCar, makeCopBike, makePotholeMesh, makeCoinMesh, makeRampMesh, makeNitroPadMesh, setBikeNeon } from './bikes.js';
+import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makeTrafficCar, createTrafficBatch, makeCopBike, makePotholeMesh, makeCoinMesh, makeRampMesh, makeNitroPadMesh, setBikeNeon } from './bikes.js';
 import { BIKE_MODEL_INFO } from './bikeModels.js';
 import { LOCAL_PLAYER_COLORS, localPlayerPaletteIndex } from './splitscreen.js';
 import { createRider, updateRiderPose, mountWeaponOnRider } from './rider.js';
@@ -176,6 +176,7 @@ export class Game {
     this.player = null;
     this.pickups = [];
     this.traffic = [];
+    this.trafficBatch = null;
     this.potholes = [];
     this.ramps = [];
     this.nitroPads = [];
@@ -480,6 +481,10 @@ export class Game {
     this.placeRacersOnGrid(true);
     this.resetRaceEntities();
     this.state = 'countdown';
+    if (this.trafficBatch) {
+      this.trafficBatch.root.visible = true;
+      this.trafficBatch.sync(this.traffic, false);
+    }
     this.ui?.onRaceStart?.();
     this.ui?.setCountdown?.(3);
     this.ui?.toast?.('¡Abrance la carrera!', 'info');
@@ -1133,6 +1138,10 @@ export class Game {
   }
 
   clearTraffic() {
+    if (this.trafficBatch) {
+      this.trafficBatch.dispose();
+      this.trafficBatch = null;
+    }
     for (const car of this.traffic) {
       if (car.group?.parent) car.group.parent.remove(car.group);
     }
@@ -1601,15 +1610,6 @@ export class Game {
         info = group.userData.carInfo;
         if (info.style !== 'taxi' || Math.random() < 0.5) break;
       }
-      if (!this.lowQuality) {
-        group.traverse((o) => {
-          if (!o.isMesh) return;
-          const mats = Array.isArray(o.material) ? o.material : [o.material];
-          if (mats.some((m) => m && m.transparent)) return;
-          o.castShadow = true;
-        });
-      }
-      this.scene.add(group);
       const base = 150 + (i / Math.max(1, count)) * span + (oncoming ? 80 : 0);
       const spot = this.trafficSpot(base, null, null, dir);
       const styleSpeed = info.style === 'taxi' ? [19, 28] : info.style === 'pickup' ? [14, 22] : info.style === 'hatch' ? [16, 26] : info.style === 'suv' ? [14, 23] : [15, 25];
@@ -1618,9 +1618,12 @@ export class Game {
         group, x: spot.x, distance: Math.min(route.length - 90, spot.distance),
         speed, dir, oncoming, active: true,
         halfW: info.halfW, halfL: info.halfL, style: info.style, len: info.len, nearRange: null,
+        color: group.userData.carColor ?? 0xffffff,
       };
       this.traffic.push(car);
     }
+    this.trafficBatch = createTrafficBatch(this.traffic, this.scene, this.lowQuality);
+    this.trafficBatch.sync(this.traffic, this.state === 'menu');
   }
 
   updatePotholes(dt) {
@@ -1804,6 +1807,7 @@ export class Game {
     }
     for (const p of this.pickups) if (p.mesh) p.mesh.visible = !menu;
     for (const car of this.traffic) if (car.group) car.group.visible = !menu;
+    if (this.trafficBatch) this.trafficBatch.root.visible = !menu;
     for (const p of this.potholes) if (p.mesh) p.mesh.visible = !menu;
     for (const r of this.ramps) if (r.mesh) r.mesh.visible = !menu && r.active;
     for (const p of this.nitroPads) if (p.mesh) p.mesh.visible = !menu && p.active;
@@ -3170,6 +3174,7 @@ export class Game {
         }
       }
     }
+    this.trafficBatch?.sync(this.traffic, this.state === 'menu');
   }
 
   _anyLocalRacing() {

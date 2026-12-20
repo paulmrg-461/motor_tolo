@@ -20,6 +20,7 @@ namespace MotorTolo
         public MotorVoice voice;
         public MotorAudio audio;
         public MotorWorld world;
+        public MotorUI ui;
 
         public readonly List<MotorRacer> racers = new List<MotorRacer>();
         public readonly List<MotorRacer> localPlayers = new List<MotorRacer>();
@@ -142,10 +143,9 @@ namespace MotorTolo
             input = new MotorInput();
             net = new MotorNet(this);
             voice = new MotorVoice();
-            voice.SetMuted(save.muted);
             audio = new MotorAudio();
             audio.Init(gameObject);
-            audio.SetMuted(save.muted);
+            ApplySettings();
 
             racersRoot = new GameObject("Racers").transform;
             racersRoot.SetParent(transform, false);
@@ -163,7 +163,7 @@ namespace MotorTolo
             currentRouteId = Route.id;
             world.Build(Route, transform);
 
-            MotorUI ui = GetComponent<MotorUI>();
+            ui = GetComponent<MotorUI>();
             if (ui == null) ui = gameObject.AddComponent<MotorUI>();
 
             SetupRacers();
@@ -715,10 +715,79 @@ namespace MotorTolo
         public void ToggleMute()
         {
             save.muted = !save.muted;
-            audio.SetMuted(save.muted);
-            if (voice != null) voice.SetMuted(save.muted);
+            MotorSettings.Save(save);
+            ApplySettings();
+            audio.Play("ui");
+            ShowToast(save.muted ? "🔇 Sonido silenciado" : "🔊 Sonido activado", "info");
+        }
+
+        public void ApplySettings()
+        {
+            if (save == null) return;
+            if (audio != null)
+            {
+                audio.SetMuted(save.muted);
+                audio.SetVolumes(save.musicVolume, save.sfxVolume);
+            }
+            if (voice != null)
+            {
+                voice.SetMuted(save.muted);
+                voice.SetVolume(save.voiceVolume);
+            }
+        }
+
+        public void SetMusicVolume(float v)
+        {
+            save.musicVolume = Mathf.Clamp01(v);
+            MotorSettings.Save(save);
+            ApplySettings();
+            audio.Play("ui");
+        }
+
+        public void SetSfxVolume(float v)
+        {
+            save.sfxVolume = Mathf.Clamp01(v);
+            MotorSettings.Save(save);
+            ApplySettings();
+            audio.Play("ui");
+        }
+
+        public void SetVoiceVolume(float v)
+        {
+            save.voiceVolume = Mathf.Clamp01(v);
+            MotorSettings.Save(save);
+            ApplySettings();
+            audio.Play("ui");
+        }
+
+        public void ToggleSubtitles()
+        {
+            save.subtitles = !save.subtitles;
             MotorSettings.Save(save);
             audio.Play("ui");
+            ShowToast(save.subtitles ? "Subtítulos activados" : "Subtítulos desactivados", "info");
+        }
+
+        public void ToggleAutoThrottle()
+        {
+            save.autoThrottle = !save.autoThrottle;
+            MotorSettings.Save(save);
+            audio.Play("ui");
+            ShowToast(save.autoThrottle ? "Auto-acelerar activado" : "Auto-acelerar desactivado", "info");
+        }
+
+        public void ResetSettings()
+        {
+            save.muted = false;
+            save.subtitles = true;
+            save.autoThrottle = false;
+            save.musicVolume = 0.7f;
+            save.sfxVolume = 0.85f;
+            save.voiceVolume = 0.95f;
+            MotorSettings.Save(save);
+            ApplySettings();
+            audio.Play("ui");
+            ShowToast("Ajustes restablecidos", "info");
         }
 
         private void RebuildWorld()
@@ -1956,6 +2025,7 @@ namespace MotorTolo
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (Input.GetKeyDown(KeyCode.M)) ToggleMute();
             if (net != null) net.Tick(dt);
+            if (state == "menu" && ui != null && Input.GetKeyDown(KeyCode.Escape) && ui.HandleBack()) return;
             if (state == "menu" && MapOpen)
             {
                 if (Input.GetKeyDown(KeyCode.Escape)) { CloseCityMap(); return; }
@@ -1983,7 +2053,8 @@ namespace MotorTolo
             }
             if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P) || MotorInput.GamepadStartPressed())
             {
-                if (state == "race" || state == "countdown" || state == "paused") TogglePause();
+                if (ui != null && ui.HandleBack()) { }
+                else if (state == "race" || state == "countdown" || state == "paused") TogglePause();
             }
             if (state == "paused")
             {

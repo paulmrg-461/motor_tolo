@@ -15,6 +15,7 @@ namespace MotorTolo
         private const int Rate = 22050;
         public bool muted;
         public float volume = 0.85f;
+        public float musicVolume = 0.7f;
 
         public void Init(GameObject host)
         {
@@ -56,7 +57,7 @@ namespace MotorTolo
         {
             if (ambient != null && ambient.clip != null && !ambient.isPlaying)
             {
-                ambient.volume = muted ? 0f : 0.12f * volume;
+                ambient.volume = muted ? 0f : 0.12f * musicVolume;
                 ambient.Play();
             }
         }
@@ -69,8 +70,15 @@ namespace MotorTolo
         public void SetMuted(bool m)
         {
             muted = m;
-            if (ambient != null) ambient.volume = muted ? 0f : 0.12f * volume;
+            if (ambient != null) ambient.volume = muted ? 0f : 0.12f * musicVolume;
             if (engine != null) engine.volume = muted ? 0f : engine.volume;
+        }
+
+        public void SetVolumes(float music, float sfx)
+        {
+            musicVolume = Mathf.Clamp01(music);
+            volume = Mathf.Clamp01(sfx);
+            if (ambient != null) ambient.volume = muted ? 0f : 0.12f * musicVolume;
         }
 
         public void Play(string name, float vol = 1f)

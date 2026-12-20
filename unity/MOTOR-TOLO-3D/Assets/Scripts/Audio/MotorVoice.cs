@@ -8,6 +8,7 @@ namespace MotorTolo
     {
         private NativeTts tts;
         public bool voiceEnabled = true;
+        public float volume = 0.95f;
         public string subtitle = "";
         public float subtitleTimer;
         public string banner = "";
@@ -18,12 +19,18 @@ namespace MotorTolo
         public void SetMuted(bool muted)
         {
             voiceEnabled = !muted;
-            if (tts != null) tts.Enabled = voiceEnabled;
+            if (tts != null) tts.Enabled = voiceEnabled && volume > 0.01f;
+        }
+
+        public void SetVolume(float v)
+        {
+            volume = Mathf.Clamp01(v);
+            if (tts != null) tts.Enabled = voiceEnabled && volume > 0.01f;
         }
 
         private void SpeakNative(string text)
         {
-            if (!voiceEnabled) return;
+            if (!voiceEnabled || volume <= 0.01f) return;
             if (tts == null) tts = new NativeTts();
             tts.Enabled = true;
             tts.Speak(text);
