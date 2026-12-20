@@ -4,6 +4,10 @@
 import * as THREE from 'three';
 
 const MAX = 420;
+const MAX_SMOKE = 120;
+// Posición temporal para chispas internas (los métodos copian x/y/z en el acto).
+const _tmpPos = { x: 0, y: 0, z: 0 };
+const _tmpColor = new THREE.Color();
 
 function makeSoftParticle(kind = 'spark') {
   const c = document.createElement('canvas');
@@ -30,6 +34,18 @@ function makeSoftParticle(kind = 'spark') {
 export class FX {
   constructor(scene) {
     this.scene = scene;
+    // Pool fijo de partículas: `items` contiene sólo las activas y se llena
+    // con referencias reutilizadas (sin crear objetos por chispa/humo).
+    this._sparkPool = [];
+    this._sparkFree = [];
+    for (let i = MAX - 1; i >= 0; i--) {
+      const p = {
+        _slot: i, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
+        life: 0, maxLife: 1, r: 1, g: 1, b: 1,
+      };
+      this._sparkPool.push(p);
+      this._sparkFree.push(i);
+    }
     this.items = [];
     const geo = new THREE.BufferGeometry();
     this.positions = new Float32Array(MAX * 3);
@@ -44,13 +60,19 @@ export class FX {
     this.points = new THREE.Points(geo, mat);
     this.points.frustumCulled = false;
     scene.add(this.points);
-    this._tmpColor = new THREE.Color();
 
     // humo suave / polvo (otro sistema con blending normal)
+    this._smokePool = [];
+    this._smokeFree = [];
+    for (let i = MAX_SMOKE - 1; i >= 0; i--) {
+      const p = { _slot: i, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1 };
+      this._smokePool.push(p);
+      this._smokeFree.push(i);
+    }
     this.smokeItems = [];
     const sgeo = new THREE.BufferGeometry();
-    this.smokePos = new Float32Array(120 * 3);
-    for (let i = 0; i < 120; i++) this.smokePos[i * 3 + 1] = -999;
+    this.smokePos = new Float32Array(MAX_SMOKE * 3);
+    for (let i = 0; i < MAX_SMOKE; i++) this.smokePos[i * 3 + 1] = -999;
     sgeo.setAttribute('position', new THREE.BufferAttribute(this.smokePos, 3));
     const smat = new THREE.PointsMaterial({
       color: 0xcfd9e2, map: makeSoftParticle('smoke'), size: 0.85, transparent: true, opacity: 0.34,
@@ -68,13 +90,33 @@ export class FX {
     this._smokeDrawn = 0;
   }
 
-  _spawn(x, y, z, vx, vy, vz, life, color, size) {
-    if (this.items.length >= MAX) this.items.shift();
-    const col = this._tmpColor.set(color);
-    this.items.push({
-      x, y, z, vx, vy, vz, life, maxLife: life,
-      r: col.r, g: col.g, b: col.b,
-    });
+  _spawn(x, y, z, vx, vy, vz, life, color) {
+    let p;
+    if (this._sparkFree.length) {
+      p = this._sparkPool[this._sparkFree.pop()];
+      this.items.push(p);
+    } else {
+      // Pool lleno: reciclar la partícula más vieja sin crear objetos.
+      p = this.items[0];
+    }
+    const col = _tmpColor.set(color);
+    p.x = x; p.y = y; p.z = z;
+    p.vx = vx; p.vy = vy; p.vz = vz;
+    p.life = life; p.maxLife = life;
+    p.r = col.r; p.g = col.g; p.b = col.b;
+  }
+
+  _addSmoke(x, y, z, vx, vy, vz, life, maxLife) {
+    let p;
+    if (this._smokeFree.length) {
+      p = this._smokePool[this._smokeFree.pop()];
+      this.smokeItems.push(p);
+    } else {
+      p = this.smokeItems[0];
+    }
+    p.x = x; p.y = y; p.z = z;
+    p.vx = vx; p.vy = vy; p.vz = vz;
+    p.life = life; p.maxLife = maxLife;
   }
 
   sparks(pos, color = 0xffd23f, count = 12, power = 9) {
@@ -96,23 +138,23 @@ export class FX {
     this.sparks(pos, 0xffe08a, 13 + Math.round(pw * 10), 7.5 + pw * 4);
     this.sparks(pos, 0xffd23f, 7 + Math.round(pw * 6), 6 + pw * 3);
     if (side) {
-      this.sparks({ x: pos.x + side * 0.4, y: pos.y + 0.18, z: pos.z }, 0xff5b42, 7 + Math.round(pw * 5), 5 + pw * 3);
-      this.sparks({ x: pos.x - side * 0.22, y: pos.y + 0.34, z: pos.z + 0.15 }, 0xffffff, 3 + Math.round(pw * 3), 4 + pw * 2);
+      _tmpPos.x = pos.x + side * 0.4; _tmpPos.y = pos.y + 0.18; _tmpPos.z = pos.z;
+      this.sparks(_tmpPos, 0xff5b42, 7 + Math.round(pw * 5), 5 + pw * 3);
+      _tmpPos.x = pos.x - side * 0.22; _tmpPos.y = pos.y + 0.34; _tmpPos.z = pos.z + 0.15;
+      this.sparks(_tmpPos, 0xffffff, 3 + Math.round(pw * 3), 4 + pw * 2);
     }
     // Polvillo/impacto breve alrededor del punto de contacto.
     const dust = 3 + Math.round(pw * 4);
     for (let i = 0; i < dust; i++) {
-      if (this.smokeItems.length >= 120) this.smokeItems.shift();
-      this.smokeItems.push({
-        x: pos.x + (Math.random() - 0.5) * 0.55,
-        y: pos.y + 0.35 + (Math.random() - 0.5) * 0.35,
-        z: pos.z + (Math.random() - 0.5) * 0.45,
-        vx: (Math.random() - 0.5) * 2.2 + (side || 0) * 0.8,
-        vy: 0.5 + Math.random() * 1.1,
-        vz: (Math.random() - 0.5) * 1.4,
-        life: 0.16 + Math.random() * 0.16,
-        maxLife: 0.32,
-      });
+      this._addSmoke(
+        pos.x + (Math.random() - 0.5) * 0.55,
+        pos.y + 0.35 + (Math.random() - 0.5) * 0.35,
+        pos.z + (Math.random() - 0.5) * 0.45,
+        (Math.random() - 0.5) * 2.2 + (side || 0) * 0.8,
+        0.5 + Math.random() * 1.1,
+        (Math.random() - 0.5) * 1.4,
+        0.16 + Math.random() * 0.16, 0.32
+      );
     }
   }
 
@@ -122,7 +164,8 @@ export class FX {
   }
 
   guardrail(pos, side) {
-    this.sparks({ x: pos.x + side * 0.55, y: pos.y + 0.3, z: pos.z }, 0xffc24a, 7, 6);
+    _tmpPos.x = pos.x + side * 0.55; _tmpPos.y = pos.y + 0.3; _tmpPos.z = pos.z;
+    this.sparks(_tmpPos, 0xffc24a, 7, 6);
   }
 
   boost(pos) {
@@ -134,17 +177,15 @@ export class FX {
   }
 
   skidSmoke(pos, color = 0xcfd9e2) {
-    if (this.smokeItems.length >= 120) this.smokeItems.shift();
-    this.smokeItems.push({
-      x: pos.x + (Math.random() - 0.5) * 0.45,
-      y: pos.y + 0.08 + Math.random() * 0.16,
-      z: pos.z + (Math.random() - 0.5) * 0.3,
-      vx: (Math.random() - 0.5) * 1.5,
-      vy: 0.8 + Math.random() * 1.2,
-      vz: 1.2 + Math.random() * 1.8,
-      life: 0.45 + Math.random() * 0.35,
-      maxLife: 0.8,
-    });
+    this._addSmoke(
+      pos.x + (Math.random() - 0.5) * 0.45,
+      pos.y + 0.08 + Math.random() * 0.16,
+      pos.z + (Math.random() - 0.5) * 0.3,
+      (Math.random() - 0.5) * 1.5,
+      0.8 + Math.random() * 1.2,
+      1.2 + Math.random() * 1.8,
+      0.45 + Math.random() * 0.35, 0.8
+    );
   }
 
   spray(pos, count = 2, power = 1) {
@@ -179,6 +220,7 @@ export class FX {
         const last = items.length - 1;
         if (i !== last) items[i] = items[last];
         items.pop();
+        this._sparkFree.push(p._slot);
         continue;
       }
       p.vy -= 12 * dt;
@@ -215,6 +257,7 @@ export class FX {
         const last = smokes.length - 1;
         if (i !== last) smokes[i] = smokes[last];
         smokes.pop();
+        this._smokeFree.push(p._slot);
         continue;
       }
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
@@ -239,14 +282,18 @@ export class FX {
   number(worldPos, text, color = '#ffd23f') {
     if (!this.layer) this.layer = document.getElementById('dmgLayer');
     if (!this.layer) return;
-    let el = this.nums.find((n) => !n.active);
+    let el = null;
+    const nums = this.nums;
+    for (let i = 0; i < nums.length; i++) {
+      if (!nums[i].active) { el = nums[i]; break; }
+    }
     if (!el) {
-      if (this.nums.length >= 14) return;
+      if (nums.length >= 14) return;
       const div = document.createElement('div');
       div.className = 'dmg-num';
       this.layer.appendChild(div);
       el = { el: div, active: false, life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0 };
-      this.nums.push(el);
+      nums.push(el);
     }
     el.active = true;
     el.life = 0.85;

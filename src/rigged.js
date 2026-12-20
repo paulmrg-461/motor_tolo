@@ -40,6 +40,28 @@ let loadPromise = null;
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const _q = new THREE.Quaternion();
 
+// Los clips GLB traen rotación+traslación+escala de todos los huesos (195
+// pistas, incluidas 30 de dedos). Sólo necesitamos rotaciones de huesos
+// principales y la traslación de la pelvis: recortar el resto baja ~9x el
+// costo de AnimationMixer y memoria de bindings sin cambiar el movimiento.
+const _FINGER_TRACK_RE = /^(index|middle|pinky|ring|thumb)_/;
+function optimizeRigClip(clip) {
+  const tracks = [];
+  for (let i = 0; i < clip.tracks.length; i++) {
+    const track = clip.tracks[i];
+    const dot = track.name.lastIndexOf('.');
+    const prop = dot >= 0 ? track.name.slice(dot + 1) : '';
+    const node = dot >= 0 ? track.name.slice(0, dot) : track.name;
+    if (prop === 'quaternion') {
+      if (_FINGER_TRACK_RE.test(node)) continue;
+      tracks.push(track);
+    } else if (prop === 'position') {
+      if (node === 'pelvis' || node === 'root') tracks.push(track);
+    }
+  }
+  return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+
 function toArrayBuffer(src) {
   // Compatible con navegadores viejos, WebView de Android y Electron:
   // decodificamos la data URL base64 sin depender de Uint8Array.fromBase64.
@@ -301,7 +323,7 @@ export async function loadRiggedAssets() {
       parseGlb(maleGlb), parseGlb(femaleGlb), parseGlb(animGlb),
     ]);
     const clips = {};
-    for (const clip of anim.animations) clips[clip.name] = clip;
+    for (const clip of anim.animations) clips[clip.name] = optimizeRigClip(clip);
     const templates = { male: male.scene, female: female.scene };
     const morphs = {};
     for (const gender of ['male', 'female']) {

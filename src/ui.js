@@ -2033,7 +2033,7 @@ export class UI {
       const nameKey = (r.isNemesis ? 1 : 0);
       if (row.nameKey !== nameKey) {
         row.nameKey = nameKey;
-        row.name.textContent = (r.isNemesis ? '👑 ' : '') + r.cfg.name.split(' ')[0];
+        row.name.textContent = (r.isNemesis ? '👑 ' : '') + (r.nameShort || r.cfg.name.split(' ')[0]);
       }
       const hpKey = Math.round(Math.max(0, Math.min(100, (r.hp / r.maxHp) * 100)));
       if (row.hpKey !== hpKey) {

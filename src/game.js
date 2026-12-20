@@ -763,7 +763,7 @@ export class Game {
       (cfg.size === 'small' ? 1.05 : cfg.size === 'big' ? -0.85 : cfg.size === 'tall' ? 0.55 : 0) +
       (cfg.bodyType === 'fat' ? -0.3 : cfg.bodyType === 'thin' ? 0.25 : 0)) * (bmods.accel || 1);
     const racer = {
-      id: idx, cfg, full: cfg.full, name: cfg.name, isPlayer, isLocal, localIdx,
+      id: idx, cfg, full: cfg.full, name: cfg.name, nameShort: (cfg.name || cfg.full || '').split(' ')[0], isPlayer, isLocal, localIdx,
       netSlot: opts.netSlot != null ? opts.netSlot : null,
       netControlled: !!opts.netControlled,
       netInput: null,
@@ -3662,10 +3662,16 @@ export class Game {
       mountWeaponOnRider(racer.riderMount, racer.heldWeapon, side);
     }
     this.audio.whoosh?.(0.5 + charge * 0.8);
-    let targets = [];
-    const pool = (this.cop && this.cop.active && !this.cop.crashed) ? [...this.racers, this.cop] : this.racers;
+    const targets = this._attackTargets || (this._attackTargets = []);
+    targets.length = 0;
+    const pool = this._attackPool || (this._attackPool = []);
+    pool.length = 0;
+    const allRacers = this.racers;
+    for (let i = 0; i < allRacers.length; i++) pool.push(allRacers[i]);
+    if (this.cop && this.cop.active && !this.cop.crashed) pool.push(this.cop);
     if (w.area) {
-      for (const o of pool) {
+      for (let i = 0; i < pool.length; i++) {
+        const o = pool[i];
         if (o === racer || o.crashed || o.finished) continue;
         const dS = o.distance - racer.distance;
         const dX = o.x - racer.x;
@@ -3673,7 +3679,8 @@ export class Game {
       }
     } else {
       let best = null, bestScore = 1e9;
-      for (const o of pool) {
+      for (let i = 0; i < pool.length; i++) {
+        const o = pool[i];
         if (o === racer || o.crashed || o.finished) continue;
         const dS = o.distance - racer.distance;
         const dX = o.x - racer.x;
@@ -3692,7 +3699,8 @@ export class Game {
     }
     let landed = 0;
     const furyMul = this.hasFury(racer) && !racer.crashed ? 1.35 : 1;
-    for (const target of targets) {
+    for (let ti = 0; ti < targets.length; ti++) {
+      const target = targets[ti];
       const baseDmg = w.damage || 8;
       const stability = target.stability || 1;
       let dmg = Math.max(1, Math.round(baseDmg * racer.power * powerMult * furyMul * (target.damageMul ?? 1) * rand(0.9, 1.12)));
@@ -4447,7 +4455,7 @@ export class Game {
     if (this.nemesis) {
       const nem = this._hudNemesis || (this._hudNemesis = {});
       nem.name = this.nemesis.cfg.name;
-      nem.short = this.nemesis.cfg.name.split(' ')[0];
+      nem.short = this.nemesis.nameShort || this.nemesis.cfg.name.split(' ')[0];
       nem.rank = this.nemesis.rank;
       nem.dead = !!this.nemesis.dead;
       nem.crashed = !!this.nemesis.crashed;
