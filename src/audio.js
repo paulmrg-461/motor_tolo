@@ -65,9 +65,16 @@ export class GameAudio {
 
   setEngine(ratio = 0, throttle = false, active = true) {
     if (!this.ready || !this.ctx || !this._engineGain) return;
-    const now = this.ctx.currentTime;
     const r = clamp(ratio, 0, 1.5);
-    const target = active && !this.muted ? (0.022 + r * 0.038 + (throttle ? 0.014 : 0)) * (0.45 + this.volSfx * 0.55) : 0;
+    const on = active && !this.muted;
+    const volKey = Math.round(this.volSfx * 100);
+    // Los parametros WebAudio ya interpolan solos: si el objetivo casi no
+    // cambio evitamos reprogramar 4 automatizaciones por frame.
+    if (this._engOn === on && this._engThr === throttle && this._engVol === volKey &&
+        this._engR !== undefined && Math.abs(this._engR - r) < 0.003) return;
+    this._engOn = on; this._engThr = throttle; this._engVol = volKey; this._engR = r;
+    const now = this.ctx.currentTime;
+    const target = on ? (0.022 + r * 0.038 + (throttle ? 0.014 : 0)) * (0.45 + this.volSfx * 0.55) : 0;
     this._engineGain.gain.setTargetAtTime(target, now, 0.06);
     const f = 46 + r * 170 + (throttle ? 17 : 0);
     this._engineOsc.frequency.setTargetAtTime(f, now, 0.055);
@@ -682,7 +689,10 @@ export class GameAudio {
     this.targetExcitement = Math.max(0, this.targetExcitement - dt * 0.22);
     if (this._crowdGain) {
       const target = active ? 0.008 + this.excitement * 0.06 : 0.004;
-      this._crowdGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.25);
+      if (this._crowdTarget === undefined || Math.abs(target - this._crowdTarget) > 0.0004) {
+        this._crowdTarget = target;
+        this._crowdGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.25);
+      }
     }
     if (active && this.ctx.state === 'running') {
       this._venueTimer -= dt;

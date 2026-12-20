@@ -1255,9 +1255,9 @@ export class Game {
       this.audio.bounce?.(0.85);
       this.audio.whoosh?.(0.45);
       this.fx.sparks(fxPos(px, 0.12, -r.distance + 0.3), 0xffd23f, 10, 6);
-      this.fx.skidSmoke?.({ x: px, y: 0.05, z: -r.distance + 0.45 });
+      this.fx.skidSmoke?.(fxPos(px, 0.05, -r.distance + 0.45));
     } else if (chance(0.4)) {
-      this.fx.skidSmoke?.({ x: px, y: 0.04, z: -r.distance + 0.4 });
+      this.fx.skidSmoke?.(fxPos(px, 0.04, -r.distance + 0.4));
     }
   }
 
@@ -1265,7 +1265,9 @@ export class Game {
     const route = this.route;
     const refs = this.localDistances();
     const racing = this.state === 'race';
-    for (const ramp of this.ramps) {
+    const ramps = this.ramps;
+    for (let ri = 0; ri < ramps.length; ri++) {
+      const ramp = ramps[ri];
       if (!ramp.active) continue;
       if (ramp._pulse > 0) ramp._pulse = Math.max(0, ramp._pulse - dt * 2.2);
       const beacons = ramp.mesh?.userData?.beacons || [];
@@ -1277,9 +1279,7 @@ export class Game {
       if (racing && ramp.distance < refs.back - 80) {
         if (refs.front < this.raceDistance - 240) {
           const ns = Math.min(this.raceDistance - 110, refs.front + rand(330, 640));
-          const clash = this.ramps.some((o) => o !== ramp && o.active && Math.abs(o.distance - ns) < 45) ||
-            this.potholes.some((p) => p.active && Math.abs(p.distance - ns) < 8);
-          if (ns > refs.front + 150 && !clash) {
+          if (ns > refs.front + 150 && !this._rampClash(ns, ramp)) {
             ramp.distance = ns;
             ramp.x = this.randomRampX();
             ramp.mesh.position.set(roadCenter(route, ns) + ramp.x, 0, -ns);
@@ -1291,13 +1291,35 @@ export class Game {
         }
       }
       if (!racing) continue;
-      for (const r of this.racers) {
+      const racers = this.racers;
+      for (let rj = 0; rj < racers.length; rj++) {
+        const r = racers[rj];
         if (r.crashed || r.finished || r.airborne || r.speed < 10) continue;
         if (Math.abs(r.distance - ramp.distance) <= 1.35 && Math.abs(r.x - ramp.x) <= 1.55) {
           this.launchRamp(r, ramp);
         }
       }
     }
+  }
+
+  _rampClash(ns, ramp) {
+    for (let i = 0; i < this.ramps.length; i++) {
+      const o = this.ramps[i];
+      if (o !== ramp && o.active && Math.abs(o.distance - ns) < 45) return true;
+    }
+    for (let i = 0; i < this.potholes.length; i++) {
+      const p = this.potholes[i];
+      if (p.active && Math.abs(p.distance - ns) < 8) return true;
+    }
+    return false;
+  }
+
+  _nitroClash(ns, pad) {
+    for (let i = 0; i < this.nitroPads.length; i++) {
+      const o = this.nitroPads[i];
+      if (o !== pad && o.active && Math.abs(o.distance - ns) < 55) return true;
+    }
+    return false;
   }
 
   clearNitroPads() {
@@ -1346,7 +1368,7 @@ export class Game {
     this.audio.whoosh?.(0.8);
     if (racer.isLocal) {
       this.audio.boost?.();
-      this.fx.boost?.({ x: px, y: 0.28, z: pz + 0.7 });
+      this.fx.boost?.(fxPos(px, 0.28, pz + 0.7));
     }
     if (racer.isPlayer) {
       this.stats.nitroPads = (this.stats.nitroPads || 0) + 1;
@@ -1359,7 +1381,9 @@ export class Game {
     const route = this.route;
     const refs = this.localDistances();
     const racing = this.state === 'race';
-    for (const pad of this.nitroPads) {
+    const pads = this.nitroPads;
+    for (let pi = 0; pi < pads.length; pi++) {
+      const pad = pads[pi];
       const beacons = pad.mesh?.userData?.beacons || [];
       for (let i = 0; i < beacons.length; i++) {
         beacons[i].scale.setScalar(0.8 + 0.35 * Math.sin(this.time * 7 + i * 1.7 + pad.distance * 0.02));
@@ -1368,8 +1392,7 @@ export class Game {
         if (pad.respawnIn > 0) pad.respawnIn = Math.max(0, pad.respawnIn - dt);
         if (pad.respawnIn <= 0 && racing && refs.front < this.raceDistance - 220) {
           const ns = Math.min(this.raceDistance - 100, refs.front + rand(300, 620));
-          const clash = this.nitroPads.some((o) => o !== pad && o.active && Math.abs(o.distance - ns) < 55);
-          if (ns > refs.front + 130 && !clash) {
+          if (ns > refs.front + 130 && !this._nitroClash(ns, pad)) {
             pad.distance = ns;
             pad.x = this.randomNitroPadX();
             pad.mesh.position.set(roadCenter(route, ns) + pad.x, 0, -ns);
@@ -1383,8 +1406,7 @@ export class Game {
       if (racing && pad.distance < refs.back - 80) {
         if (refs.front < this.raceDistance - 220) {
           const ns = Math.min(this.raceDistance - 100, refs.front + rand(300, 620));
-          const clash = this.nitroPads.some((o) => o !== pad && o.active && Math.abs(o.distance - ns) < 55);
-          if (ns > refs.front + 130 && !clash) {
+          if (ns > refs.front + 130 && !this._nitroClash(ns, pad)) {
             pad.distance = ns;
             pad.x = this.randomNitroPadX();
             pad.mesh.position.set(roadCenter(route, ns) + pad.x, 0, -ns);
@@ -1396,7 +1418,9 @@ export class Game {
         }
       }
       if (!racing) continue;
-      for (const r of this.racers) {
+      const racers = this.racers;
+      for (let rj = 0; rj < racers.length; rj++) {
+        const r = racers[rj];
         if (r.crashed || r.finished || r.dead) continue;
         if (Math.abs(r.distance - pad.distance) <= 1.9 && Math.abs(r.x - pad.x) <= 1.45) {
           this.collectNitroPad(r, pad);
@@ -1454,7 +1478,12 @@ export class Game {
     const player = this.player;
     const refs = this.localDistances();
     const lanes = this.laneCenters();
-    for (const line of this.coinLines) {
+    const lpList = this.localPlayers && this.localPlayers.length ? this.localPlayers : null;
+    const lpCount = lpList ? lpList.length : (player ? 1 : 0);
+    const lines = this.coinLines;
+    for (let li0 = 0; li0 < lines.length; li0++) {
+      const line = lines[li0];
+      const coins = line.coins;
       let allCollected = true;
       for (let i = 0; i < line.coins.length; i++) { if (line.coins[i].active) { allCollected = false; break; } }
       if (this.state === 'race' && player && (allCollected || line.distance + line.count * 1.9 < refs.back - 25) && refs.front < this.raceDistance - 200) {
@@ -1481,9 +1510,8 @@ export class Game {
           if (cc.active && !cc.mesh.visible) cc.mesh.visible = true;
         }
       }
-      const locals = this.localPlayers && this.localPlayers.length ? this.localPlayers : (player ? [player] : []);
-      for (let i = 0; i < line.coins.length; i++) {
-        const c = line.coins[i];
+      for (let ci = 0; ci < coins.length; ci++) {
+        const c = coins[ci];
         if (!c.active) { if (c.mesh.visible) c.mesh.visible = false; continue; }
         const dist = line.distance + c.k * 1.9;
         const patX = line.pattern === 0 ? 0 : Math.sin(c.k * 0.95) * 0.55;
@@ -1493,8 +1521,8 @@ export class Game {
         c.mesh.rotation.y += dt * 3.2;
         c.x = x; c.distance = dist;
         if (this.state === 'race') {
-          for (let li = 0; li < locals.length; li++) {
-            const lr = locals[li];
+          for (let li = 0; li < lpCount; li++) {
+            const lr = lpList ? lpList[li] : player;
             if (lr.crashed || lr.finished || lr.dead) continue;
             if (Math.abs(lr.distance - dist) < 1.35 && Math.abs(lr.x - x) < 1.4) {
               c.active = false;
@@ -1519,7 +1547,9 @@ export class Game {
     this.audio.boost?.();
     this.fx.sparks(p._worldPos, 0xffb347, 16, 8);
     this.ui?.eventBanner?.('🔥 ¡SPRINT FINAL! A TODO O NADA', 'fury', 2000);
-    for (const r of this.racers) {
+    const racers = this.racers;
+    for (let i = 0; i < racers.length; i++) {
+      const r = racers[i];
       if (r.isPlayer || r.crashed || r.finished) continue;
       r.ai.boostTimer = 0;
       r.ai.boostingUntil = Math.max(r.ai.boostingUntil || 0, this.raceTime + 1.8);
@@ -1597,7 +1627,10 @@ export class Game {
     const route = this.route;
     const refs = this.localDistances();
     const playerDist = refs.front;
-    for (const p of this.potholes) {
+    const holes = this.potholes;
+    const racers = this.racers;
+    for (let pi = 0; pi < holes.length; pi++) {
+      const p = holes[pi];
       if (!p.active) continue;
       const ring = p.mesh?.userData?.ring;
       if (ring) {
@@ -1628,7 +1661,8 @@ export class Game {
         }
       }
       if (!p.active) continue;
-      for (const r of this.racers) {
+      for (let ri = 0; ri < racers.length; ri++) {
+        const r = racers[ri];
         if (r.crashed || r.finished || r.potholeCd > 0 || r.airY > 0.45) continue;
         if (Math.abs(r.distance - p.distance) > 1.12 || Math.abs(r.x - p.x) > p.radius) continue;
         if (r.isPlayer) p._hitPlayer = true;
@@ -3061,7 +3095,10 @@ export class Game {
     const route = this.route;
     const refs = this.localDistances();
     const playerDist = refs.front;
-    for (const car of this.traffic) {
+    const cars = this.traffic;
+    const racers = this.racers;
+    for (let ci = 0; ci < cars.length; ci++) {
+      const car = cars[ci];
       if (!car.active) continue;
       const dir = car.dir === -1 ? -1 : 1;
       car.dir = dir;
@@ -3087,7 +3124,8 @@ export class Game {
       car.group.rotation.y = roadYaw(route, car.distance) + (dir < 0 ? Math.PI : 0);
       const halfL = car.halfL || 2.25, halfW = car.halfW || 0.95;
       // colisiones con pilotos (en el aire podés saltar el auto)
-      for (const r of this.racers) {
+      for (let ri = 0; ri < racers.length; ri++) {
+        const r = racers[ri];
         if (r.crashed || r.carCd > 0 || r.airY > 1.25) continue;
         const dS = r.distance - car.distance;
         const dX = r.x - car.x;
@@ -3144,7 +3182,10 @@ export class Game {
     const refs = this.localDistances();
     const playerDist = refs.front;
     const playerRacing = this.state === 'race' && this._anyLocalRacing();
-    for (const p of this.pickups) {
+    const pickups = this.pickups;
+    const racers = this.racers;
+    for (let pi = 0; pi < pickups.length; pi++) {
+      const p = pickups[pi];
       if (!p.active) {
         if (p.respawnIn > 0) {
           p.respawnIn -= dt;
@@ -3174,7 +3215,8 @@ export class Game {
       const cx = roadCenter(route, p.distance) + p.x;
       p.mesh.position.set(cx, 0.15 + Math.sin(p.phase * 2.4) * 0.16, -p.distance);
       p.mesh.rotation.y += dt * 1.4;
-      for (const r of this.racers) {
+      for (let ri = 0; ri < racers.length; ri++) {
+        const r = racers[ri];
         if (r.crashed || r.finished) continue;
         if (Math.abs(r.distance - p.distance) < 2.3 && Math.abs(r.x - p.x) < 1.65) {
           p.active = false;
@@ -3380,7 +3422,9 @@ export class Game {
     if (this.slingshot > 0) this.slingshot = Math.max(0, this.slingshot - dt);
     let leader = null, best = 999;
     if (!p.crashed && !p.finished && p.speed > 22 && this.state === 'race') {
-      for (const o of this.racers) {
+      const racers = this.racers;
+      for (let i = 0; i < racers.length; i++) {
+        const o = racers[i];
         if (o === p || o.crashed || o.finished) continue;
         const dS = o.distance - p.distance;
         if (dS < 3.2 || dS > 11.5) continue;
@@ -4060,7 +4104,9 @@ export class Game {
 
   checkFinish() {
     if (this.netMode === 'client') return;
-    for (const r of this.racers) {
+    const racers = this.racers;
+    for (let i = 0; i < racers.length; i++) {
+      const r = racers[i];
       if (r.finished || r.crashed) continue;
       if (r.distance >= this.raceDistance) {
         r.finished = true;
@@ -4088,7 +4134,12 @@ export class Game {
     // cruzaron la meta o quedaron eliminados; P1 debe estar en meta.
     const locals = this.localPlayers || [];
     if (locals.length > 1 && this.state === 'race' && this.player && (this.player.finished || this.player.dead || this.player.eliminated)) {
-      if (locals.every((r) => r.finished || r.dead || r.eliminated)) {
+      let allDone = true;
+      for (let i = 0; i < locals.length; i++) {
+        const lr = locals[i];
+        if (!lr.finished && !lr.dead && !lr.eliminated) { allDone = false; break; }
+      }
+      if (allDone) {
         if (this.player.dead || this.player.eliminated) this.finishRace(this.player, { eliminated: true });
         else this.finishRace(this.player);
       }

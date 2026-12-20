@@ -255,6 +255,23 @@ namespace MotorTolo
             RefreshBounds();
         }
 
+        // Escala uniforme por dimension maxima (util para aves/props sueltos).
+        public void FitUniform(float maxDimension, bool footOnGround)
+        {
+            Bounds b = GetBoundsInParent();
+            float dim = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
+            if (dim < 0.00001f) return;
+            float scale = maxDimension / dim;
+            content.localScale = content.localScale * scale;
+            b = GetBoundsInParent();
+            Vector3 lp = content.localPosition;
+            lp.x -= b.center.x;
+            lp.z -= b.center.z;
+            lp.y -= footOnGround ? b.min.y : b.center.y;
+            content.localPosition = lp;
+            RefreshBounds();
+        }
+
         // Para animales: alinea el eje largo a Z, lo apoya en el piso y, si el
         // hueso de la cabeza quedo mirando a -Z, gira 180 grados para mirar a +Z.
         public void FitAnimal(float targetLength)

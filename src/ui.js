@@ -676,6 +676,9 @@ export class UI {
       weapon: el.querySelector('.split-weapon'),
       prog: el.querySelector('.split-prog i'),
       alert: el.querySelector('.split-alert'),
+      cName: null, cPosKey: -1, cHpKey: -1, cHpBg: -1, cShieldKey: -1, cNitroKey: -1,
+      cSpeed: -1, cWIcon: null, cWName: null, cWUses: null, cProgKey: -1, cAlertKey: null,
+      cDead: null, cFinished: null, cCrashed: null, cBoosting: null, cFury: null,
     }));
     this._splitCount = layout.length;
   }
@@ -690,36 +693,79 @@ export class UI {
     for (let i = 0; i < Math.min(n, refs.length); i++) {
       const c = refs[i], st = states[i];
       if (!c || !st) continue;
-      setText(c.name, st.name);
-      setText(c.pos, `${st.rank}°/${st.total}`);
+      if (c.cName !== st.name) { c.cName = st.name; setText(c.name, st.name); }
+      const posKey = (st.rank || 0) * 100 + (st.total || 0);
+      if (c.cPosKey !== posKey) { c.cPosKey = posKey; setText(c.pos, `${st.rank}°/${st.total}`); }
       const hpPct = Math.max(0, Math.min(100, (st.hp / Math.max(1, st.maxHp)) * 100));
-      const shPct = Math.max(0, Math.min(100, (st.shield / 35) * 100));
-      setWidth(c.hp, `${hpPct}%`);
-      setBg(c.hp, hpPct > 55 ? 'linear-gradient(90deg,#49e37a,#a6f25a)' : hpPct > 28 ? 'linear-gradient(90deg,#ffd23f,#ffb347)' : 'linear-gradient(90deg,#ff5545,#ff8a5c)');
-      setWidth(c.shield, `${shPct}%`);
-      setWidth(c.nitro, `${Math.max(0, Math.min(100, st.boost))}%`);
-      setText(c.speed, String(st.speed));
-      setText(c.weapon, `${st.weaponIcon} ${st.weaponName}${Number.isFinite(st.uses) ? ' ×' + st.uses : ''}`);
+      const hpKey = Math.round(hpPct * 10);
+      if (c.cHpKey !== hpKey) {
+        c.cHpKey = hpKey;
+        setWidth(c.hp, `${hpPct}%`);
+      }
+      const hpBg = hpPct > 55 ? 0 : hpPct > 28 ? 1 : 2;
+      if (c.cHpBg !== hpBg) {
+        c.cHpBg = hpBg;
+        setBg(c.hp, hpBg === 0 ? 'linear-gradient(90deg,#49e37a,#a6f25a)' : hpBg === 1 ? 'linear-gradient(90deg,#ffd23f,#ffb347)' : 'linear-gradient(90deg,#ff5545,#ff8a5c)');
+      }
+      const shieldKey = Math.round(Math.max(0, Math.min(100, (st.shield / 35) * 100)) * 10);
+      if (c.cShieldKey !== shieldKey) {
+        c.cShieldKey = shieldKey;
+        setWidth(c.shield, `${(st.shield / 35) * 100}%`);
+      }
+      const nitroKey = Math.round(Math.max(0, Math.min(100, st.boost)) * 10);
+      if (c.cNitroKey !== nitroKey) {
+        c.cNitroKey = nitroKey;
+        setWidth(c.nitro, `${Math.max(0, Math.min(100, st.boost))}%`);
+      }
+      if (c.cSpeed !== st.speed) { c.cSpeed = st.speed; setText(c.speed, String(st.speed)); }
+      if (c.cWIcon !== st.weaponIcon || c.cWName !== st.weaponName || c.cWUses !== st.uses) {
+        c.cWIcon = st.weaponIcon; c.cWName = st.weaponName; c.cWUses = st.uses;
+        setText(c.weapon, `${st.weaponIcon} ${st.weaponName}${Number.isFinite(st.uses) ? ' ×' + st.uses : ''}`);
+      }
       const prog = Math.max(0, Math.min(100, (st.distance / Math.max(1, st.raceDistance)) * 100));
-      setWidth(c.prog, `${prog.toFixed(1)}%`);
-      let alert = '';
-      if (st.dead || st.eliminated) alert = '☠ ELIMINADO';
-      else if (st.finished) alert = `🏁 META ${st.finishPlace ? st.finishPlace + '°' : ''}`;
-      else if (st.crashed) alert = `💥 CAÍDO ${Math.max(0, st.crashTimer).toFixed(1)}s`;
-      else if (st.airborne) alert = `🛫 AIRE ${st.airTime.toFixed(1)}s`;
-      else if (st.charging) alert = `👊 GOLPE ${Math.round((st.charge || 0) * 100)}%`;
-      else if (st.drifting) alert = '🏎️ DERRAPE';
-      else if (st.stun) alert = '⚡ ATURDIDO';
-      else if (st.fury) alert = `🔥 FURIA ${st.furyTimer.toFixed(1)}s`;
-      else if (st.combo >= 2) alert = `x${st.combo} RACHA`;
-      else if (st.boosting) alert = '🔥 NITRO';
-      setText(c.alert, alert);
-      c.alert.classList.toggle('show', !!alert);
-      c.el.classList.toggle('dead', !!(st.dead || st.eliminated));
-      c.el.classList.toggle('finished', !!st.finished);
-      c.el.classList.toggle('crashed', !!st.crashed && !st.finished && !st.dead);
-      c.el.classList.toggle('boosting', !!st.boosting);
-      c.el.classList.toggle('fury', !!st.fury);
+      const progKey = Math.round(prog * 10);
+      if (c.cProgKey !== progKey) {
+        c.cProgKey = progKey;
+        setWidth(c.prog, `${prog.toFixed(1)}%`);
+      }
+      let alertKey;
+      if (st.dead || st.eliminated) alertKey = '1';
+      else if (st.finished) alertKey = '2|' + (st.finishPlace || 0);
+      else if (st.crashed) alertKey = '3|' + Math.max(0, Math.round((st.crashTimer || 0) * 10));
+      else if (st.airborne) alertKey = '4|' + Math.round((st.airTime || 0) * 10);
+      else if (st.charging) alertKey = '5|' + Math.round((st.charge || 0) * 100);
+      else if (st.drifting) alertKey = '6';
+      else if (st.stun) alertKey = '7';
+      else if (st.fury) alertKey = '8|' + Math.round((st.furyTimer || 0) * 10);
+      else if (st.combo >= 2) alertKey = '9|' + st.combo;
+      else if (st.boosting) alertKey = '10';
+      else alertKey = '';
+      if (c.cAlertKey !== alertKey) {
+        c.cAlertKey = alertKey;
+        let alert = '';
+        if (st.dead || st.eliminated) alert = '☠ ELIMINADO';
+        else if (st.finished) alert = `🏁 META ${st.finishPlace ? st.finishPlace + '°' : ''}`;
+        else if (st.crashed) alert = `💥 CAÍDO ${Math.max(0, st.crashTimer).toFixed(1)}s`;
+        else if (st.airborne) alert = `🛫 AIRE ${st.airTime.toFixed(1)}s`;
+        else if (st.charging) alert = `👊 GOLPE ${Math.round((st.charge || 0) * 100)}%`;
+        else if (st.drifting) alert = '🏎️ DERRAPE';
+        else if (st.stun) alert = '⚡ ATURDIDO';
+        else if (st.fury) alert = `🔥 FURIA ${st.furyTimer.toFixed(1)}s`;
+        else if (st.combo >= 2) alert = `x${st.combo} RACHA`;
+        else if (st.boosting) alert = '🔥 NITRO';
+        setText(c.alert, alert);
+        c.alert.classList.toggle('show', !!alert);
+      }
+      const deadFlag = !!(st.dead || st.eliminated);
+      if (c.cDead !== deadFlag) { c.cDead = deadFlag; c.el.classList.toggle('dead', deadFlag); }
+      const finFlag = !!st.finished;
+      if (c.cFinished !== finFlag) { c.cFinished = finFlag; c.el.classList.toggle('finished', finFlag); }
+      const crashFlag = !!st.crashed && !st.finished && !st.dead;
+      if (c.cCrashed !== crashFlag) { c.cCrashed = crashFlag; c.el.classList.toggle('crashed', crashFlag); }
+      const boostFlag = !!st.boosting;
+      if (c.cBoosting !== boostFlag) { c.cBoosting = boostFlag; c.el.classList.toggle('boosting', boostFlag); }
+      const furyFlag = !!st.fury;
+      if (c.cFury !== furyFlag) { c.cFury = furyFlag; c.el.classList.toggle('fury', furyFlag); }
     }
   }
 
@@ -1623,20 +1669,18 @@ export class UI {
     const heat = game.heat || 0;
     const copActive = !!(game.cop && game.cop.active && !game.cop.crashed);
     const copAlive = !!(game.cop && game.cop.active);
-    if (this._hudHeatVal !== heat || this._hudHeatCop !== copActive || this._hudHeatAlive !== copAlive) {
-      this._hudHeatVal = heat;
-      this._hudHeatCop = copActive;
-      this._hudHeatAlive = copAlive;
-      if (this.el.hudHeat) {
-        if (heat > 0 || copAlive) {
-          this.el.hudHeat.classList.remove('hidden');
-          this.el.hudHeat.classList.toggle('active', copActive);
+    if (this.el.hudHeat) {
+      const heatOn = heat > 0 || copAlive;
+      this.el.hudHeat.classList.toggle('hidden', !heatOn);
+      this.el.hudHeat.classList.toggle('active', copActive);
+      if (this._hudHeatVal !== heat || this._hudHeatCop !== copActive || this._hudHeatAlive !== copAlive) {
+        this._hudHeatVal = heat;
+        this._hudHeatCop = copActive;
+        this._hudHeatAlive = copAlive;
+        if (heatOn) {
           setText(this.el.hudHeat, copActive
             ? `🚨 TOMBA · ${'★'.repeat(Math.max(1, heat))}`
             : `🚨 ${heat} AVISO${heat > 1 ? 'S' : ''}`);
-        } else {
-          this.el.hudHeat.classList.add('hidden');
-          this.el.hudHeat.classList.remove('active');
         }
       }
     }
@@ -1649,14 +1693,21 @@ export class UI {
     }
     if (this.el.hudElim) {
       const showElim = !!h.elimination && (h.state === 'race' || h.state === 'countdown');
+      const urgent = showElim && h.state === 'race' && (h.elimTimer || 0) <= 5;
       this.el.hudElim.classList.toggle('hidden', !showElim);
-      this.el.hudElim.classList.toggle('urgent', showElim && h.state === 'race' && (h.elimTimer || 0) <= 5);
-      if (showElim) setText(this.el.hudElim, `💀 ELIMINA ${Math.max(0, h.elimTimer || 0).toFixed(0)}s`);
+      this.el.hudElim.classList.toggle('urgent', urgent);
+      if (showElim) {
+        const sec = Math.max(0, Math.round(h.elimTimer || 0));
+        if (this._hudElimSec !== sec) { this._hudElimSec = sec; setText(this.el.hudElim, `💀 ELIMINA ${sec}s`); }
+      }
     }
     if (this.el.hudFuga) {
       const showFuga = !!h.fuga && (h.state === 'race' || h.state === 'countdown');
       this.el.hudFuga.classList.toggle('hidden', !showFuga);
-      if (showFuga) setText(this.el.hudFuga, `🚔 FUGA · ${Math.max(0, h.fugaLives || 0)}/3`);
+      if (showFuga) {
+        const lives = Math.max(0, h.fugaLives || 0);
+        if (this._hudFugaLives !== lives) { this._hudFugaLives = lives; setText(this.el.hudFuga, `🚔 FUGA · ${lives}/3`); }
+      }
     }
     const tramo = h.tramo || 1;
     const finalSprintKey = h.finalSprint ? 1 : 0;
@@ -1672,8 +1723,11 @@ export class UI {
       const showNet = !!game.netMode && (h.state === 'race' || h.state === 'countdown' || h.state === 'finished');
       this.el.hudNet.classList.toggle('hidden', !showNet);
       if (showNet) {
-        const tr = game.net?.transport === 'bluetooth' ? 'BT' : 'WiFi';
-        setText(this.el.hudNet, `📡 ${tr}${game.netMode === 'host' ? ' · HOST' : ''}`);
+        const trKey = (game.net?.transport === 'bluetooth' ? 1 : 0) | (game.netMode === 'host' ? 2 : 0);
+        if (this._hudNetKey !== trKey) {
+          this._hudNetKey = trKey;
+          setText(this.el.hudNet, `📡 ${trKey & 1 ? 'BT' : 'WiFi'}${trKey & 2 ? ' · HOST' : ''}`);
+        }
       }
     }
     if (this.el.hudCoins && this._hudCoinsVal !== (h.rutaCoins || 0)) {
@@ -1743,10 +1797,12 @@ export class UI {
     // barra de derrape / nitro visual en velocidad
     if (p) {
       setColor(this.el.speedNum, p.boosting ? '#66e5ff' : h.crashed ? '#ff7766' : '#ffd23f');
-      if (this.el.speedFx) {
-        this.el.speedFx.classList.toggle('boost', !!p.boosting && !h.crashed);
-        this.el.speedFx.classList.toggle('fast', !p.boosting && h.speed > 125 && !h.crashed);
-      }
+      const speedBoost = !!p.boosting && !h.crashed;
+    const speedFast = !p.boosting && h.speed > 125 && !h.crashed;
+    if (this.el.speedFx) {
+      this.el.speedFx.classList.toggle('boost', speedBoost);
+      this.el.speedFx.classList.toggle('fast', speedFast);
+    }
       if (this.el.speedometer && this._hudSpeedometerVal !== h.speed) {
         this._hudSpeedometerVal = h.speed;
         this.el.speedometer.style.setProperty('--speed', Math.min(1, h.speed / 240).toFixed(3));
@@ -1755,53 +1811,88 @@ export class UI {
     // racha de combate y furia callejera
     const fury = h.state === 'race' && !!h.fury && (h.furyTimer || 0) > 0;
     if (this._lastFury !== fury) { this._lastFury = fury; document.body.classList.toggle('fury', fury); }
-    if (this.el.furyTag) {
-      if (fury) {
-        this.el.furyTag.classList.remove('hidden');
+    if (this.el.furyTag) this.el.furyTag.classList.toggle('hidden', !fury);
+    if (this.el.furyTag && fury) {
+      const fTenths = Math.round(Math.max(0, h.furyTimer) * 10);
+      if (this._hudFuryTenths !== fTenths) {
+        this._hudFuryTenths = fTenths;
         if (this.el.furyTime) setText(this.el.furyTime, `${Math.max(0, h.furyTimer).toFixed(1)}s`);
-        if (this.el.furyBar) this.el.furyBar.style.width = `${Math.max(0, Math.min(100, (h.furyTimer / 7) * 100)).toFixed(1)}%`;
-      } else {
-        this.el.furyTag.classList.add('hidden');
+      }
+      const fBar = Math.round(Math.max(0, Math.min(100, (h.furyTimer / 7) * 100)) * 10);
+      if (this.el.furyBar && this._hudFuryBar !== fBar) {
+        this._hudFuryBar = fBar;
+        this.el.furyBar.style.width = `${Math.max(0, Math.min(100, (h.furyTimer / 7) * 100)).toFixed(1)}%`;
       }
     }
     if (this.el.comboTag) {
       const combo = game.combo || 0;
-      if (h.state === 'race' && combo >= 2 && (game.comboTimer || 0) > 0) {
-        this.el.comboTag.classList.remove('hidden');
+      const comboOn = h.state === 'race' && combo >= 2 && (game.comboTimer || 0) > 0;
+      this.el.comboTag.classList.toggle('hidden', !comboOn);
+      if (comboOn) {
         if (combo !== this._hudComboVal || fury !== this._hudComboFury) {
           this._hudComboVal = combo;
           this._hudComboFury = fury;
           setText(this.el.comboTag, fury ? `🔥 x${combo} FURIA` : `x${combo} RACHA CALLEJERA`);
-          this.el.comboTag.classList.toggle('fury', fury);
         }
+        this.el.comboTag.classList.toggle('fury', fury);
       } else {
-        this.el.comboTag.classList.add('hidden');
         this.el.comboTag.classList.remove('fury');
+        this._hudComboVal = -1;
+        this._hudComboFury = false;
       }
     }
     // derrape
     if (this.el.driftTag) {
       const drifting = h.state === 'race' && !!h.drifting && (h.driftTime || 0) > 0.05;
       this.el.driftTag.classList.toggle('hidden', !drifting);
-      if (drifting && this.el.driftTime) setText(this.el.driftTime, `${(h.driftTime || 0).toFixed(1)}s`);
+      if (drifting && this.el.driftTime) {
+        const dTenths = Math.round((h.driftTime || 0) * 10);
+        if (this._hudDriftTenths !== dTenths) {
+          this._hudDriftTenths = dTenths;
+          setText(this.el.driftTime, `${(h.driftTime || 0).toFixed(1)}s`);
+        }
+      }
     }
     if (this.el.airTag) {
       const flying = h.state === 'race' && !!h.airborne;
       this.el.airTag.classList.toggle('hidden', !flying);
-      if (flying && this.el.airTime) setText(this.el.airTime, `${(h.airTime || 0).toFixed(1)}s`);
+      if (flying && this.el.airTime) {
+        const aTenths = Math.round((h.airTime || 0) * 10);
+        if (this._hudAirTenths !== aTenths) {
+          this._hudAirTenths = aTenths;
+          setText(this.el.airTime, `${(h.airTime || 0).toFixed(1)}s`);
+        }
+      }
     }
     // retos del barrio en carrera
     if (this.el.challengeHud) {
       const list = game.challenges || [];
       if (list.length) {
         const nem = h.nemesis;
-        let stateKey = nem ? `${nem.name}|${nem.rank}|${nem.beaten ? 1 : 0};` : ';';
+        let chalChanged = this._chalLen !== list.length;
+        this._chalLen = list.length;
+        const nemName = nem ? nem.name : null;
+        const nemRank = nem ? nem.rank : 0;
+        const nemBeaten = nem ? !!nem.beaten : false;
+        if (this._chalNemName !== nemName || this._chalNemRank !== nemRank || this._chalNemBeaten !== nemBeaten) {
+          this._chalNemName = nemName;
+          this._chalNemRank = nemRank;
+          this._chalNemBeaten = nemBeaten;
+          chalChanged = true;
+        }
+        const snaps = this._chalSnap || (this._chalSnap = []);
         for (let i = 0; i < list.length; i++) {
           const c = list[i];
-          stateKey += `${c.id}:${Math.min(c.target, Math.floor(c.progress || 0))}:${c.done ? 1 : c.failed ? 2 : 0};`;
+          const prog = Math.min(c.target, Math.floor(c.progress || 0));
+          const sn = snaps[i] || (snaps[i] = {});
+          if (sn.id !== c.id || sn.prog !== prog || sn.done !== !!c.done || sn.failed !== !!c.failed ||
+              sn.icon !== c.icon || sn.label !== c.label || sn.target !== c.target) {
+            sn.id = c.id; sn.prog = prog; sn.done = !!c.done; sn.failed = !!c.failed;
+            sn.icon = c.icon; sn.label = c.label; sn.target = c.target;
+            chalChanged = true;
+          }
         }
-        if (stateKey !== this._lastChallengeStateKey) {
-          this._lastChallengeStateKey = stateKey;
+        if (chalChanged) {
           const nemRow = nem ? `
           <div class="nemesis-row${nem.beaten ? ' done' : ''}">
             <span class="ch-ic">👑</span>
@@ -1823,33 +1914,57 @@ export class UI {
     if (this.el.draftHint) {
       const sling = (game.slingshot || 0) > 0;
       const draft = !!game.drafting;
-      if (h.state === 'race' && !h.crashed && (sling || draft)) {
-        this.el.draftHint.classList.remove('hidden');
+      const showDraft = h.state === 'race' && !h.crashed && (sling || draft);
+      this.el.draftHint.classList.toggle('hidden', !showDraft);
+      if (showDraft) {
         this.el.draftHint.classList.toggle('sling', sling);
-        setText(this.el.draftText, sling ? '🚀 ¡HONDA!' : '💨 REBUFO');
+        const label = sling ? 1 : 0;
+        if (this._hudDraftLabel !== label) {
+          this._hudDraftLabel = label;
+          setText(this.el.draftText, sling ? '🚀 ¡HONDA!' : '💨 REBUFO');
+        }
         const pct = sling
           ? Math.min(100, ((game.slingshot || 0) / 1.8) * 100)
           : Math.min(100, ((game.draftTime || 0) / 0.55) * 100);
-        setWidth(this.el.draftBar, pct.toFixed(0) + '%');
+        const pctKey = Math.round(pct);
+        if (this.el.draftBar && this._hudDraftPct !== pctKey) {
+          this._hudDraftPct = pctKey;
+          setWidth(this.el.draftBar, pctKey + '%');
+        }
       } else {
-        this.el.draftHint.classList.add('hidden');
         this.el.draftHint.classList.remove('sling');
+        this._hudDraftLabel = -1;
+        this._hudDraftPct = -1;
       }
     }
     // banner de caída / eliminado
-    if (h.crashed) {
-      this.el.crashBanner.classList.remove('hidden');
-      if (h.dead) {
-        if (this.el.crashMsg) setText(this.el.crashMsg, '☠️ ELIMINADO · QUEDÁS FUERA');
-        setText(this.el.crashTimer, '');
-        if (this.el.crashUnit) setText(this.el.crashUnit, '');
+    if (this.el.crashBanner) {
+      const showCrash = !!h.crashed;
+      this.el.crashBanner.classList.toggle('hidden', !showCrash);
+      if (showCrash) {
+        const deadNow = !!h.dead;
+        if (this._hudCrashDead !== deadNow) {
+          this._hudCrashDead = deadNow;
+          if (deadNow) {
+            if (this.el.crashMsg) setText(this.el.crashMsg, '☠️ ELIMINADO · QUEDÁS FUERA');
+            setText(this.el.crashTimer, '');
+            if (this.el.crashUnit) setText(this.el.crashUnit, '');
+          } else {
+            if (this.el.crashMsg) setText(this.el.crashMsg, '¡CAÍDO! VOLVÉS EN');
+            if (this.el.crashUnit) setText(this.el.crashUnit, 's');
+          }
+        }
+        if (!deadNow) {
+          const t = Math.round(Math.max(0, h.crashTimer) * 10);
+          if (this._hudCrashTenths !== t) {
+            this._hudCrashTenths = t;
+            setText(this.el.crashTimer, Math.max(0, h.crashTimer).toFixed(1));
+          }
+        }
       } else {
-        if (this.el.crashMsg) setText(this.el.crashMsg, '¡CAÍDO! VOLVÉS EN');
-        setText(this.el.crashTimer, Math.max(0, h.crashTimer).toFixed(1));
-        if (this.el.crashUnit) setText(this.el.crashUnit, 's');
+        this._hudCrashDead = null;
+        this._hudCrashTenths = -1;
       }
-    } else {
-      this.el.crashBanner.classList.add('hidden');
     }
   }
 
