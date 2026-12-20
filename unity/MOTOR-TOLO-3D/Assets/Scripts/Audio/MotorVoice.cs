@@ -25,13 +25,18 @@ namespace MotorTolo
         public void SetVolume(float v)
         {
             volume = Mathf.Clamp01(v);
-            if (tts != null) tts.Enabled = voiceEnabled && volume > 0.01f;
+            if (tts != null)
+            {
+                tts.SetVolume(volume);
+                tts.Enabled = voiceEnabled && volume > 0.01f;
+            }
         }
 
         private void SpeakNative(string text)
         {
             if (!voiceEnabled || volume <= 0.01f) return;
             if (tts == null) tts = new NativeTts();
+            tts.SetVolume(volume);
             tts.Enabled = true;
             tts.Speak(text);
         }

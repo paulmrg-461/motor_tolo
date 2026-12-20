@@ -727,26 +727,42 @@ export function makeWeaponModel(type) {
 
 let _pickupRingGeo = null, _pickupBeamGeo = null, _pickupRingMat = null, _pickupBeamMat = null;
 
+function ensurePickupFxAssets() {
+  if (_pickupRingGeo) return;
+  _pickupRingGeo = new THREE.RingGeometry(0.55, 0.78, 22);
+  _pickupBeamGeo = new THREE.CylinderGeometry(0.22, 0.55, 2.6, 12, 1, true);
+  _pickupRingMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
+  _pickupBeamMat = new THREE.MeshBasicMaterial({ color: 0xffe98a, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
+}
+
+// Anillos y haces de todos los pickups en dos lotes instanciados (2 draws).
+export function makePickupFxBatch(maxCount) {
+  ensurePickupFxAssets();
+  const root = new THREE.Group();
+  root.name = 'pickupFx';
+  const ring = new THREE.InstancedMesh(_pickupRingGeo, _pickupRingMat, Math.max(1, maxCount));
+  const beam = new THREE.InstancedMesh(_pickupBeamGeo, _pickupBeamMat, Math.max(1, maxCount));
+  ring.frustumCulled = false;
+  beam.frustumCulled = false;
+  ring.castShadow = false;
+  beam.castShadow = false;
+  ring.count = 0;
+  beam.count = 0;
+  ring.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  beam.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  root.add(ring, beam);
+  root.userData.ring = ring;
+  root.userData.beam = beam;
+  return root;
+}
+
 export function makePickupMesh(type) {
   const g = new THREE.Group();
   const model = makeWeaponModel(type);
   model.scale.setScalar(1.15);
   model.position.y = 0.1;
   g.add(model);
-  // halo / anillo en el piso (geometria y material compartidos)
-  if (!_pickupRingGeo) {
-    _pickupRingGeo = new THREE.RingGeometry(0.55, 0.78, 22);
-    _pickupBeamGeo = new THREE.CylinderGeometry(0.22, 0.55, 2.6, 12, 1, true);
-    _pickupRingMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
-    _pickupBeamMat = new THREE.MeshBasicMaterial({ color: 0xffe98a, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
-  }
-  const ring = mesh(_pickupRingGeo, _pickupRingMat, 0, 0.04, 0);
-  ring.rotation.x = -Math.PI / 2;
-  g.add(ring);
-  const beam = mesh(_pickupBeamGeo, _pickupBeamMat, 0, 1.35, 0);
-  g.add(beam);
   g.userData.spin = model;
-  g.userData.ring = ring;
   return g;
 }
 
@@ -1209,6 +1225,121 @@ export function makeTrafficCar(colors = [0x2f6df6, 0xe8352f, 0xf1c40f, 0xecf0f1,
   return mergeCarTemplate(g, style, geos, bodyMat);
 }
 
+// Prepara las piezas del lote de tráfico combinando roles opacos, luces y
+// texturas en pocas mallas por estilo (baja ~10 draws/estilo a ~5-6).
+let _trafficOpaqueMat = null, _trafficLightsMat = null, _trafficAtlasMat = null;
+const TRAFFIC_BATCH_CACHE = new Map();
+
+function trafficColoredGeos(parts) {
+  const geos = [];
+  for (const part of parts) {
+    const src = part.geo;
+    if (!src || !src.attributes?.position) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', src.attributes.position);
+    if (src.attributes.normal) g.setAttribute('normal', src.attributes.normal);
+    const n = src.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    const c = part.mat?.color || new THREE.Color(0xffffff);
+    for (let i = 0; i < n; i++) {
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geos.push(g);
+  }
+  return geos;
+}
+
+function trafficAtlasGeo(parts) {
+  const W = 256, H = 256;
+  const regions = {
+    rimFace: [0, 0, 128, 128],
+    plate: [128, 0, 128, 48],
+  };
+  let rimImg = null, plateImg = null;
+  for (const part of parts) {
+    const img = part.mat?.map?.image;
+    if (!img) return null;
+    if (part.role === 'rimFace' && !rimImg) rimImg = img;
+    else if (part.role === 'plate' && !plateImg) plateImg = img;
+  }
+  if (!_trafficAtlasMat) {
+    if (!rimImg || !plateImg) return null;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(rimImg, 0, 0, 128, 128);
+    ctx.drawImage(plateImg, 128, 0, 128, 48);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    _trafficAtlasMat = new THREE.MeshStandardMaterial({
+      map: tex, color: 0xffffff, roughness: 0.32, metalness: 0.42, envMapIntensity: 1.15,
+    });
+  }
+  const geos = [];
+  for (const part of parts) {
+    const rect = regions[part.role];
+    if (!rect) continue;
+    const src = part.geo;
+    if (!src?.attributes?.position || !src.attributes.uv) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', src.attributes.position);
+    if (src.attributes.normal) g.setAttribute('normal', src.attributes.normal);
+    const [x0, y0, w, h] = rect;
+    const u0 = x0 / W, u1 = (x0 + w) / W;
+    const v0 = 1 - (y0 + h) / H, v1 = 1 - y0 / H;
+    const srcUv = src.attributes.uv;
+    const uv = new Float32Array(srcUv.count * 2);
+    for (let i = 0; i < srcUv.count; i++) {
+      const u = srcUv.getX(i), v = srcUv.getY(i);
+      uv[i * 2] = u0 + u * (u1 - u0);
+      uv[i * 2 + 1] = v0 + v * (v1 - v0);
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geos.push(g);
+  }
+  return geos.length ? geos : null;
+}
+
+function prepareTrafficBatchParts(tpl) {
+  if (TRAFFIC_BATCH_CACHE.has(tpl)) return TRAFFIC_BATCH_CACHE.get(tpl);
+  const rest = [];
+  const opaque = [], lights = [], textured = [];
+  for (const part of tpl.parts) {
+    const role = part.role;
+    if (role === 'body' || role === 'glass' || role === 'shadow' || role === 'taxiSign') rest.push(part);
+    else if (role === 'head' || role === 'tail') lights.push(part);
+    else if (part.mat?.map) textured.push(part);
+    else opaque.push(part);
+  }
+  const out = rest.slice();
+  if (opaque.length > 1) {
+    const geos = trafficColoredGeos(opaque);
+    const merged = geos ? mergeGeometries(geos, false) : null;
+    if (merged) {
+      if (!_trafficOpaqueMat) _trafficOpaqueMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, envMapIntensity: 0.95 });
+      out.push({ role: 'opaque', geo: merged, mat: _trafficOpaqueMat });
+    } else out.push(...opaque);
+  } else out.push(...opaque);
+  if (lights.length > 1) {
+    const geos = trafficColoredGeos(lights);
+    const merged = geos ? mergeGeometries(geos, false) : null;
+    if (merged) {
+      if (!_trafficLightsMat) _trafficLightsMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+      out.push({ role: 'lights', geo: merged, mat: _trafficLightsMat });
+    } else out.push(...lights);
+  } else out.push(...lights);
+  if (textured.length > 1) {
+    const geos = trafficAtlasGeo(textured);
+    const merged = geos ? mergeGeometries(geos, false) : null;
+    if (merged && _trafficAtlasMat) out.push({ role: 'textured', geo: merged, mat: _trafficAtlasMat });
+    else out.push(...textured);
+  } else out.push(...textured);
+  TRAFFIC_BATCH_CACHE.set(tpl, out);
+  return out;
+}
+
 // Lote instanciado para todo el tráfico: un InstancedMesh por estilo+material
 // (y un Points por halo) en vez de decenas de mallas por auto.
 export function createTrafficBatch(cars, scene, lowQuality) {
@@ -1230,8 +1361,9 @@ export function createTrafficBatch(cars, scene, lowQuality) {
     const list = st.cars;
     const n = list.length;
     const meshes = [];
-    for (let pi = 0; pi < tpl.parts.length; pi++) {
-      const part = tpl.parts[pi];
+    const batchParts = prepareTrafficBatchParts(tpl);
+    for (let pi = 0; pi < batchParts.length; pi++) {
+      const part = batchParts[pi];
       let mat = part.mat;
       let recolored = false;
       if (part.role === 'body') {

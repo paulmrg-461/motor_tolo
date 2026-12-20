@@ -13,7 +13,7 @@ import { clamp, damp, rand, randInt, chance, pick, dist2 } from './utils.js';
 import {
   buildWorld, roadCenter, roadSlope, roadYaw,
 } from './world.js';
-import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makeTrafficCar, createTrafficBatch, makeCopBike, makePotholeMesh, makeCoinMesh, makeCoinBatch, makeRampMesh, makeNitroPadMesh, setBikeNeon } from './bikes.js';
+import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makePickupFxBatch, makeTrafficCar, createTrafficBatch, makeCopBike, makePotholeMesh, makeCoinMesh, makeCoinBatch, makeRampMesh, makeNitroPadMesh, setBikeNeon } from './bikes.js';
 import { BIKE_MODEL_INFO } from './bikeModels.js';
 import { LOCAL_PLAYER_COLORS, localPlayerPaletteIndex } from './splitscreen.js';
 import { createRider, updateRiderPose, mountWeaponOnRider } from './rider.js';
@@ -179,6 +179,8 @@ export class Game {
     this.trafficBatch = null;
     this.coinBatch = null;
     this._coinDummy = null;
+    this.pickupFx = null;
+    this._pickupDummy = null;
     this.potholes = [];
     this.ramps = [];
     this.nitroPads = [];
@@ -1101,10 +1103,47 @@ export class Game {
   //  Pickups, tráfico y tomba
   // ---------------------------------------------------------
   clearPickups() {
+    if (this.pickupFx) {
+      if (this.pickupFx.parent) this.pickupFx.parent.remove(this.pickupFx);
+      const ring = this.pickupFx.userData.ring, beam = this.pickupFx.userData.beam;
+      ring?.dispose?.();
+      beam?.dispose?.();
+      this.pickupFx = null;
+    }
     for (const p of this.pickups) {
       if (p.mesh?.parent) p.mesh.parent.remove(p.mesh);
     }
     this.pickups = [];
+  }
+
+  syncPickupFx() {
+    const fx = this.pickupFx;
+    if (!fx) return;
+    const ring = fx.userData.ring, beam = fx.userData.beam;
+    if (!ring || !beam) return;
+    const dummy = this._pickupDummy || (this._pickupDummy = new THREE.Object3D());
+    let idx = 0;
+    const max = ring.instanceMatrix.count;
+    for (let i = 0; i < this.pickups.length; i++) {
+      const p = this.pickups[i];
+      const mesh = p.mesh;
+      if (!mesh || !mesh.parent || !mesh.visible || idx >= max) continue;
+      const pos = mesh.position;
+      dummy.position.set(pos.x, pos.y + 0.04, pos.z);
+      dummy.rotation.set(-Math.PI / 2, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      ring.setMatrixAt(idx, dummy.matrix);
+      dummy.position.set(pos.x, pos.y + 1.35, pos.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      beam.setMatrixAt(idx, dummy.matrix);
+      idx++;
+    }
+    ring.count = idx;
+    beam.count = idx;
+    ring.instanceMatrix.needsUpdate = true;
+    beam.instanceMatrix.needsUpdate = true;
   }
 
   spawnPickups() {
@@ -1122,6 +1161,9 @@ export class Game {
       this.pickups.push({ type, x, distance: s, mesh, active: true, phase: rand(0, 6.28), respawnIn: 0 });
       s += rand(115, 175);
     }
+    this.pickupFx = makePickupFxBatch(count);
+    this.scene.add(this.pickupFx);
+    this.syncPickupFx();
   }
 
   localDistances() {
@@ -1862,6 +1904,7 @@ export class Game {
       }
     }
     for (const p of this.pickups) if (p.mesh) p.mesh.visible = !menu;
+    if (this.pickupFx) { this.pickupFx.visible = !menu; this.syncPickupFx(); }
     for (const car of this.traffic) if (car.group) car.group.visible = !menu;
     if (this.trafficBatch) this.trafficBatch.root.visible = !menu;
     for (const p of this.potholes) if (p.mesh) p.mesh.visible = !menu;
@@ -3294,6 +3337,7 @@ export class Game {
         }
       }
     }
+    this.syncPickupFx();
   }
 
   givePickup(racer, pickup) {

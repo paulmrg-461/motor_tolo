@@ -569,18 +569,85 @@ function makeSkyDecor(route, lowQuality) {
   return g;
 }
 
-function addBillboard(group, route, s, side, sponsor, idx, low) {
+// Empaqueta varios carteles/letreros en un solo atlas y una sola malla estática
+// (las texturas individuales se dibujan al canvas del atlas y se remapean UV).
+function addAtlasMesh(group, specs, opts = {}) {
+  if (!specs || !specs.length) return null;
+  const W = 2048;
+  let x = 0, y = 0, rowH = 0;
+  const placed = [];
+  for (const sp of specs) {
+    const img = sp.tex?.image;
+    if (!img) continue;
+    const w = img.width || 256, h = img.height || 128;
+    if (x + w > W && x > 0) { x = 0; y += rowH; rowH = 0; }
+    placed.push({ sp, img, x, y, w, h });
+    x += w;
+    if (h > rowH) rowH = h;
+  }
+  if (!placed.length) return null;
+  const Hraw = Math.max(1, y + rowH);
+  let H = 1;
+  while (H < Hraw) H <<= 1;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  for (const p of placed) ctx.drawImage(p.img, p.x, p.y, p.w, p.h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    side: THREE.DoubleSide,
+    transparent: !!opts.transparent,
+    toneMapped: opts.toneMapped !== false,
+    depthWrite: opts.depthWrite !== false,
+  });
+  const geos = [];
+  const dummy = new THREE.Object3D();
+  const uPad = 0.35 / W, vPad = 0.35 / H;
+  for (const p of placed) {
+    const g = new THREE.PlaneGeometry(p.sp.w, p.sp.h);
+    const uv = g.attributes.uv;
+    const u0 = p.x / W + uPad, u1 = (p.x + p.w) / W - uPad;
+    const v0 = 1 - (p.y + p.h) / H + vPad, v1 = 1 - p.y / H - vPad;
+    for (let i = 0; i < uv.count; i++) {
+      const u = uv.getX(i), v = uv.getY(i);
+      uv.setXY(i, u0 + u * (u1 - u0), v0 + v * (v1 - v0));
+    }
+    dummy.position.set(p.sp.x, p.sp.y, p.sp.z);
+    dummy.rotation.set(0, p.sp.ry || 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    g.applyMatrix4(dummy.matrix);
+    geos.push(g);
+  }
+  const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+  if (!merged) return null;
+  for (const g of geos) if (g !== merged) g.dispose();
+  const mesh = new THREE.Mesh(merged, mat);
+  mesh.frustumCulled = false;
+  group.add(mesh);
+  return mesh;
+}
+
+function addBillboard(group, route, s, side, sponsor, idx, low, atlas = null) {
   const tex = makeBillboardTexture(sponsor, idx);
-  const board = new THREE.Mesh(
-    new THREE.PlaneGeometry(8.4, 2.4),
-    new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true })
-  );
   const worldS = s;
   const c = roadCenter(route, worldS);
   const x = c + side * (route.roadHalf + 5.2);
-  board.position.set(x, 4.2, -worldS);
-  board.rotation.y = side * -0.32;
-  group.add(board);
+  let board = null;
+  if (atlas) {
+    atlas.push({ tex, x, y: 4.2, z: -worldS, ry: side * -0.32, w: 8.4, h: 2.4 });
+  } else {
+    board = new THREE.Mesh(
+      new THREE.PlaneGeometry(8.4, 2.4),
+      new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true })
+    );
+    board.position.set(x, 4.2, -worldS);
+    board.rotation.y = side * -0.32;
+    group.add(board);
+  }
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x23262e, roughness: 0.6, metalness: 0.5 });
   const poleGeo = new THREE.BoxGeometry(0.16, 4.4, 0.16);
   for (const sx of [-1, 1]) {
@@ -636,15 +703,19 @@ function addGantry(group, route, s, title, sub, low) {
   group.add(g);
 }
 
-function addDistanceSign(group, route, s, remaining) {
+function addDistanceSign(group, route, s, remaining, atlas = null) {
   const c = roadCenter(route, s);
   const side = 1;
   const tex = makeBannerTexture(`${remaining} m`, 'PARA LA META', '#10241a', '#b6ff9e', '#2fa84f');
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.1), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
   const x = c + side * (route.roadHalf + 3.4);
-  sign.position.set(x, 2.2, -s);
-  sign.rotation.y = -0.2;
-  group.add(sign);
+  if (atlas) {
+    atlas.push({ tex, x, y: 2.2, z: -s, ry: -0.2, w: 3.4, h: 1.1 });
+  } else {
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.1), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+    sign.position.set(x, 2.2, -s);
+    sign.rotation.y = -0.2;
+    group.add(sign);
+  }
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.0, 6), new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.6, metalness: 0.4 }));
   pole.position.set(x, 1.0, -s + 0.05);
   group.add(pole);
@@ -953,17 +1024,21 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   addGantry(group, route, -28, 'SALIDA', 'MOTOR TOLO 3D', lowQuality);
   addGantry(group, route, len, 'META', 'MOTOR TOLO 3D · DEVPAL', lowQuality);
 
-  // carteles de distancia
+  // carteles de distancia (atlas compartido)
   const signStep = Math.max(500, (len - 600) / 10);
-  for (let s = 400; s < len - 250; s += signStep) addDistanceSign(group, route, s, len - s);
+  const signAtlas = [];
+  for (let s = 400; s < len - 250; s += signStep) addDistanceSign(group, route, s, len - s, signAtlas);
+  addAtlasMesh(group, signAtlas, {});
 
-  // vallas de patrocinadores (los mismos del barrio)
+  // vallas de patrocinadores (los mismos del barrio, atlas compartido)
   const billboardCount = lowQuality ? 3 : 5;
+  const billboardAtlas = [];
   for (let i = 0; i < billboardCount; i++) {
     const s = 170 + i * ((len - 420) / Math.max(1, billboardCount - 1));
     const side = i % 2 ? 1 : -1;
-    addBillboard(group, route, s, side, SPONSORS[i % SPONSORS.length], i, lowQuality);
+    addBillboard(group, route, s, side, SPONSORS[i % SPONSORS.length], i, lowQuality, billboardAtlas);
   }
+  addAtlasMesh(group, billboardAtlas, { transparent: true });
 
   // letreros neón en rutas urbanas / nocturnas
   if (route.scenery === 'city' || route.night) {
@@ -972,18 +1047,16 @@ export function buildWorld(route, lowQuality = false, scene = null) {
       ['SABOR', '#ff77c8'], ['TOLO', '#9bff5a'], ['RUMBA', '#ff9a3c'],
     ];
     const neonCount = lowQuality ? 3 : 6;
+    const neonAtlas = [];
     for (let i = 0; i < neonCount; i++) {
       const [word, color] = neonWords[i % neonWords.length];
       const tex = makeNeonTexture(word, color);
-      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, toneMapped: false });
-      const plane = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 2.02), mat);
       const s = 280 + i * ((len - 560) / Math.max(1, neonCount - 1));
       const side = i % 2 ? 1 : -1;
       const c = roadCenter(route, s);
-      plane.position.set(c + side * (half + 7.8), 7.2 + (i % 3) * 2.4, -s);
-      plane.rotation.y = side * -0.42;
-      group.add(plane);
+      neonAtlas.push({ tex, x: c + side * (half + 7.8), y: 7.2 + (i % 3) * 2.4, z: -s, ry: side * -0.42, w: 5.4, h: 2.02 });
     }
+    addAtlasMesh(group, neonAtlas, { transparent: true, toneMapped: false });
   }
 
   // ---------------------------------------------------------

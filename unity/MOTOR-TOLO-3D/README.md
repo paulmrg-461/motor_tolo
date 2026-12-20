@@ -128,8 +128,9 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   modo zurdo y tamaño de botones táctiles (75–135%); restablecer ajustes y borrar
   progreso con confirmación en dos toques. Todo se guarda al instante en
   `MotorSave` y se aplica con `MotorGame.ApplySettings()` (`MotorFx.SetEnabled`,
-  `Application.targetFrameRate`, `MotorCamera.shakeEnabled`); los controles táctiles
-  escalan/migran desde sus anclas. `Esc` cierra el panel antes de reanudar o salir.
+  `Application.targetFrameRate`, `MotorCamera.shakeEnabled` y volumen real del TTS
+  nativo en Windows/Android); los controles táctiles escalan/migran desde sus
+  anclas. `Esc` cierra el panel antes de reanudar o salir.
 - **Escena y build**: `Assets/Scenes/Main.unity`, `EditorBuildSettings.asset`,
   `Scripts/Core/MotorBootstrap.cs` y `Scripts/Editor/MotorBuild.cs` (menús y
   métodos batch Windows/Linux x64).

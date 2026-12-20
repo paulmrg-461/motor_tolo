@@ -15,6 +15,7 @@ namespace MotorTolo
     public class NativeTts
     {
         public bool Enabled = true;
+        public float Volume = 1f;
         public bool Available { get; private set; }
 
 #if UNITY_ANDROID && !UNITY_EDITOR
@@ -75,6 +76,7 @@ namespace MotorTolo
                 if (!androidReady) return;
                 if (!androidLangTried) ConfigureAndroidLanguage();
                 AndroidJavaObject bundle = new AndroidJavaObject("android.os.Bundle");
+                bundle.Call<AndroidJavaObject>("putFloat", "volume", Mathf.Clamp01(Volume));
                 androidUtterance++;
                 androidTts.Call<int>("speak", text, 0, bundle, "tolo_" + androidUtterance);
             }
@@ -96,10 +98,20 @@ $synth.Volume = 100
 while ($true) {
   $line = [Console]::In.ReadLine()
   if ($null -eq $line) { break }
-  if ($line.Trim().Length -gt 0) {
+  $t = $line.Trim()
+  if ($t.StartsWith('@@VOL:')) {
+    try {
+      $v = [int]$t.Substring(6)
+      if ($v -lt 0) { $v = 0 }
+      if ($v -gt 100) { $v = 100 }
+      $synth.Volume = $v
+    } catch {}
+    continue
+  }
+  if ($t.Length -gt 0) {
     try {
       $synth.SpeakAsyncCancelAll()
-      $synth.SpeakAsync($line) | Out-Null
+      $synth.SpeakAsync($t) | Out-Null
     } catch {}
   }
 }
@@ -111,10 +123,10 @@ while ($true) {
             Shutdown();
             try
             {
-                string scriptPath = Path.Combine(Application.persistentDataPath, "tolo_native_tts.ps1");
+                string scriptPath = Path.Combine(Application.persistentDataPath, "motor_native_tts_v2.ps1");
                 try
                 {
-                    if (!File.Exists(scriptPath)) File.WriteAllText(scriptPath, PsScript, new UTF8Encoding(false));
+                    File.WriteAllText(scriptPath, PsScript, new UTF8Encoding(false));
                 }
                 catch (Exception)
                 {
@@ -131,6 +143,8 @@ while ($true) {
                 if (winProc == null) return false;
                 winIn = winProc.StandardInput;
                 winIn.AutoFlush = true;
+                winIn.WriteLine("@@VOL:" + Mathf.RoundToInt(Mathf.Clamp01(Volume) * 100f));
+                winIn.Flush();
                 Available = true;
                 return true;
             }
@@ -158,9 +172,28 @@ while ($true) {
         }
 #endif
 
+        public void SetVolume(float value)
+        {
+            Volume = Mathf.Clamp01(value);
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            if (winIn != null)
+            {
+                try
+                {
+                    winIn.WriteLine("@@VOL:" + Mathf.RoundToInt(Volume * 100f));
+                    winIn.Flush();
+                }
+                catch (Exception)
+                {
+                    Shutdown();
+                }
+            }
+#endif
+        }
+
         public void Speak(string text)
         {
-            if (!Enabled || string.IsNullOrEmpty(text)) return;
+            if (!Enabled || Volume <= 0.01f || string.IsNullOrEmpty(text)) return;
             text = text.Replace("\r", " ").Replace("\n", " ").Trim();
             if (text.Length == 0) return;
             if (text.Length > 320) text = text.Substring(0, 320);
