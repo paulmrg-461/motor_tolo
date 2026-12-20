@@ -78,6 +78,11 @@ namespace MotorTolo
             return null;
         }
 
+        public bool HasClip(string name)
+        {
+            return FindClip(name) != null;
+        }
+
         public bool ApplyClip(string name, float time, bool loop)
         {
             GlbClip clip = FindClip(name);
@@ -401,6 +406,18 @@ namespace MotorTolo
                 Debug.LogWarning("[GlbLoader] " + resourcePath + ": " + e.Message);
                 return null;
             }
+        }
+
+        // Agrega clips de animacion de otro GLB (p.ej. player_anims) a un modelo
+        // existente; los canales se enlazan por nombre de hueso al aplicar el clip.
+        public static bool AppendClips(string resourcePath, GlbModel target, string shaderName = "Motor/Lit")
+        {
+            if (target == null || string.IsNullOrEmpty(resourcePath)) return false;
+            GlbModel src = LoadResource(resourcePath, shaderName);
+            if (src == null) return false;
+            for (int i = 0; i < src.clips.Count; i++) target.clips.Add(src.clips[i]);
+            if (src.root != null) UnityEngine.Object.Destroy(src.root);
+            return src.clips.Count > 0;
         }
 
         private static GlbModel Build(byte[] data, string shaderName)

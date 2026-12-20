@@ -192,8 +192,8 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
 - **Modelos GLB de personajes**: `ModelosGLB/` conserva los personajes Quaternius
   y `player_anims.glb`; la versión Unity usa pilotos procedurales para mantener
   personalización (colores de equipo, tamaños, camisilla, dientes, bigote). El
-  cargador `GlbModel.cs` ya soporta skin y clips por nombre si se quiere activar
-  más adelante.
+  cargador `GlbModel.cs` ya soporta skin, clips por nombre y `AppendClips` para
+  enlazar animaciones externas (p. ej. `player_anims.glb`) si se quiere activar.
 - **Bluetooth en Android**: el multijugador Unity usa WiFi/LAN UDP; Bluetooth
   clásico (RFCOMM) requiere un plugin nativo Android y pruebas en dispositivos
   reales. La versión web conserva su puente Bluetooth.

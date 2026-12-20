@@ -2369,7 +2369,8 @@ export class Game {
     if (this.state === 'countdown') {
       // Largada perfecta: acelerar en la última fracción antes del ¡YA!
       const localsCd = this.localPlayers && this.localPlayers.length ? this.localPlayers : (this.player ? [this.player] : []);
-      for (const r of localsCd) {
+      for (let i = 0; i < localsCd.length; i++) {
+        const r = localsCd[i];
         const c = Array.isArray(ctrls) ? ctrls[r.localIdx] : ctrls;
         if (!c || !c.accel) continue;
         if (this.countdown > 0.75) r._startEarly = true;
@@ -2395,7 +2396,8 @@ export class Game {
       }
       // motor acelerando en neutro
       this.audio.setEngine(0.2 + Math.random() * 0.1, ctrl.accel, true);
-      for (const r of this.racers) this.updateRacerVisual(r, dt);
+      const cdRacers = this.racers;
+      for (let i = 0; i < cdRacers.length; i++) this.updateRacerVisual(cdRacers[i], dt);
       this.fx.update(dt);
       if (this.world) this.world.update(dt, this.player?.distance || 0, this.camera?.position, this.time);
       return;
@@ -2417,7 +2419,8 @@ export class Game {
     const list = Array.isArray(ctrls) ? ctrls : [ctrls];
     const locals = this.localPlayers && this.localPlayers.length ? this.localPlayers : (this.player ? [this.player] : []);
     let anyPlayer = false;
-    for (const r of locals) {
+    for (let i = 0; i < locals.length; i++) {
+      const r = locals[i];
       const c = list[r.localIdx] || list[0];
       if (!c || !c.accel || r.crashed || r.finished) continue;
       if (!(r._startLate && !r._startEarly)) continue;
@@ -2445,7 +2448,9 @@ export class Game {
   updateMenuShowcase(dt) {
     // Las motos se bambolean suavemente en la parrilla.
     const pose = this._menuPose || (this._menuPose = { steer: 0, speedRatio: 0.18, time: 0, phase: 0 });
-    for (const r of this.racers) {
+    const racers = this.racers;
+    for (let i = 0; i < racers.length; i++) {
+      const r = racers[i];
       r.bob += dt * 1.2;
       r.bike.lean.rotation.z = Math.sin(this.time * 0.7 + r.id) * 0.018;
       r.group.position.y = Math.sin(this.time * 1.6 + r.id) * 0.012;

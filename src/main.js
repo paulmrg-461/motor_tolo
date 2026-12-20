@@ -264,6 +264,9 @@ async function boot() {
 
   function updateSunShadow(p) {
     if (lowQuality || !game.world?.sun?.castShadow || !p) return;
+    // La sombra solo se redibuja a 30 Hz (20 movil / 10 menu): actualizamos la
+    // luz con la misma cadencia para no recalcular su matriz en cada frame.
+    if (!renderer.shadowMap.needsUpdate) return;
     const route = game.route;
     const sun = game.world.sun;
     const px = roadCenter(route, p.distance) + p.x;
@@ -459,7 +462,14 @@ async function boot() {
   }
   let last = performance.now();
   let perfAcc = 0, perfFrames = 0, perfSlow = 0, shadowAcc = 1;
+  let lastGateAt = 0;
   function frame(now) {
+    // Electron/escritorio: en menu/garaje y pausa alcanza con 30/15 Hz para no
+    // gastar GPU dibujando la escena de fondo a 60 fps.
+    const gateState = game.state;
+    const gateInterval = gateState === 'menu' ? 1000 / 30 : (gateState === 'paused' ? 1000 / 15 : 0);
+    if (gateInterval > 0 && lastGateAt && now - lastGateAt < gateInterval - 1.5) return;
+    lastGateAt = now;
     const rawDt = Math.max(0.001, (now - last) / 1000);
     const dt = Math.min(0.05, rawDt);
     last = now;
