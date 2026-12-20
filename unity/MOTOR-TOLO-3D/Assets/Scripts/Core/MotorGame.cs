@@ -2975,6 +2975,7 @@ namespace MotorTolo
                 return;
             }
             bool dies = lethal || r.hp <= 0;
+            float preSpeed = r.speed;
             if (dies) r.hp = 0;
             r.crashed = true;
             r.crashT = 0f;
@@ -2982,6 +2983,7 @@ namespace MotorTolo
             r.dead = dies;
             r.eliminated = dies && !r.isCop;
             r.deadT = 0f;
+            r.crashSpeed = Mathf.Max(8f, preSpeed) * (dies ? 1.12f : 0.88f);
             r.speed = 0f;
             r.boosting = false;
             r.airborne = false;
@@ -2989,8 +2991,26 @@ namespace MotorTolo
             r.airVy = 0f;
             r.attackCd = 1f;
             r.attackAnim = 0f;
-            r.crashSide = r.x >= 0f ? -1 : 1;
+            if (attacker != null && attacker != r) r.crashSide = r.x >= attacker.x ? 1 : -1;
+            else r.crashSide = r.x >= 0f ? -1 : 1;
             r.crashRoll = 0f;
+            // El piloto sale despedido de la moto con impulso, giro y rebote.
+            if (r.visual != null && r.visual.riderRoot != null && r.visual.root != null)
+            {
+                if (r.visual.model != null && r.visual.riderRoot.parent == r.visual.model)
+                    r.visual.riderRoot.SetParent(r.visual.root, false);
+                r.visual.riderRoot.localPosition = Vector3.zero;
+                r.visual.riderRoot.localRotation = Quaternion.identity;
+                r.crashRiderDetached = true;
+                r.crashRiderPos = new Vector3(0f, 0.34f, 0.15f);
+                r.crashRiderVel = new Vector3(
+                    r.crashSide * Random.Range(2.0f, 4.2f) + (dies ? r.crashSide * 1.2f : 0f),
+                    Random.Range(3.1f, 4.6f) + (dies ? 1.0f : 0f),
+                    -Random.Range(1.8f, 4.2f) - (dies ? 1.8f : 0f));
+                r.crashRiderSpin = new Vector3(Random.Range(-5f, 5f), Random.Range(-4f, 4f),
+                    r.crashSide * Random.Range(4f, 8f) + (dies ? r.crashSide * 2.4f : 0f));
+                r.crashRiderRot = Vector3.zero;
+            }
             if (fx != null)
             {
                 Vector3 cpos = RacerFxPos(r, 0.7f);
@@ -3591,12 +3611,80 @@ namespace MotorTolo
             }
             if (r.crashed)
             {
-                float t = Mathf.Clamp01(r.crashT / 0.55f);
-                r.visual.root.position = new Vector3(cx + r.x + r.crashSide * t * 1.2f, 0.02f + Mathf.Sin(t * Mathf.PI) * 0.35f, -r.distance);
-                r.visual.root.rotation = Quaternion.Euler(0f, yaw + 180f + r.crashSide * t * 25f, 0f);
+                float ct = r.crashT;
+                float hop = Mathf.Max(0f, Mathf.Sin(Mathf.Clamp01(ct / 0.4f) * Mathf.PI)) * 0.12f
+                    + Mathf.Max(0f, Mathf.Sin(Mathf.Clamp01(Mathf.Max(0f, ct - 0.42f) / 0.32f) * Mathf.PI)) * 0.035f;
+                r.visual.root.position = new Vector3(cx + r.x + r.crashSide * Mathf.Min(1.2f, ct * 2.4f), 0.02f + hop, -r.distance);
+                float crashYawWob = Mathf.Sin(ct * 8f) * 4f * Mathf.Exp(-ct * 3f);
+                r.visual.root.rotation = Quaternion.Euler(0f, yaw + 180f + r.crashSide * Mathf.Min(25f, ct * 45f) + crashYawWob, 0f);
                 if (r.visual.model != null)
-                    r.visual.model.localRotation = Quaternion.Euler(0f, 0f, r.crashSide * t * 78f);
+                {
+                    float wob = Mathf.Sin(ct * 12.5f) * 0.11f * Mathf.Exp(-ct * 4.2f);
+                    float pitchWob = Math.Cos(ct * 10.5f) * 0.06f * Mathf.Exp(-ct * 3.6f);
+                    r.crashRoll = MotorMath.Damp(r.crashRoll, r.crashSide * 78f + wob * Mathf.Rad2Deg, 10f, dt);
+                    r.visual.model.localRotation = Quaternion.Euler(
+                        pitchWob * Mathf.Rad2Deg - Mathf.Sin(Mathf.Clamp01(ct / 0.55f) * Mathf.PI) * 8f,
+                        0f, r.crashRoll);
+                    Vector3 mlp = r.visual.model.localPosition;
+                    mlp.y = 0.04f + Mathf.Max(0f, Mathf.Sin(Mathf.Clamp01(ct / 0.34f) * Mathf.PI)) * 0.085f;
+                    r.visual.model.localPosition = mlp;
+                }
+                float cspin = r.crashSpeed * dt / 0.34f * Mathf.Rad2Deg;
+                if (r.visual.frontWheel != null) r.visual.frontWheel.Rotate(0f, cspin, 0f, Space.Self);
+                if (r.visual.rearWheel != null) r.visual.rearWheel.Rotate(0f, cspin, 0f, Space.Self);
+                if (r.crashRiderDetached && r.visual.riderRoot != null)
+                {
+                    r.crashRiderVel.y -= 13f * dt;
+                    r.crashRiderPos += r.crashRiderVel * dt;
+                    const float groundY = 0.17f;
+                    if (r.crashRiderPos.y <= groundY && r.crashRiderVel.y < 0f)
+                    {
+                        float impact = -r.crashRiderVel.y;
+                        r.crashRiderPos.y = groundY;
+                        if (impact > 2.4f)
+                        {
+                            r.crashRiderVel.y = impact * 0.33f;
+                            r.crashRiderVel.x *= 0.78f; r.crashRiderVel.z *= 0.78f;
+                            r.crashRiderSpin *= 0.76f;
+                            if (impact > 3.4f && fx != null)
+                            {
+                                Vector3 gp = r.visual.root.position + r.crashRiderPos;
+                                gp.y = 0.08f;
+                                fx.SmokePuff(gp, 0xcfd9e2, 3);
+                            }
+                        }
+                        else
+                        {
+                            r.crashRiderVel.y = 0f;
+                            float fr = Mathf.Exp(-5.2f * dt);
+                            r.crashRiderVel.x *= fr; r.crashRiderVel.z *= fr;
+                            r.crashRiderSpin.x *= fr; r.crashRiderSpin.y *= fr;
+                            r.crashRiderSpin.z *= Mathf.Exp(-3.6f * dt);
+                        }
+                    }
+                    float airFr = Mathf.Exp(-0.25f * dt);
+                    r.crashRiderVel.x *= airFr; r.crashRiderVel.z *= airFr;
+                    r.crashRiderRot += r.crashRiderSpin * dt;
+                    r.visual.riderRoot.localPosition = r.crashRiderPos;
+                    r.visual.riderRoot.localRotation = Quaternion.Euler(r.crashRiderRot);
+                    float flail = Mathf.Sin(ct * 18f) * 30f * Mathf.Exp(-ct * 2.4f);
+                    if (r.visual.armL != null) r.visual.armL.localRotation = Quaternion.Euler(58f + flail, 0f, -16f - flail * 0.5f);
+                    if (r.visual.armR != null) r.visual.armR.localRotation = Quaternion.Euler(58f - flail, 0f, 16f + flail * 0.5f);
+                    if (r.visual.legL != null) r.visual.legL.localRotation = Quaternion.Euler(-32f - flail * 0.6f, 0f, -16f);
+                    if (r.visual.legR != null) r.visual.legR.localRotation = Quaternion.Euler(-32f + flail * 0.6f, 0f, 16f);
+                }
                 return;
+            }
+            if (r.visual.riderRoot != null && r.visual.model != null && r.visual.riderRoot.parent != r.visual.model)
+            {
+                r.visual.riderRoot.SetParent(r.visual.model, false);
+                r.visual.riderRoot.localPosition = Vector3.zero;
+                r.visual.riderRoot.localRotation = Quaternion.identity;
+                r.crashRiderDetached = false;
+                if (r.visual.armL != null) r.visual.armL.localRotation = Quaternion.Euler(58f, 0f, -16f);
+                if (r.visual.armR != null) r.visual.armR.localRotation = Quaternion.Euler(58f, 0f, 16f);
+                if (r.visual.legL != null) r.visual.legL.localRotation = Quaternion.Euler(-32f, 0f, -16f);
+                if (r.visual.legR != null) r.visual.legR.localRotation = Quaternion.Euler(-32f, 0f, 16f);
             }
             r.visual.root.position = new Vector3(cx + r.x + jitterX, 0.02f + vib + r.airY, -r.distance);
             float trickSpin = r.airborne ? r.trickProgress * 360f : 0f;

@@ -64,6 +64,11 @@ namespace MotorTolo
         public float crashT;
         public float crashSpeed;
         public float crashRoll;
+        public bool crashRiderDetached;
+        public Vector3 crashRiderPos;
+        public Vector3 crashRiderVel;
+        public Vector3 crashRiderSpin;
+        public Vector3 crashRiderRot;
         public bool dead;
         public bool eliminated;
         public float deadT;
@@ -177,6 +182,12 @@ namespace MotorTolo
             riderLift = 0f;
             riderLiftVel = 0f;
             knockX = 0f;
+            crashRoll = 0f;
+            crashRiderDetached = false;
+            crashRiderPos = Vector3.zero;
+            crashRiderVel = Vector3.zero;
+            crashRiderSpin = Vector3.zero;
+            crashRiderRot = Vector3.zero;
         }
     }
 }

@@ -3,6 +3,7 @@
 //  Todo construido con geometrías Three.js: cero texturas externas.
 // ============================================================
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createBikeInstance, pickBikeModelId } from './bikeModels.js';
 
 const matCache = new Map();
@@ -911,6 +912,74 @@ function carGeos(style) {
   return g;
 }
 
+function carMeshRole(mesh, geos, bodyMat) {
+  const m = mesh.material;
+  if (mesh.geometry === geos.shadowGeo) return 'shadow';
+  if (mesh.geometry === geos.signGeo) return 'taxiSign';
+  if (m === geos.tireMat) return 'tire';
+  if (m === geos.rimMat) return 'rim';
+  if (m === geos.hubMat) return 'hub';
+  if (m === geos.rimFaceMat) return 'rimFace';
+  if (m === geos.darkMat) return 'dark';
+  if (m === geos.glassMat) return 'glass';
+  if (m === geos.headMat) return 'head';
+  if (m === geos.tailMat) return 'tail';
+  if (m === geos.plateMat) return 'plate';
+  return 'body';
+}
+
+function mergeCarTemplate(g, style, geos, bodyMat) {
+  const buckets = new Map();
+  const sprites = [];
+  let details = 0;
+  for (const child of g.children.slice()) {
+    if (child.isSprite) {
+      sprites.push({ mat: child.material, pos: child.position.clone(), scale: child.scale.clone() });
+      continue;
+    }
+    if (!child.isMesh) continue;
+    details++;
+    child.updateMatrix();
+    const role = carMeshRole(child, geos, bodyMat);
+    let geo = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
+    geo.applyMatrix4(child.matrix);
+    for (const key of Object.keys(geo.attributes)) {
+      if (key !== 'position' && key !== 'normal' && key !== 'uv') geo.deleteAttribute(key);
+    }
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+    geo.morphAttributes = {};
+    let b = buckets.get(role);
+    if (!b) buckets.set(role, b = { geos: [], mat: role === 'body' ? null : child.material });
+    b.geos.push(geo);
+  }
+  const template = {
+    parts: [],
+    sprites,
+    details,
+    carInfo: { ...g.userData.carInfo, lights: { ...g.userData.carInfo.lights } },
+  };
+  for (const child of g.children.slice()) if (child.isMesh) g.remove(child);
+  for (const [role, b] of buckets) {
+    let merged;
+    if (b.geos.length === 1) merged = b.geos[0];
+    else {
+      merged = mergeGeometries(b.geos, false);
+      if (!merged) {
+        // Respaldo improbable: conservar la primera pieza.
+        merged = b.geos[0];
+      }
+      for (let i = merged === b.geos[0] ? 1 : 0; i < b.geos.length; i++) b.geos[i].dispose();
+    }
+    const mat = role === 'body' ? bodyMat : b.mat;
+    template.parts.push({ role, geo: merged, mat });
+    g.add(new THREE.Mesh(merged, mat));
+  }
+  CAR_CACHE.template[style] = template;
+  g.userData.details = details;
+  return g;
+}
+
 export function makeTrafficCar(colors = [0x2f6df6, 0xe8352f, 0xf1c40f, 0xecf0f1, 0x2ecc71], forcedStyle = null) {
   const roll = Math.random();
   const style = forcedStyle || (roll < 0.42 ? 'sedan' : roll < 0.58 ? 'hatch' : roll < 0.76 ? 'suv' : roll < 0.9 ? 'pickup' : 'taxi');
@@ -924,6 +993,24 @@ export function makeTrafficCar(colors = [0x2f6df6, 0xe8352f, 0xf1c40f, 0xecf0f1,
   const bodyMat = carMat('body_' + color, () => new THREE.MeshPhysicalMaterial({
     color, roughness: 0.27, metalness: 0.38, clearcoat: 0.85, clearcoatRoughness: 0.12, envMapIntensity: 1.2,
   }));
+  const cachedTpl = CAR_CACHE.template[style];
+  if (cachedTpl) {
+    const out = new THREE.Group();
+    for (let i = 0; i < cachedTpl.parts.length; i++) {
+      const part = cachedTpl.parts[i];
+      out.add(new THREE.Mesh(part.geo, part.role === 'body' ? bodyMat : part.mat));
+    }
+    for (let i = 0; i < cachedTpl.sprites.length; i++) {
+      const s = cachedTpl.sprites[i];
+      const sp = new THREE.Sprite(s.mat);
+      sp.position.copy(s.pos);
+      sp.scale.copy(s.scale);
+      out.add(sp);
+    }
+    out.userData.carInfo = { ...cachedTpl.carInfo, lights: { ...cachedTpl.carInfo.lights } };
+    out.userData.details = cachedTpl.details;
+    return out;
+  }
   const W = def.W, L = def.L, p = def.prof;
   const body = new THREE.Mesh(geos.body, bodyMat);
   body.position.y = 0.02;
@@ -1065,7 +1152,7 @@ export function makeTrafficCar(colors = [0x2f6df6, 0xe8352f, 0xf1c40f, 0xecf0f1,
     style, halfW: W * 0.5, halfL: L * 0.5, len: L, width: W,
     height: p[4][1], lights: { headY, frontZ, rearZ },
   };
-  return g;
+  return mergeCarTemplate(g, style, geos, bodyMat);
 }
 
 // ------------------------------------------------------------
@@ -1196,11 +1283,12 @@ function dark() { return mat(0x181b22, { roughness: 0.7 }); }
 // ------------------------------------------------------------
 //  Monedas coleccionables de la ruta (oro del barrio)
 // ------------------------------------------------------------
-let _coinGeo = null, _coinMats = null;
-function coinFaceTexture() {
+let _coinGeo = null, _coinMat = null;
+function coinAtlasTexture() {
   const c = document.createElement('canvas');
-  c.width = c.height = 64;
+  c.width = 128; c.height = 64;
   const ctx = c.getContext('2d');
+  // Mitad izquierda: cara de la moneda (UV de las tapas).
   const g = ctx.createRadialGradient(28, 24, 3, 32, 32, 32);
   g.addColorStop(0, '#fff7c2');
   g.addColorStop(0.45, '#ffd23f');
@@ -1221,6 +1309,19 @@ function coinFaceTexture() {
     if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
   }
   ctx.closePath(); ctx.fill();
+  // Mitad derecha: canto dorado con estrías (UV del lateral del cilindro).
+  const side = ctx.createLinearGradient(64, 0, 128, 0);
+  side.addColorStop(0, '#a87412');
+  side.addColorStop(0.35, '#ffd94f');
+  side.addColorStop(0.7, '#c98b16');
+  side.addColorStop(1, '#8a5a08');
+  ctx.fillStyle = side;
+  ctx.fillRect(64, 0, 64, 64);
+  ctx.strokeStyle = 'rgba(90,55,6,0.45)';
+  ctx.lineWidth = 2;
+  for (let x = 68; x < 128; x += 8) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 64); ctx.stroke();
+  }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -1229,15 +1330,31 @@ function coinFaceTexture() {
 export function makeCoinMesh() {
   if (!_coinGeo) {
     _coinGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.1, 20);
+    // Un solo material/draw call por moneda: tapas a la mitad izquierda del
+    // atlas y canto dorado a la mitad derecha.
+    const uv = _coinGeo.attributes.uv;
+    const idx = _coinGeo.index;
+    const setGroupUv = (group, isSide) => {
+      if (!idx) return;
+      for (let k = group.start; k < group.start + group.count; k++) {
+        const vi = idx.getX(k);
+        const u = uv.getX(vi);
+        uv.setX(vi, isSide ? 0.5 + u * 0.5 : u * 0.5);
+      }
+    };
+    for (let gi = 0; gi < _coinGeo.groups.length; gi++) {
+      const grp = _coinGeo.groups[gi];
+      setGroupUv(grp, grp.materialIndex === 0);
+    }
+    uv.needsUpdate = true;
+    _coinGeo.clearGroups();
     _coinGeo.rotateX(Math.PI / 2);
-    const faceTex = coinFaceTexture();
-    _coinMats = [
-      new THREE.MeshStandardMaterial({ color: 0xc98b16, roughness: 0.32, metalness: 0.82, emissive: 0x4a2a00, emissiveIntensity: 0.45, envMapIntensity: 1.25 }),
-      new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.26, metalness: 0.72, emissive: 0x6a4200, emissiveIntensity: 0.55, envMapIntensity: 1.35 }),
-      new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.26, metalness: 0.72, emissive: 0x6a4200, emissiveIntensity: 0.55, envMapIntensity: 1.35 }),
-    ];
+    _coinMat = new THREE.MeshStandardMaterial({
+      map: coinAtlasTexture(), roughness: 0.3, metalness: 0.78,
+      emissive: 0x6a4200, emissiveIntensity: 0.5, envMapIntensity: 1.35,
+    });
   }
-  const m = new THREE.Mesh(_coinGeo, _coinMats);
+  const m = new THREE.Mesh(_coinGeo, _coinMat);
   m.castShadow = true;
   m.frustumCulled = false;
   return m;

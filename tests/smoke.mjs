@@ -1372,7 +1372,7 @@ const trafficHit = await p.evaluate(() => {
   g.updateTraffic(0);
   const rotDiff = Math.atan2(Math.sin(onc.group.rotation.y - same.group.rotation.y), Math.cos(onc.group.rotation.y - same.group.rotation.y));
   g.racers.forEach((r, i) => { r.distance = backupDist[i]; });
-  const detailsOk = g.traffic.every((c) => c.group.children.length >= 25 && c.group.userData.carInfo);
+  const detailsOk = g.traffic.every((c) => (c.group.userData.details || 0) >= 25 && c.group.children.length >= 8 && c.group.children.length < 25 && c.group.userData.carInfo);
   const car = g.traffic.find((c) => c.active) || g.traffic[0];
   car.active = true; car.group.visible = true;
   car.distance = pl.distance = 700; car.x = pl.x = 0; car.speed = 18;

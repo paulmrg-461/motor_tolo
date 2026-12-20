@@ -3371,38 +3371,61 @@ export class Game {
     const cx = roadCenter(route, r.distance);
     const yaw = roadYaw(route, r.distance);
     const t = r.crashT || 0;
-    const hop = Math.max(0, Math.sin(Math.min(1, t / 0.4) * Math.PI)) * 0.12;
+    const hop = Math.max(0, Math.sin(Math.min(1, t / 0.4) * Math.PI)) * 0.12 +
+      Math.max(0, Math.sin(Math.min(1, Math.max(0, t - 0.42) / 0.32) * Math.PI)) * 0.035;
     r.group.position.set(cx + r.x, 0.02 + hop, -r.distance);
     r.group.rotation.y = yaw + (r.crashYaw || 0);
     const b = r.bike;
-    b.lean.rotation.z = damp(b.lean.rotation.z, (r.crashSide || 1) * 1.48, 9, dt);
-    b.lean.rotation.x = damp(b.lean.rotation.x, -0.38 + Math.sin(t * 9) * 0.07 * Math.max(0, 1 - t / 1.2), 6, dt);
-    b.lean.position.y = damp(b.lean.position.y, 0.04, 6, dt);
+    // La moto cae de costado con rebote elástico y se acomoda raspando el piso.
+    const wob = Math.sin(t * 12.5) * 0.11 * Math.exp(-t * 4.2);
+    const wobPitch = Math.cos(t * 10.5) * 0.06 * Math.exp(-t * 3.6);
+    b.lean.rotation.z = damp(b.lean.rotation.z, (r.crashSide || 1) * 1.48 + wob, 10, dt);
+    b.lean.rotation.x = damp(b.lean.rotation.x, -0.38 + wobPitch + Math.sin(t * 9) * 0.07 * Math.max(0, 1 - t / 1.2), 7, dt);
+    b.lean.position.y = damp(
+      b.lean.position.y,
+      0.04 + Math.max(0, Math.sin(Math.min(1, t / 0.34) * Math.PI)) * 0.085,
+      9, dt
+    );
     if (b.flame) b.flame.visible = false;
     if (b.headGlow) b.headGlow.material.opacity = 0.38;
     if (b.tailGlow) b.tailGlow.material.opacity = 0.35;
     const spin = (r.crashSpeed || 0) * dt / 0.34;
     b.wheelF.rotation.x -= spin;
     b.wheelR.rotation.x -= spin;
-    // piloto despedido: vuela, rebota y gira
+    // Piloto despedido: vuela con gravedad, rebota, rueda y frena contra el asfalto.
     if (r.crashRiderDetached && r.riderMount) {
       const rm = r.riderMount;
       r.crashRiderVel.y -= 13 * dt;
       rm.position.addScaledVector(r.crashRiderVel, dt);
       const groundY = 0.17;
       if (rm.position.y <= groundY && r.crashRiderVel.y < 0) {
+        const impact = -r.crashRiderVel.y;
         rm.position.y = groundY;
-        r.crashRiderVel.y *= -0.32;
-        r.crashRiderVel.x *= 0.68;
-        r.crashRiderVel.z *= 0.68;
-        r.crashRiderSpin.multiplyScalar(0.7);
-        if (Math.abs(r.crashRiderVel.y) < 0.85) r.crashRiderVel.y = 0;
+        if (impact > 2.4) {
+          r.crashRiderVel.y = impact * 0.33;
+          r.crashRiderVel.x *= 0.78;
+          r.crashRiderVel.z *= 0.78;
+          r.crashRiderSpin.multiplyScalar(0.76);
+          if (impact > 3.4) {
+            const gx = r.group.position.x + rm.position.x;
+            const gz = r.group.position.z + rm.position.z;
+            this.fx.skidSmoke(fxPos(gx, 0.06, gz));
+            this.fx.sparks(fxPos(gx, 0.12, gz), 0xffd23f, 3, 4);
+          }
+        } else {
+          r.crashRiderVel.y = 0;
+          // fricción de rodadura: el cuerpo sigue deslizando y frena de a poco
+          const fr = Math.exp(-5.2 * dt);
+          r.crashRiderVel.x *= fr;
+          r.crashRiderVel.z *= fr;
+          r.crashRiderSpin.x *= fr;
+          r.crashRiderSpin.y *= fr;
+          r.crashRiderSpin.z *= Math.exp(-3.6 * dt);
+        }
       }
-      if (rm.position.y <= groundY + 0.003) {
-        r.crashRiderSpin.x = damp(r.crashRiderSpin.x, 0, 3, dt);
-        r.crashRiderSpin.y = damp(r.crashRiderSpin.y, 0, 3, dt);
-        r.crashRiderSpin.z = damp(r.crashRiderSpin.z, 0, 3, dt);
-      }
+      const airFr = Math.exp(-0.25 * dt);
+      r.crashRiderVel.x *= airFr;
+      r.crashRiderVel.z *= airFr;
       rm.rotation.x += r.crashRiderSpin.x * dt;
       rm.rotation.y += r.crashRiderSpin.y * dt;
       rm.rotation.z += r.crashRiderSpin.z * dt;

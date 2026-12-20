@@ -180,6 +180,7 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   ven el estado interpolado. Los clientes reemplazan rivales IA con su piloto
   elegido. En Windows/Linux funciona en la misma red; en Android requiere activar
   **Internet Access = Require** en Player Settings.
+- **Golpes y caídas con física**: reacción de moto y piloto con resortes amortiguados (roll/yaw/pitch, twist/lift del piloto), y al desmontar el piloto sale despedido con gravedad, giro, rebotes con pérdida de energía, fricción de rodadura, polvo en los impactos y rebote lateral de la moto, volviendo a la moto al reaparecer.
 - **Motos GLB** en `Assets/Resources/Models/bike_*.bytes` (chopper_yellow,
   cruiser_blue, naked_blue, sport_futuristic, sport_red), cargadas por
   `Utilities/GlbModel.cs` sin paquetes externos.
