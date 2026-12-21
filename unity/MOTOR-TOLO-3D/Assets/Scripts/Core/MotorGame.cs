@@ -1416,6 +1416,9 @@ namespace MotorTolo
             r.combo = 0f;
             r.comboTimer = 0f;
             r.furyTimer = 0f;
+            r.slipstream = false;
+            r.slipTime = 0f;
+            r.hondaTimer = 0f;
             r.speed = 0f;
             r.steer = 0f;
             r.lean = 0f;
@@ -2472,6 +2475,7 @@ namespace MotorTolo
                 r.stunTimer = Mathf.Max(0f, r.stunTimer - dt);
                 r.potholeCd = Mathf.Max(0f, r.potholeCd - dt);
                 r.stagger = Mathf.Max(0f, r.stagger - dt * 0.1f);
+                r.hondaTimer = Mathf.Max(0f, r.hondaTimer - dt);
                 if (r.attackAnim > 0f) r.attackAnim = Mathf.Max(0f, r.attackAnim - dt);
                 UpdateHitPhysics(r, dt);
                 if (r.crashed)
@@ -2520,6 +2524,7 @@ namespace MotorTolo
                 }
             }
             if (state != "race") return;
+            UpdateSlipstream(dt);
 
             // Efectos de estela de nitro y derrape (solo jugadores locales)
             if (fx != null)
@@ -2655,6 +2660,7 @@ namespace MotorTolo
             bool stunned = r.stunTimer > 0f;
             float statusMul = Mathf.Max(0.3f, (stunned ? 0.5f : 1f) * (r.slowTimer > 0f ? 0.66f : 1f) * (reeling ? 0.86f : 1f));
             bool fury = r.isPlayer && furyTimer > 0f;
+            bool honda = r.isLocal && r.hondaTimer > 0f;
 
             bool drifting = c.brake > 0.1f && Mathf.Abs(c.steer) > 0.35f && r.speed > 18f && !stunned && !reeling && !r.airborne;
             r.drifting = drifting;
@@ -2684,7 +2690,7 @@ namespace MotorTolo
                 r.driftTime = 0f;
             }
 
-            float capSpeed = targetMax * statusMul * (fury ? 1.06f : 1f);
+            float capSpeed = targetMax * statusMul * (fury ? 1.06f : 1f) * (honda ? 1.085f : 1f);
             float maxSpeed = capSpeed * (r.boosting ? r.boostMul : 1f);
             if (r.padTurbo > 0f) r.padTurbo = Mathf.Max(0f, r.padTurbo - dt);
             bool boostInput = c.nitroHeld || r.padTurbo > 0f;
@@ -2705,7 +2711,7 @@ namespace MotorTolo
             else
             {
                 r.boosting = false;
-                float regen = 7.5f * (r.isLocal ? r.boostRegenMul : 1f) + (fury ? 9f : 0f);
+                float regen = 7.5f * (r.isLocal ? r.boostRegenMul : 1f) + (fury ? 9f : 0f) + (r.slipstream ? 5f : 0f);
                 r.boost = Mathf.Min(100f, r.boost + regen * dt);
             }
             maxSpeed = capSpeed * (r.boosting ? r.boostMul : 1f);
@@ -2716,7 +2722,7 @@ namespace MotorTolo
             }
             else if (c.throttle > 0.1f && c.brake <= 0.1f && !stunned)
             {
-                float acc = (r.boosting ? 26f : r.accel) * statusMul;
+                float acc = (r.boosting ? 26f : r.accel) * statusMul * (honda ? 1.24f : 1f);
                 r.speed += acc * Mathf.Max(0.06f, 1f - (r.speed / Mathf.Max(1f, maxSpeed)) * 0.88f) * dt;
             }
             else if (stunned)
@@ -3378,6 +3384,53 @@ namespace MotorTolo
                         DamageRacer(a, 3f, b, null, dir >= 0f ? -1 : 1, false);
                         if (state != "race") return;
                     }
+                }
+            }
+        }
+
+        private void UpdateSlipstream(float dt)
+        {
+            for (int i = 0; i < localPlayers.Count; i++)
+            {
+                MotorRacer r = localPlayers[i];
+                if (r == null) continue;
+                if (r.crashed || r.finished || r.dead || r.eliminated)
+                {
+                    r.slipstream = false;
+                    r.slipTime = 0f;
+                    continue;
+                }
+                bool drafting = false, nearAhead = false;
+                if (r.speed > 8f && !r.airborne && r.stunTimer <= 0f)
+                {
+                    for (int j = 0; j < racers.Count; j++)
+                    {
+                        MotorRacer o = racers[j];
+                        if (o == null || o == r || o.crashed || o.finished || o.dead || o.eliminated) continue;
+                        float gap = o.distance - r.distance;
+                        if (gap > 1f && gap < 11f && Mathf.Abs(o.x - r.x) < 1.8f) drafting = true;
+                        if (gap > -2f && gap < 18f) nearAhead = true;
+                    }
+                }
+                if (drafting)
+                {
+                    r.slipstream = true;
+                    r.slipTime += dt;
+                }
+                else
+                {
+                    if (r.slipstream && r.slipTime >= 0.6f && r.hondaTimer <= 0f && nearAhead && r.speed > 14f)
+                    {
+                        r.hondaTimer = 1.9f;
+                        if (r.isPlayer)
+                        {
+                            ShowToast("💨 ¡HONDA! +8.5% VELOCIDAD", "pickup");
+                            audio.Play("nitro");
+                            AddCameraTrauma(0.16f);
+                        }
+                    }
+                    r.slipstream = false;
+                    r.slipTime = 0f;
                 }
             }
         }

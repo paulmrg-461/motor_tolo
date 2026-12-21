@@ -197,6 +197,13 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   letrero) con velocidades propias.
 - **Pintura de moto**: 9 paletas de color+acento (más AUTO) con botones ◀ ▶
   en la ficha del piloto, aplicadas a la moto y persistidas en el guardado.
+- **Rebufo y honda (paridad web)**: `MotorGame.UpdateSlipstream` detecta
+  rivales a 1–11 m delante y en el mismo carril para dar **REBUFO**
+  (`MotorRacer.slipstream`, +5 de recarga de nitro por segundo y aviso en HUD);
+  tras aguantarlo ≥0,6 s y salir del rebufo con otro rival cerca se dispara
+  **HONDA** durante 1,9 s (+8,5 % de velocidad máxima y +24 % de aceleración,
+  aviso `💨 ¡HONDA!` y sacudida de cámara). En pantalla dividida cada jugador
+  local tiene su propio estado de rebufo/honda y el HUD lo muestra por jugador.
 - **Barrio 3D interactivo**: mapa urbano procedural de los 8 barrios con torres,
   árboles, río, montañas, lluvia/neón y etiquetas 3D; cámara orbital (girar/zoom)
   y modo caminata en primera persona (WASD/Q-E/Shift), selección de ruta y botón

@@ -118,39 +118,33 @@ function tuneMaterial(m) {
   }
 }
 
-// Fusiona las piezas opacas sin textura que no se pintan dinámicamente en
-// pocas mallas con colores por vértice (agrupadas por rugosidad/metalness).
-// Así una moto GLB pasa de ~15-20 draws a 2-5 manteniendo pintura y brillos.
+// Fusiona TODAS las piezas opacas sin textura de la moto GLB en una sola
+// malla con atributos por vértice (color base, rugosidad, metalness y pieza:
+// 0=opaca, 1=pintura, 2=acento). La pintura/acento se resuelven en el shader
+// con uniforms por instancia, así paintBike sigue funcionando sin partir la
+// malla. Las piezas con textura/transparencia/emisión se conservan aparte.
 function mergeBikeOpaque(scene, mats, def) {
   if (def.tint) return;
-  const keep = new Set();
-  const keepNames = new Set([...(def.paint || []), ...(def.accent || [])]);
-  if (keepNames.size) for (const m of mats.keys()) if (keepNames.has(m.name)) keep.add(m);
+  const paintNames = new Set(def.paint || []);
+  const accentNames = new Set(def.accent || []);
+  const mergeable = [];
   scene.updateMatrixWorld(true);
   const inv = scene.matrixWorld.clone().invert();
-  const buckets = new Map();
   scene.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material)) return;
     const m = o.material;
     if (!m || !m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) return;
-    if (m.transparent || m.map || m.alphaTest > 0 || m.opacity < 1 || keep.has(m)) return;
+    if (m.transparent || m.map || m.alphaTest > 0 || m.opacity < 1) return;
     if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.001) return;
+    if (m.side !== THREE.FrontSide || m.flatShading) return;
     const geo = o.geometry;
     if (!geo?.attributes?.position) return;
     if (geo.morphAttributes && Object.keys(geo.morphAttributes).length) return;
-    const metal = (m.metalness ?? 0) >= 0.45;
-    const key = `${metal ? 'metal' : 'matte'}|${m.side}|${m.flatShading ? 1 : 0}`;
-    let b = buckets.get(key);
-    if (!b) buckets.set(key, b = {
-      r: metal ? 0.32 : 0.68, mt: metal ? 0.78 : 0.12, e: metal ? 1.2 : 0.85,
-      side: m.side, flat: !!m.flatShading, list: [],
-    });
-    b.list.push(o);
+    mergeable.push(o);
   });
-  for (const b of buckets.values()) {
-    if (b.list.length < 2) continue;
+  if (mergeable.length >= 2) {
     const geos = [];
-    for (const o of b.list) {
+    for (const o of mergeable) {
       const src = o.geometry;
       const g = src.index ? src.toNonIndexed() : src.clone();
       const mat4 = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
@@ -160,34 +154,48 @@ function mergeBikeOpaque(scene, mats, def) {
       }
       if (!g.attributes.normal) g.computeVertexNormals();
       const n = g.attributes.position.count;
+      const m = o.material;
+      const part = paintNames.has(m.name) ? 1 : accentNames.has(m.name) ? 2 : 0;
       const col = new Float32Array(n * 3);
-      const c = o.material.color || new THREE.Color(0xffffff);
+      const c = m.color || new THREE.Color(0xffffff);
+      const cr = part ? 1 : c.r, cg = part ? 1 : c.g, cb = part ? 1 : c.b;
       for (let i = 0; i < n; i++) {
-        col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+        col[i * 3] = cr; col[i * 3 + 1] = cg; col[i * 3 + 2] = cb;
       }
+      const aPart = new Float32Array(n);
+      const aRough = new Float32Array(n);
+      const aMetal = new Float32Array(n);
+      const rough = m.roughness ?? 0.5, metal = m.metalness ?? 0.3;
+      for (let i = 0; i < n; i++) { aPart[i] = part; aRough[i] = rough; aMetal[i] = metal; }
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.setAttribute('aPart', new THREE.BufferAttribute(aPart, 1));
+      g.setAttribute('aRough', new THREE.BufferAttribute(aRough, 1));
+      g.setAttribute('aMetal', new THREE.BufferAttribute(aMetal, 1));
       g.morphAttributes = {};
       geos.push(g);
     }
-    const merged = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
-    if (!merged) { for (const g of geos) g.dispose(); continue; }
-    for (const g of geos) if (g !== merged) g.dispose();
-    merged.computeBoundingSphere();
-    const mat = new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: b.r, metalness: b.mt,
-      envMapIntensity: b.e, side: b.side ?? THREE.FrontSide, flatShading: b.flat,
-    });
-    const mesh = new THREE.Mesh(merged, mat);
-    mesh.name = 'BikeOpaque';
-    mesh.frustumCulled = false;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    for (const o of b.list) o.parent?.remove(o);
-    scene.add(mesh);
+    const merged = mergeGeometries(geos, false);
+    if (merged) {
+      for (const g of geos) if (g !== merged) g.dispose();
+      merged.computeBoundingSphere();
+      const mat = new THREE.MeshStandardMaterial({
+        vertexColors: true, roughness: 1, metalness: 1, envMapIntensity: 1.0,
+      });
+      mat.userData.bikeMerged = true;
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.name = 'BikeMerged';
+      mesh.frustumCulled = false;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      for (const o of mergeable) o.parent?.remove(o);
+      scene.add(mesh);
+    } else {
+      for (const g of geos) g.dispose();
+    }
   }
 
-  // Piezas que comparten material dinámico (pintura, acento o texturas):
-  // se fusionan por material conservándolo para que paintBike siga aplicando.
+  // Piezas que comparten material (texturas/transparentes): se fusionan por
+  // material conservándolo para que paintBike siga aplicando.
   const shared = new Map();
   scene.updateMatrixWorld(true);
   scene.traverse((o) => {
@@ -231,6 +239,36 @@ function mergeBikeOpaque(scene, mats, def) {
     for (const o of b.list) o.parent?.remove(o);
     scene.add(mesh);
   }
+}
+
+function setupMergedBikeMaterial(mat) {
+  mat.onBeforeCompile = (shader) => {
+    const bp = mat.userData.bikePaint;
+    shader.uniforms.uPaintColor = { value: bp.paint };
+    shader.uniforms.uAccentColor = { value: bp.accent };
+    shader.vertexShader = 'attribute float aPart;\nattribute float aRough;\nattribute float aMetal;\nvarying float vPart;\nvarying float vRough;\nvarying float vMetal;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n\tvPart = aPart;\n\tvRough = aRough;\n\tvMetal = aMetal;'
+      );
+    shader.fragmentShader = 'uniform vec3 uPaintColor;\nuniform vec3 uAccentColor;\nvarying float vPart;\nvarying float vRough;\nvarying float vMetal;\n' +
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          '#include <color_fragment>\n\tif (vPart > 0.5) { diffuseColor.rgb = vPart < 1.5 ? uPaintColor : uAccentColor; }'
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\n\troughnessFactor = vRough;'
+        )
+        .replace(
+          '#include <metalnessmap_fragment>',
+          '#include <metalnessmap_fragment>\n\tmetalnessFactor = vMetal;'
+        );
+  };
+  mat.customProgramCacheKey = () => 'toloBikeMerged';
+  mat.needsUpdate = true;
+  return mat;
 }
 
 async function loadOne(id, def) {
@@ -360,12 +398,41 @@ export function createBikeInstance(modelId, color = 0xe8352f, accent = 0xffd23f)
   if (!tpl) return null;
   const def = tpl.def;
   const root = tpl.scene.clone(true);
+  let mergedSource = null, meshCount = 0;
   root.traverse((o) => {
     if (!o.isMesh) return;
+    meshCount++;
     o.frustumCulled = false;
     o.castShadow = true;
     o.receiveShadow = true;
+    if (o.material && o.material.userData?.bikeMerged) mergedSource = o;
   });
+  const gx0 = def.grips.x, gy0 = def.grips.y, gz0 = def.grips.z;
+  const sharedFit = {
+    seatY: def.seat.y,
+    seatZ: def.seat.z,
+    grips: {
+      left: new THREE.Vector3(-gx0, gy0, gz0),
+      right: new THREE.Vector3(gx0, gy0, gz0),
+    },
+  };
+  if (mergedSource && meshCount === 1) {
+    const m = mergedSource.material.clone();
+    m.color.setRGB(1, 1, 1);
+    m.userData = {
+      bikeMerged: true,
+      bikePaint: { paint: new THREE.Color(color), accent: new THREE.Color(accent) },
+    };
+    setupMergedBikeMaterial(m);
+    mergedSource.material = m;
+    const paintProxy = new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.3 });
+    const accentProxy = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.34, metalness: 0.4 });
+    return {
+      root, modelId: tpl.id, def,
+      paintMats: [paintProxy], accentMats: [accentProxy],
+      bodyMat: paintProxy, accentMat: accentProxy, mergedMat: m, fit: sharedFit,
+    };
+  }
 
   const paintOrigs = matList(tpl, def.paint);
   const accentOrigs = matList(tpl, def.accent);

@@ -118,6 +118,9 @@ namespace MotorTolo
         public float combo;
         public float comboTimer;
         public float furyTimer;
+        public bool slipstream;
+        public float slipTime;
+        public float hondaTimer;
         public int finalPlace;
 
         // IA

@@ -394,7 +394,7 @@ export function makeBike(cfg, opts = {}) {
     underglow,
     lean, wheelF, wheelR, flame,
     bodyMat: inst.bodyMat, accentMat: inst.accentMat,
-    paintMats: inst.paintMats, accentMats: inst.accentMats,
+    paintMats: inst.paintMats, accentMats: inst.accentMats, mergedMat: inst.mergedMat || null,
     style, shadow, long: 1, headlight: null, headGlow, tailGlow, beam, lightPool,
     modelId: inst.modelId, fit: inst.fit, topY: 1.32, rearZ: def.tail.z,
   };
@@ -414,6 +414,9 @@ export function paintBike(bikeRoot, color, accent) {
   for (const m of accents) if (m) m.color.set(accent);
   if (b.bodyMat) b.bodyMat.color.set(color);
   if (b.accentMat) b.accentMat.color.set(accent);
+  // Moto fusionada en una sola malla: pintura/acento por uniforms del shader.
+  const bp = b.mergedMat?.userData?.bikePaint;
+  if (bp) { bp.paint.set(color); bp.accent.set(accent); }
 }
 
 // ------------------------------------------------------------
@@ -793,36 +796,49 @@ export function makeWeaponModel(type) {
   return g.clone(true);
 }
 
-let _pickupRingGeo = null, _pickupBeamGeo = null, _pickupRingMat = null, _pickupBeamMat = null;
+let _pickupFxGeo = null, _pickupFxMat = null;
 
-function ensurePickupFxAssets() {
-  if (_pickupRingGeo) return;
-  _pickupRingGeo = new THREE.RingGeometry(0.55, 0.78, 22);
-  _pickupBeamGeo = new THREE.CylinderGeometry(0.22, 0.55, 2.6, 12, 1, true);
-  _pickupRingMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
-  _pickupRingMat.forceSinglePass = true;
-  _pickupBeamMat = new THREE.MeshBasicMaterial({ color: 0xffe98a, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
-  _pickupBeamMat.forceSinglePass = true;
+function paintGeoVertexColor(geo, color, alpha) {
+  const n = geo.attributes.position.count;
+  const col = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    col[i * 4] = color.r; col[i * 4 + 1] = color.g; col[i * 4 + 2] = color.b; col[i * 4 + 3] = alpha;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  return geo;
 }
 
-// Anillos y haces de todos los pickups en dos lotes instanciados (2 draws).
+function ensurePickupFxAssets() {
+  if (_pickupFxGeo) return;
+  // Anillo + haz fusionados en una sola geometría (transformaciones incluidas);
+  // el color/alfa por vértice conserva el brillo del anillo y la transparencia del haz.
+  const ring = new THREE.RingGeometry(0.55, 0.78, 22).toNonIndexed();
+  ring.rotateX(-Math.PI / 2);
+  ring.translate(0, 0.04, 0);
+  paintGeoVertexColor(ring, new THREE.Color(0xffd23f), 0.72);
+  const beam = new THREE.CylinderGeometry(0.22, 0.55, 2.6, 12, 1, true).toNonIndexed();
+  beam.translate(0, 1.35, 0);
+  paintGeoVertexColor(beam, new THREE.Color(0xffe98a), 0.12);
+  _pickupFxGeo = mergeGeometries([ring, beam], false);
+  ring.dispose(); beam.dispose();
+  _pickupFxMat = new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, opacity: 1, side: THREE.DoubleSide, depthWrite: false,
+  });
+  _pickupFxMat.forceSinglePass = true;
+}
+
+// Anillos y haces de todos los pickups en un solo lote instanciado (1 draw).
 export function makePickupFxBatch(maxCount) {
   ensurePickupFxAssets();
   const root = new THREE.Group();
   root.name = 'pickupFx';
-  const ring = new THREE.InstancedMesh(_pickupRingGeo, _pickupRingMat, Math.max(1, maxCount));
-  const beam = new THREE.InstancedMesh(_pickupBeamGeo, _pickupBeamMat, Math.max(1, maxCount));
-  ring.frustumCulled = false;
-  beam.frustumCulled = false;
-  ring.castShadow = false;
-  beam.castShadow = false;
-  ring.count = 0;
-  beam.count = 0;
-  ring.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  beam.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  root.add(ring, beam);
-  root.userData.ring = ring;
-  root.userData.beam = beam;
+  const fx = new THREE.InstancedMesh(_pickupFxGeo, _pickupFxMat, Math.max(1, maxCount));
+  fx.frustumCulled = false;
+  fx.castShadow = false;
+  fx.count = 0;
+  fx.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  root.add(fx);
+  root.userData.fx = fx;
   return root;
 }
 

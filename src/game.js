@@ -1124,9 +1124,8 @@ export class Game {
   clearPickups() {
     if (this.pickupFx) {
       if (this.pickupFx.parent) this.pickupFx.parent.remove(this.pickupFx);
-      const ring = this.pickupFx.userData.ring, beam = this.pickupFx.userData.beam;
-      ring?.dispose?.();
-      beam?.dispose?.();
+      const fx = this.pickupFx.userData.fx;
+      fx?.dispose?.();
       this.pickupFx = null;
     }
     for (const p of this.pickups) {
@@ -1138,31 +1137,24 @@ export class Game {
   syncPickupFx() {
     const fx = this.pickupFx;
     if (!fx) return;
-    const ring = fx.userData.ring, beam = fx.userData.beam;
-    if (!ring || !beam) return;
+    const inst = fx.userData.fx;
+    if (!inst) return;
     const dummy = this._pickupDummy || (this._pickupDummy = new THREE.Object3D());
     let idx = 0;
-    const max = ring.instanceMatrix.count;
+    const max = inst.instanceMatrix.count;
     for (let i = 0; i < this.pickups.length; i++) {
       const p = this.pickups[i];
       const mesh = p.mesh;
       if (!mesh || !mesh.parent || !mesh.visible || idx >= max) continue;
-      const pos = mesh.position;
-      dummy.position.set(pos.x, pos.y + 0.04, pos.z);
-      dummy.rotation.set(-Math.PI / 2, 0, 0);
+      dummy.position.copy(mesh.position);
+      dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
-      ring.setMatrixAt(idx, dummy.matrix);
-      dummy.position.set(pos.x, pos.y + 1.35, pos.z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.updateMatrix();
-      beam.setMatrixAt(idx, dummy.matrix);
+      inst.setMatrixAt(idx, dummy.matrix);
       idx++;
     }
-    ring.count = idx;
-    beam.count = idx;
-    ring.instanceMatrix.needsUpdate = true;
-    beam.instanceMatrix.needsUpdate = true;
+    inst.count = idx;
+    inst.instanceMatrix.needsUpdate = true;
   }
 
   spawnPickups() {

@@ -62,7 +62,7 @@ namespace MotorTolo
         private string lastState = "";
         private string cName = "", cRoute = "", cTime = "", cPos = "", cMode = "", cCoins = "";
         private string cHpText = "", cNitroText = "", cWeapon = "", cFooter = "", cProgLabel = "";
-        private string cSpeed = "", cSpeedUnit = "", cFuryText = "", cComboText = "", cNemesis = "";
+        private string cSpeed = "", cSpeedUnit = "", cFuryText = "", cComboText = "", cNemesis = "", cSlip = "";
         private readonly string[] cChal = new string[3];
         private int cChalCount;
         private float cHpRatio = 1f, cShieldRatio, cNitroRatio = 1f, cProg;
@@ -395,7 +395,8 @@ namespace MotorTolo
                 WeaponInfo wi = null;
                 if (lp.weapon != "fists") WeaponInfoFor(lp.weapon, out wi);
                 sWeapon[i] = wi != null ? wi.icon + " " + wi.name + (lp.uses >= 0 ? " x" + lp.uses : "") : "👊 PUÑOS";
-                sFooter[i] = "VEL " + Mathf.RoundToInt(lp.speed * 3.6f) + " KM/H · " + (lp.distance / 1000f).ToString("0.00") + " KM";
+                string slipTag = lp.hondaTimer > 0f ? " · 💨 HONDA" : lp.slipstream ? " · 🌬️ REBUFO" : "";
+                sFooter[i] = "VEL " + Mathf.RoundToInt(lp.speed * 3.6f) + " KM/H · " + (lp.distance / 1000f).ToString("0.00") + " KM" + slipTag;
                 sHpText[i] = "VIDA " + lp.hp + "/" + lp.maxHp;
                 sProg[i] = g.f4Progress(lp.distance);
             }
@@ -434,6 +435,7 @@ namespace MotorTolo
             cFuryText = "🔥 FURIA " + g.furyTimer.ToString("0.0") + "s";
             cShowCombo = !cShowFury && g.combo >= 2f;
             cComboText = "x" + ((int)g.combo) + " RACHA CALLEJERA";
+            cSlip = p.hondaTimer > 0f ? "💨 ¡HONDA!" : p.slipstream ? "🌬️ REBUFO " + p.slipTime.ToString("0.0") + "s" : "";
         }
 
         private void OnGUI()
@@ -780,6 +782,7 @@ namespace MotorTolo
             L(new Rect(1640f, 976f, 246f, 30f), cSpeedUnit, lHudRightBig);
             Fill(new Rect(1586f, 1018f, 296f, 14f), new Color(0.12f, 0.14f, 0.2f, 1f));
             Fill(new Rect(1586f, 1018f, 296f * cNitroRatio, 14f), cBoosting ? new Color(0.45f, 0.95f, 1f, 1f) : new Color(0.3f, 0.7f, 0.98f, 1f));
+            if (!string.IsNullOrEmpty(cSlip)) L(new Rect(1566f, 836f, 336f, 24f), cSlip, lCyan);
         }
 
         private void DrawSplitHud(MotorGame g, MotorRacer p, int idx, int count)

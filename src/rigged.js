@@ -630,6 +630,12 @@ function mergedKitGeometry(kitGeos, cfg, sleeveless, extra = null) {
   }
   const merged = mergeGeometries(parts, false);
   if (!merged) return null;
+  if (!merged.index) {
+    const vc = merged.attributes.position.count;
+    const idx = vc > 65535 ? new Uint32Array(vc) : new Uint16Array(vc);
+    for (let i = 0; i < vc; i++) idx[i] = i;
+    merged.setIndex(new THREE.BufferAttribute(idx, 1));
+  }
   merged.userData.sharedKitMerge = true;
   _kitMergeCache.set(cacheKey, merged);
   return merged;
@@ -691,14 +697,12 @@ function getFaceAtlas(skinMap, hairMap, eyeMap, hairMaxU) {
   const pad = Math.max(4, Math.round(W / 128));
   const aw = W * 2;
   const compactTile = Math.min(Math.round(W / 8), Math.round(H / 6));
-  let ah = H, ex0 = 0, ey0 = 0, tileW = 0, tileH = 0;
-  // El pelo ocupa la mitad derecha y solo usa u<=hairMaxU; los ojos (2 copias
-  // repetidas para el wrap U) entran en su margen libre. Respaldo: 2W x 2H.
+  let ah = H, ex0 = 0, ey0 = 0, tileW = 0, tileH = 0, compact = false;
   const localX = W - compactTile * 2 - pad;
   if (hairMaxU * W <= localX - pad && compactTile >= 16) {
     tileW = compactTile;
     tileH = Math.round(tileW * eyeAspect);
-    if (tileH <= H - pad * 2) { ex0 = W + localX; ey0 = pad; }
+    if (tileH <= H - pad * 2) { ex0 = W + localX; ey0 = pad; compact = true; }
     else tileW = 0;
   }
   if (!tileW) {
@@ -709,6 +713,15 @@ function getFaceAtlas(skinMap, hairMap, eyeMap, hairMaxU) {
     ex0 = pad;
     ey0 = H + pad;
   }
+  let wx, wy, ww, wh, whiteOk = false;
+  if (compact) {
+    wx = W + Math.floor(W * 0.72); wy = Math.floor(H * 0.74);
+    ww = Math.floor(W * 0.24); wh = Math.floor(H * 0.24);
+    whiteOk = hairMaxU * W <= wx - pad && wy >= ey0 + tileH + pad && wx + ww <= aw && wy + wh <= H;
+  } else {
+    wx = W + pad; wy = H + pad; ww = W - pad * 2; wh = H - pad * 2;
+    whiteOk = true;
+  }
   const canvas = document.createElement('canvas');
   canvas.width = aw; canvas.height = ah;
   const ctx = canvas.getContext('2d');
@@ -717,17 +730,19 @@ function getFaceAtlas(skinMap, hairMap, eyeMap, hairMaxU) {
   ctx.drawImage(hairImg, W, 0, W, H);
   ctx.drawImage(eyeImg, ex0, ey0, tileW, tileH);
   ctx.drawImage(eyeImg, ex0 + tileW, ey0, tileW, tileH);
+  if (whiteOk) { ctx.fillStyle = '#ffffff'; ctx.fillRect(wx, wy, ww, wh); }
   const tex = new THREE.CanvasTexture(canvas);
   tex.flipY = false;
   tex.colorSpace = hairMap.colorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.minFilter = hairMap.minFilter;
+  tex.minFilter = THREE.LinearFilter;
   tex.magFilter = hairMap.magFilter;
+  tex.generateMipmaps = false;
   tex.anisotropy = Math.max(hairMap.anisotropy || 1, eyeMap.anisotropy || 1, skinMap.anisotropy || 1);
   tex.userData.sharedAtlas = true;
   tex.needsUpdate = true;
-  const layout = { tex, aw, ah, W, H, ex0, ey0, tileW, tileH };
+  const layout = { tex, aw, ah, W, H, ex0, ey0, tileW, tileH, whiteU: whiteOk ? (wx + ww * 0.5) / aw : -1, whiteV: whiteOk ? (wy + wh * 0.5) / ah : -1 };
   _faceAtlasCache.set(key, layout);
   return layout;
 }
@@ -780,7 +795,7 @@ function packSkinnedPart(mesh, uvRemap, plainColor = false) {
 
 // Cuerpo + ojos + cejas/pelo/barba en una sola SkinnedMesh con atlas piel+pelo+ojos
 // (piel y pelo ocupan mitades de la textura; los ojos van en el margen libre).
-function mergedFaceGeometry(bodyMesh, hairMesh, eyeMesh) {
+function mergedFaceGeometry(bodyMesh, hairMesh, eyeMesh, kitMesh = null) {
   const skinGeo = bodyMesh.geometry, hairGeo = hairMesh.geometry, eyeGeo = eyeMesh.geometry;
   const skinMap = bodyMesh.material?.map, hairMap = hairMesh.material?.map, eyeMap = eyeMesh.material?.map;
   if (!skinMap || !hairMap || !eyeMap || !skinGeo?.index || !hairGeo?.index || !eyeGeo?.index) return null;
@@ -811,10 +826,16 @@ function mergedFaceGeometry(bodyMesh, hairMesh, eyeMesh) {
     skinPart?.dispose?.(); hairPart?.dispose?.(); eyePart?.dispose?.();
     return null;
   }
-  const merged = mergeGeometries([skinPart, hairPart, eyePart], false);
+  const parts = [skinPart, hairPart, eyePart];
+  let kitIncluded = false;
+  if (kitMesh && atlas.whiteU >= 0 && kitMesh.geometry?.attributes?.position && kitMesh.geometry.index) {
+    const kitPart = packSkinnedPart(kitMesh, () => [atlas.whiteU, atlas.whiteV]);
+    if (kitPart) { parts.push(kitPart); kitIncluded = true; }
+  }
+  const merged = mergeGeometries(parts, false);
   if (!merged) return null;
   merged.computeBoundingSphere();
-  return { geo: merged, atlas };
+  return { geo: merged, atlas, kitIncluded };
 }
 
 export function makeRiggedCharacter(cfg, teamId, opts = {}) {
@@ -943,36 +964,8 @@ export function makeRiggedCharacter(cfg, teamId, opts = {}) {
         o.parent?.remove(o);
       }
     }
-    // cuerpo + ojos + pelo/cejas en una sola SkinnedMesh (atlas piel+pelo+ojos)
     const bodyParent = body.parent;
     const eyeMesh = root.getObjectByName('Eyes');
-    if (finalHairMesh && eyeMesh && eyeMesh.isSkinnedMesh && finalHairMesh.isSkinnedMesh) {
-      const face = mergedFaceGeometry(body, finalHairMesh, eyeMesh);
-      if (face) {
-        const faceMat = new THREE.MeshStandardMaterial({
-          map: face.atlas.tex, vertexColors: true, color: 0xffffff,
-          roughness: 0.66, metalness: 0,
-          side: body.material?.side ?? finalHairMesh.material?.side ?? THREE.DoubleSide,
-        });
-        const faceMesh = new THREE.SkinnedMesh(face.geo, faceMat);
-        faceMesh.name = 'BodyFace_all';
-        faceMesh.castShadow = true;
-        faceMesh.receiveShadow = false;
-        faceMesh.frustumCulled = false;
-        faceMesh.bind(body.skeleton, body.bindMatrix);
-        faceMesh.bindMode = body.bindMode || 'attached';
-        faceMesh.position.copy(body.position);
-        faceMesh.quaternion.copy(body.quaternion);
-        faceMesh.scale.copy(body.scale);
-        const faceParent = finalHairMesh.parent || bodyParent;
-        finalHairMesh.parent?.remove(finalHairMesh);
-        eyeMesh.parent?.remove(eyeMesh);
-        body.userData = body.userData || {};
-        body.userData.armParent = bodyParent;
-        bodyParent?.remove(body);
-        faceParent.add(faceMesh);
-      }
-    }
     let customHairGeo = null, customHairExtra = null;
     if (customHairStyle) {
       customHairGeo = makeCustomHairGeo(body, customHairStyle);
@@ -998,7 +991,44 @@ export function makeRiggedCharacter(cfg, teamId, opts = {}) {
       });
       buildCustomHair(body, customHairStyle, customMat);
     }
-    if (mergedKit) {
+    // cuerpo + ojos + pelo/cejas (+ ropa en la celda blanca del atlas) en una
+    // sola SkinnedMesh; si no, BodyFace_all + Kit_all separadas como respaldo.
+    let combinedKit = false;
+    if (finalHairMesh && eyeMesh && eyeMesh.isSkinnedMesh && finalHairMesh.isSkinnedMesh) {
+      const kitProxy = mergedKit ? { geometry: mergedKit, material: { color: { r: 1, g: 1, b: 1, a: 1 } } } : null;
+      const face = mergedFaceGeometry(body, finalHairMesh, eyeMesh, kitProxy);
+      if (face) {
+        const faceMat = new THREE.MeshStandardMaterial({
+          map: face.atlas.tex, vertexColors: true, color: 0xffffff,
+          roughness: face.kitIncluded ? 0.70 : 0.66, metalness: 0.01,
+          side: body.material?.side ?? finalHairMesh.material?.side ?? THREE.DoubleSide,
+        });
+        const faceMesh = new THREE.SkinnedMesh(face.geo, faceMat);
+        faceMesh.name = face.kitIncluded ? 'Kit_all' : 'BodyFace_all';
+        if (face.kitIncluded) {
+          faceMesh.userData.camisilla = sleeveless;
+          faceMesh.userData.shirt = cfg.shirt;
+          if (customHairExtra) faceMesh.userData.customHair = customHairStyle;
+        }
+        faceMesh.castShadow = true;
+        faceMesh.receiveShadow = false;
+        faceMesh.frustumCulled = false;
+        faceMesh.bind(body.skeleton, body.bindMatrix);
+        faceMesh.bindMode = body.bindMode || 'attached';
+        faceMesh.position.copy(body.position);
+        faceMesh.quaternion.copy(body.quaternion);
+        faceMesh.scale.copy(body.scale);
+        const faceParent = finalHairMesh.parent || bodyParent;
+        finalHairMesh.parent?.remove(finalHairMesh);
+        eyeMesh.parent?.remove(eyeMesh);
+        body.userData = body.userData || {};
+        body.userData.armParent = bodyParent;
+        bodyParent?.remove(body);
+        faceParent.add(faceMesh);
+        if (face.kitIncluded) { kitMeshes.jersey = faceMesh; combinedKit = true; }
+      }
+    }
+    if (mergedKit && !combinedKit) {
       const kitMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.02, envMapIntensity: 0.55 });
       const mesh = new THREE.SkinnedMesh(mergedKit, kitMat);
       mesh.name = 'Kit_all';
@@ -1015,7 +1045,7 @@ export function makeRiggedCharacter(cfg, teamId, opts = {}) {
       mesh.scale.copy(body.scale);
       (bodyParent || body.parent).add(mesh);
       kitMeshes.jersey = mesh;
-    } else {
+    } else if (!mergedKit) {
       const kitMats = {
         jersey: new THREE.MeshStandardMaterial({ color: cfg.shirt, roughness: sleeveless ? 0.82 : 0.66, metalness: 0.02, envMapIntensity: sleeveless ? 0.4 : 0.55 }),
         shorts: new THREE.MeshStandardMaterial({ color: cfg.shorts, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.5 }),
