@@ -845,6 +845,95 @@ function mergeWorldStatic(root, exclude) {
   return extras;
 }
 
+// Fusiona mallas opacas sin textura de distinto color en pocos lotes con
+// color por vértice (mismo perfil de sombreado), bajando draws del mundo.
+function mergeWorldOpaqueVertexColor(root, exclude) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const rel = new THREE.Matrix4();
+  const buckets = new Map();
+  const visit = (obj, blocked) => {
+    if (exclude && exclude.has(obj)) blocked = true;
+    if (!blocked && obj.isMesh && !obj.isInstancedMesh && !obj.isSkinnedMesh && !Array.isArray(obj.material) &&
+        obj.visible !== false && obj.material && !obj.userData?.noMerge) {
+      const m = obj.material;
+      const geo = obj.geometry;
+      if (geo?.attributes?.position && !(geo.morphAttributes && Object.keys(geo.morphAttributes).length)) {
+        const hasMap = m.map || m.alphaMap || m.normalMap || m.roughnessMap || m.emissiveMap || m.metalnessMap || m.bumpMap;
+        const noEm = !m.emissive || (m.emissive.r + m.emissive.g + m.emissive.b) <= 0.001;
+        let kind = null, key = null, params = null;
+        if (m.isMeshBasicMaterial && !hasMap && !m.transparent && m.opacity === 1 && !m.vertexColors &&
+            m.depthWrite !== false && m.alphaTest === 0 && m.side === THREE.FrontSide &&
+            m.blending === THREE.NormalBlending && !m.polygonOffset) {
+          kind = 'basic';
+          key = `basic|${m.fog === false ? 0 : 1}|${m.toneMapped === false ? 0 : 1}`;
+          params = { fog: m.fog, toneMapped: m.toneMapped };
+        } else if (m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !hasMap && !m.transparent &&
+            m.opacity === 1 && !m.vertexColors && m.alphaTest === 0 && noEm &&
+            m.blending === THREE.NormalBlending && !m.polygonOffset) {
+          const r = Math.round((m.roughness ?? 0.65) * 4) / 4;
+          const mt = Math.round((m.metalness ?? 0) * 4) / 4;
+          const e = Math.round((m.envMapIntensity ?? 1) * 4) / 4;
+          kind = 'std';
+          key = `std|${r}|${mt}|${e}|${m.side}|${m.flatShading ? 1 : 0}`;
+          params = { roughness: r, metalness: mt, envMapIntensity: e, side: m.side, flatShading: !!m.flatShading };
+        }
+        if (kind) {
+          let b = buckets.get(key);
+          if (!b) buckets.set(key, b = { kind, params, cast: false, recv: false, list: [] });
+          b.cast = b.cast || !!obj.castShadow;
+          b.recv = b.recv || !!obj.receiveShadow;
+          b.list.push(obj);
+        }
+      }
+    }
+    for (let i = 0; i < obj.children.length; i++) visit(obj.children[i], blocked);
+  };
+  visit(root, false);
+  const extras = [];
+  for (const b of buckets.values()) {
+    if (b.list.length < 2) continue;
+    const geos = [];
+    for (const mesh of b.list) {
+      const src = mesh.geometry;
+      const g = src.index ? src.toNonIndexed() : src.clone();
+      mesh.updateWorldMatrix(true, false);
+      rel.multiplyMatrices(inv, mesh.matrixWorld);
+      g.applyMatrix4(rel);
+      for (const k of Object.keys(g.attributes)) {
+        if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+      }
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const n = g.attributes.position.count;
+      const col = new Float32Array(n * 3);
+      const c = mesh.material.color || new THREE.Color(0xffffff);
+      for (let i = 0; i < n; i++) {
+        col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.morphAttributes = {};
+      geos.push(g);
+    }
+    const merged = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
+    if (!merged) { for (const g of geos) g.dispose(); continue; }
+    for (const g of geos) if (g !== merged) g.dispose();
+    merged.computeBoundingSphere();
+    const mat = b.kind === 'basic'
+      ? new THREE.MeshBasicMaterial({ vertexColors: true, ...b.params })
+      : new THREE.MeshStandardMaterial({ vertexColors: true, ...b.params });
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.castShadow = b.cast;
+    mesh.receiveShadow = b.recv;
+    mesh.userData.noMerge = true;
+    for (const old of b.list) {
+      if (old.material && !old.material.userData?.cachedMat) extras.push(old.material);
+      old.parent?.remove(old);
+    }
+    root.add(mesh);
+  }
+  return extras;
+}
+
 export function buildWorld(route, lowQuality = false, scene = null) {
   const group = new THREE.Group();
   group.name = 'world';
@@ -1302,6 +1391,8 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   group.add(sun);
 
   const mergedExtras = mergeWorldStatic(group, new Set([skyGroup, rain]));
+  const opaqueExtras = mergeWorldOpaqueVertexColor(group, new Set([skyGroup, rain]));
+  for (let i = 0; i < opaqueExtras.length; i++) mergedExtras.push(opaqueExtras[i]);
   if (scene) scene.add(group);
   else group.userData.detached = true;
 

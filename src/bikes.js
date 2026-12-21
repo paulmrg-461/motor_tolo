@@ -1638,9 +1638,7 @@ function potholeTexture(deep) {
 }
 
 let _potholeRingGeo = null;
-export function makePotholeMesh(deep = false) {
-  if (!_potholeGeos) _potholeGeos = new THREE.PlaneGeometry(2.6, 3.1);
-  if (!_potholeRingGeo) _potholeRingGeo = new THREE.RingGeometry(0.82, 1.0, 36);
+function getPotholeMat(deep) {
   const key = deep ? 'deep' : 'shallow';
   if (!_potholeMats[key]) {
     _potholeMats[key] = new THREE.MeshBasicMaterial({
@@ -1648,10 +1646,17 @@ export function makePotholeMesh(deep = false) {
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     });
   }
+  return _potholeMats[key];
+}
+
+export function makePotholeMesh(deep = false) {
+  if (!_potholeGeos) _potholeGeos = new THREE.PlaneGeometry(2.6, 3.1);
+  if (!_potholeRingGeo) _potholeRingGeo = new THREE.RingGeometry(0.82, 1.0, 36);
   const g = new THREE.Group();
-  const plane = new THREE.Mesh(_potholeGeos, _potholeMats[key]);
+  const plane = new THREE.Mesh(_potholeGeos, getPotholeMat(deep));
   plane.rotation.x = -Math.PI / 2;
   plane.position.y = 0.034;
+  plane.layers.set(2);
   g.add(plane);
   // Aro de advertencia luminoso para que el bache se lea desde lejos de día o de noche
   const ring = new THREE.Mesh(_potholeRingGeo, new THREE.MeshBasicMaterial({
@@ -1661,11 +1666,42 @@ export function makePotholeMesh(deep = false) {
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.044;
   ring.scale.set(1.28, 1.52, 1);
+  ring.layers.set(2);
   g.add(ring);
   g.userData.ring = ring;
   if (deep) g.scale.setScalar(1.06);
   g.userData.deep = deep;
   return g;
+}
+
+// Baches instanciados: planos superficial/hondo + aros con color por instancia.
+export function makePotholeBatch(maxCount = 12) {
+  if (!_potholeGeos) _potholeGeos = new THREE.PlaneGeometry(2.6, 3.1);
+  if (!_potholeRingGeo) _potholeRingGeo = new THREE.RingGeometry(0.82, 1.0, 36);
+  const cap = Math.max(1, maxCount);
+  const root = new THREE.Group();
+  root.name = 'potholeBatch';
+  const make = (geo, material, name) => {
+    const m = new THREE.InstancedMesh(geo, material, cap);
+    m.name = name;
+    m.count = 0;
+    m.frustumCulled = false;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    root.add(m);
+    return m;
+  };
+  const shallow = make(_potholeGeos, getPotholeMat(false), 'potholeShallow');
+  const deep = make(_potholeGeos, getPotholeMat(true), 'potholeDeep');
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff, transparent: true, opacity: 0.62, side: THREE.DoubleSide,
+    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5,
+  });
+  const ring = make(_potholeRingGeo, ringMat, 'potholeRing');
+  ring.setColorAt(0, new THREE.Color(0xffd23f));
+  ring.count = 0;
+  ring.userData.mat = ringMat;
+  root.userData = { shallow, deep, ring };
+  return root;
 }
 
 // Moto policial / tomba opcional

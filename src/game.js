@@ -13,7 +13,7 @@ import { clamp, damp, rand, randInt, chance, pick, dist2 } from './utils.js';
 import {
   buildWorld, roadCenter, roadSlope, roadYaw,
 } from './world.js';
-import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makePickupFxBatch, makeTrafficCar, createTrafficBatch, makeCopBike, makePotholeMesh, makeCoinMesh, makeCoinBatch, makeRampBatch, makeNitroPadBatch, makeRacerShadowBatch, makeRacerGlowBatch, setBikeNeon } from './bikes.js';
+import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makePickupFxBatch, makeTrafficCar, createTrafficBatch, makeCopBike, makePotholeMesh, makePotholeBatch, makeCoinMesh, makeCoinBatch, makeRampBatch, makeNitroPadBatch, makeRacerShadowBatch, makeRacerGlowBatch, setBikeNeon } from './bikes.js';
 import { BIKE_MODEL_INFO } from './bikeModels.js';
 import { LOCAL_PLAYER_COLORS, localPlayerPaletteIndex } from './splitscreen.js';
 import { createRider, updateRiderPose, mountWeaponOnRider } from './rider.js';
@@ -190,6 +190,14 @@ export class Game {
     this._glowWorld = null;
     this._glowLocal = null;
     this._glowPos = null;
+    this.potholeBatch = null;
+    this._potMat = null;
+    this._potWorld = null;
+    this._potLocal = null;
+    this._potColor = null;
+    this._potQuat = null;
+    this._potPos = null;
+    this._potScale = null;
     this.nitroPadBatch = null;
     this._padDummy = null;
     this.potholes = [];
@@ -1209,6 +1217,57 @@ export class Game {
       if (p.mesh?.parent) p.mesh.parent.remove(p.mesh);
     }
     this.potholes = [];
+    this.syncPotholeBatch();
+  }
+
+  syncPotholeBatch() {
+    if (!this.potholeBatch) {
+      this.potholeBatch = makePotholeBatch(12);
+      this.scene.add(this.potholeBatch);
+    }
+    const ub = this.potholeBatch.userData;
+    const world = this._potWorld || (this._potWorld = new THREE.Matrix4());
+    const local = this._potLocal || (this._potLocal = new THREE.Matrix4());
+    const color = this._potColor || (this._potColor = new THREE.Color());
+    const quat = this._potQuat || (this._potQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)));
+    const pos = this._potPos || (this._potPos = new THREE.Vector3());
+    const scl = this._potScale || (this._potScale = new THREE.Vector3());
+    let ns = 0, nd = 0, nr = 0;
+    const cap = ub.shallow.instanceMatrix.count;
+    for (let i = 0; i < this.potholes.length; i++) {
+      const p = this.potholes[i];
+      if (!p.mesh || p.mesh.visible === false || !p.mesh.parent) continue;
+      p.mesh.updateMatrix();
+      world.copy(p.mesh.matrix);
+      // plano del bache
+      local.makeRotationX(-Math.PI / 2).setPosition(0, 0.034, 0);
+      local.premultiply(world);
+      if (p.deep) { if (nd < cap) ub.deep.setMatrixAt(nd++, local); }
+      else if (ns < cap) ub.shallow.setMatrixAt(ns++, local);
+      // aro con pulso y color por profundidad
+      const pulse = p.active === false ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 6.2 + p.distance * 0.03);
+      const rs = 1 + (pulse - 0.5) * 0.055;
+      pos.set(0, 0.044, 0);
+      scl.set(1.28 * rs, 1.52 * rs, 1);
+      local.compose(pos, quat, scl);
+      local.premultiply(world);
+      if (nr < cap) {
+        ub.ring.setMatrixAt(nr, local);
+        color.setHex(p.deep ? 0xff8a3d : 0xffd23f);
+        ub.ring.setColorAt(nr, color);
+        nr++;
+      }
+    }
+    ub.shallow.count = ns;
+    ub.deep.count = nd;
+    ub.ring.count = nr;
+    if (ns) ub.shallow.instanceMatrix.needsUpdate = true;
+    if (nd) ub.deep.instanceMatrix.needsUpdate = true;
+    if (nr) {
+      ub.ring.instanceMatrix.needsUpdate = true;
+      if (ub.ring.instanceColor) ub.ring.instanceColor.needsUpdate = true;
+    }
+    ub.ring.userData.mat.opacity = 0.42 + 0.32 * (0.5 + 0.5 * Math.sin(this.time * 6.2));
   }
 
   randomPotholeX() {
@@ -1233,6 +1292,7 @@ export class Game {
       this.potholes.push({ x, distance: s, mesh, deep, radius: deep ? 0.94 : 0.8, active: true, _passedByPlayer: false, _hitPlayer: false });
       s += rand(190, 310);
     }
+    this.syncPotholeBatch();
   }
 
   clearRamps() {
@@ -1856,6 +1916,7 @@ export class Game {
         this.hitPothole(r, p);
       }
     }
+    this.syncPotholeBatch();
   }
 
   hitPothole(r, p) {
@@ -2056,6 +2117,7 @@ export class Game {
     for (const car of this.traffic) if (car.group) car.group.visible = !menu;
     if (this.trafficBatch) this.trafficBatch.root.visible = !menu;
     for (const p of this.potholes) if (p.mesh) p.mesh.visible = !menu;
+    if (this.potholes.length) this.syncPotholeBatch();
     for (const r of this.ramps) if (r.mesh) r.mesh.visible = !menu && r.active;
     for (const p of this.nitroPads) if (p.mesh) p.mesh.visible = !menu && p.active;
     if (this.rampBatch) { this.rampBatch.visible = !menu; this.syncRampBatch(); }
