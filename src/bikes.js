@@ -231,10 +231,12 @@ function makeProceduralBike(cfg, opts = {}) {
   const headGlow = new THREE.Sprite(getGlowMat('warm'));
   headGlow.position.set(0, 0.88, -0.9 * long);
   headGlow.scale.set(1.12, 1.12, 1);
+  headGlow.visible = false;
   lean.add(headGlow);
   const tailGlow = new THREE.Sprite(getGlowMat('red'));
   tailGlow.position.set(0, 0.86, 0.98 * long);
   tailGlow.scale.set(0.58, 0.58, 1);
+  tailGlow.visible = false;
   lean.add(tailGlow);
 
   // haz de luz delantero y charco de luz en el piso (ruta nocturna)
@@ -347,10 +349,12 @@ export function makeBike(cfg, opts = {}) {
   const headGlow = new THREE.Sprite(getGlowMat('warm'));
   headGlow.position.set(0, def.head.y, def.head.z);
   headGlow.scale.set(0.96, 0.96, 1);
+  headGlow.visible = false;
   lean.add(headGlow);
   const tailGlow = new THREE.Sprite(getGlowMat('red'));
   tailGlow.position.set(0, def.tail.y, def.tail.z);
   tailGlow.scale.set(0.5, 0.5, 1);
+  tailGlow.visible = false;
   lean.add(tailGlow);
 
   // Haz delantero nocturno y charco de luz
@@ -453,6 +457,62 @@ function mergeDirectMeshesByMaterial(root, skipFn = null) {
     mesh.receiveShadow = false;
     mesh.frustumCulled = true;
     for (const old of b.list) root.remove(old);
+    root.add(mesh);
+  }
+}
+
+let _weaponMatteMat = null, _weaponMetalMat = null;
+
+// Fusiona las piezas opacas sin textura de un arma en 1-2 mallas con colores
+// por vértice (mate/metal), manteniendo texturas, transparencias y brillos.
+function mergeWeaponOpaque(root) {
+  const buckets = { matte: [], metal: [] };
+  for (const ch of root.children) {
+    if (!ch.isMesh || ch.isInstancedMesh || Array.isArray(ch.material) || !ch.geometry) continue;
+    const m = ch.material;
+    if (!m || m.map || m.transparent || m.isMeshBasicMaterial || m.isMeshPhysicalMaterial) continue;
+    if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.001) continue;
+    if (ch.userData?.noMerge) continue;
+    buckets[(m.metalness ?? 0) >= 0.45 ? 'metal' : 'matte'].push(ch);
+  }
+  for (const kind of Object.keys(buckets)) {
+    const list = buckets[kind];
+    if (list.length < 2) continue;
+    const geos = [];
+    let cast = false;
+    for (const m of list) {
+      m.updateMatrix();
+      const src = m.geometry;
+      const g = src.index ? src.toNonIndexed() : src.clone();
+      g.applyMatrix4(m.matrix);
+      for (const k of Object.keys(g.attributes)) {
+        if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+      }
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const n = g.attributes.position.count;
+      const col = new Float32Array(n * 3);
+      const c = m.material.color || new THREE.Color(0xffffff);
+      for (let i = 0; i < n; i++) {
+        col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.morphAttributes = {};
+      geos.push(g);
+      cast = cast || !!m.castShadow;
+    }
+    const merged = mergeGeometries(geos, false);
+    if (!merged) { for (const g of geos) g.dispose(); continue; }
+    for (const g of geos) g.dispose();
+    if (kind === 'metal') {
+      if (!_weaponMetalMat) _weaponMetalMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.78, envMapIntensity: 1.15 });
+    } else if (!_weaponMatteMat) {
+      _weaponMatteMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.06, envMapIntensity: 0.55 });
+    }
+    const mesh = new THREE.Mesh(merged, kind === 'metal' ? _weaponMetalMat : _weaponMatteMat);
+    mesh.castShadow = cast;
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = true;
+    for (const old of list) root.remove(old);
     root.add(mesh);
   }
 }
@@ -722,6 +782,7 @@ export function makeWeaponModel(type) {
     }
   }
   mergeDirectMeshesByMaterial(g);
+  mergeWeaponOpaque(g);
   g.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
   _weaponTemplateCache.set(type, g);
   return g.clone(true);
@@ -2058,6 +2119,37 @@ function getUnderglowTex() {
 function getUnderglowGeo() {
   if (!_underglowGeo) _underglowGeo = new THREE.PlaneGeometry(3.1, 4.6);
   return _underglowGeo;
+}
+
+// Halos delanteros y traseros de todas las motos en dos Points.
+export function makeRacerGlowBatch(maxCount) {
+  const cap = Math.max(1, maxCount);
+  const root = new THREE.Group();
+  root.name = 'racerGlowBatch';
+  const headPos = new Float32Array(cap * 3);
+  const tailPos = new Float32Array(cap * 3);
+  for (let i = 0; i < cap; i++) { headPos[i * 3 + 1] = -999; tailPos[i * 3 + 1] = -999; }
+  const headGeo = new THREE.BufferGeometry();
+  headGeo.setAttribute('position', new THREE.BufferAttribute(headPos, 3));
+  headGeo.attributes.position.setUsage(THREE.DynamicDrawUsage);
+  const tailGeo = new THREE.BufferGeometry();
+  tailGeo.setAttribute('position', new THREE.BufferAttribute(tailPos, 3));
+  tailGeo.attributes.position.setUsage(THREE.DynamicDrawUsage);
+  const headMat = new THREE.PointsMaterial({
+    map: getGlowMat('warm').map, color: 0xffffff, size: 0.96, transparent: true,
+    opacity: 0.84, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true,
+  });
+  const tailMat = new THREE.PointsMaterial({
+    map: getGlowMat('red').map, color: 0xffffff, size: 0.5, transparent: true,
+    opacity: 0.68, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true,
+  });
+  const head = new THREE.Points(headGeo, headMat);
+  const tail = new THREE.Points(tailGeo, tailMat);
+  head.frustumCulled = false;
+  tail.frustumCulled = false;
+  root.add(head, tail);
+  root.userData = { head, tail, headPos, tailPos };
+  return root;
 }
 
 // Sombras de todas las motos en un solo InstancedMesh.

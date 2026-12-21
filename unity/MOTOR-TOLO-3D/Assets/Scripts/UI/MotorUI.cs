@@ -29,6 +29,7 @@ namespace MotorTolo
         private bool netOpen;
         private bool settingsOpen;
         private bool riderOpen;
+        private bool recordsOpen;
         private bool confirmReset;
         private int settingsPage;
         private float fpsAccum;
@@ -41,9 +42,10 @@ namespace MotorTolo
 
         public bool HandleBack()
         {
-            if (!settingsOpen && !riderOpen) return false;
+            if (!settingsOpen && !riderOpen && !recordsOpen) return false;
             settingsOpen = false;
             riderOpen = false;
+            recordsOpen = false;
             settingsPage = 0;
             confirmReset = false;
             MotorGame g = MotorGame.Instance;
@@ -436,13 +438,15 @@ namespace MotorTolo
                 if (!hudReady) { hudReady = true; RefreshHudCache(g); }
             }
 
-            if (g.state != "menu" && g.state != "paused") { settingsOpen = false; riderOpen = false; }
+            if (g.state != "menu" && g.state != "paused") { settingsOpen = false; riderOpen = false; recordsOpen = false; }
             bool wasSettingsOpen = settingsOpen;
             bool wasRiderOpen = riderOpen;
+            bool wasRecordsOpen = recordsOpen;
             if (g.state == "menu")
             {
                 if (wasSettingsOpen) DrawSettings(g);
                 else if (wasRiderOpen) DrawRiderPicker(g);
+                else if (wasRecordsOpen) DrawRecords(g);
                 else DrawMenu(g);
                 if (g.MapOpen) DrawCityMap(g);
                 if (netOpen) DrawNetPanel(g);
@@ -617,14 +621,15 @@ namespace MotorTolo
                     L(new Rect(1214f, byCup, 640f, 24f), (i + 1) + ". " + (st.isPlayer ? "▶ " : "") + st.name + " · " + st.points + " pts", st.isPlayer ? lCyan : lSmall);
                     byCup += 22f;
                 }
-                if (GUI.Button(new Rect(1214f, 984f, 236f, 38f), "🚪 ABANDONAR COPA", bBtnDanger)) g.AbandonCup();
-                if (GUI.Button(new Rect(1456f, 984f, 160f, 38f), "⚙ AJUSTES", bBtnSmall))
+                if (GUI.Button(new Rect(1214f, 984f, 196f, 38f), "🚪 COPA", bBtnDanger)) g.AbandonCup();
+                if (GUI.Button(new Rect(1416f, 984f, 154f, 38f), "🏆 RÉCORDS", bBtnSmall)) { recordsOpen = true; if (g.audio != null) g.audio.Play("ui"); }
+                if (GUI.Button(new Rect(1576f, 984f, 138f, 38f), "⚙ AJUSTES", bBtnSmall))
                 {
                     settingsOpen = true;
                     settingsPage = 0;
                     confirmReset = false;
                 }
-                if (GUI.Button(new Rect(1622f, 984f, 264f, 38f), g.save.muted ? "🔇 SONIDO: OFF" : "🔊 SONIDO: ON", bBtnSmall)) g.ToggleMute();
+                if (GUI.Button(new Rect(1720f, 984f, 166f, 38f), g.save.muted ? "🔇 OFF" : "🔊 ON", bBtnSmall)) g.ToggleMute();
             }
             else
             {
@@ -637,15 +642,16 @@ namespace MotorTolo
                     L(new Rect(1214f, 934f, 672f, 24f), "MEJOR MARCA: " + MotorData.Routes[Mathf.Clamp(g.save.bestRoute, 0, MotorData.Routes.Length - 1)].name + " · " + MotorMath.FormatTime(g.save.bestTime), lCyan);
                 else
                     L(new Rect(1214f, 934f, 672f, 24f), "SIN MEJOR MARCA TODAVÍA", lSmall);
-                if (GUI.Button(new Rect(1214f, 968f, 190f, 38f), g.save.muted ? "🔇 SONIDO: OFF" : "🔊 SONIDO: ON", bBtnSmall))
+                if (GUI.Button(new Rect(1214f, 968f, 150f, 38f), g.save.muted ? "🔇 OFF" : "🔊 ON", bBtnSmall))
                     g.ToggleMute();
-                if (GUI.Button(new Rect(1410f, 968f, 180f, 38f), "⚙ AJUSTES", bBtnSmall))
+                if (GUI.Button(new Rect(1370f, 968f, 156f, 38f), "🏆 RÉCORDS", bBtnSmall)) { recordsOpen = true; if (g.audio != null) g.audio.Play("ui"); }
+                if (GUI.Button(new Rect(1532f, 968f, 146f, 38f), "⚙ AJUSTES", bBtnSmall))
                 {
                     settingsOpen = true;
                     settingsPage = 0;
                     confirmReset = false;
                 }
-                if (GUI.Button(new Rect(1596f, 968f, 290f, 38f), "☠ BORRAR PROGRESO", bBtnDanger))
+                if (GUI.Button(new Rect(1684f, 968f, 202f, 38f), "☠ BORRAR", bBtnDanger))
                     g.ResetProgress();
                 L(new Rect(1214f, 1014f, 672f, 22f), "MOTOR TOLO 3D · Unity 6 / C# · 42 pilotos · 8 rutas · 21 objetos · mandos+tactil", lTiny);
             }
@@ -915,6 +921,48 @@ namespace MotorTolo
         {
             Box(new Rect(18f, 1038f, 112f, 28f), new Color(0.03f, 0.045f, 0.09f, 0.82f));
             L(new Rect(18f, 1038f, 112f, 28f), fpsText, lGreen);
+        }
+
+        private void DrawRecords(MotorGame g)
+        {
+            Fill(new Rect(0f, 0f, 1920f, 1080f), new Color(0.01f, 0.015f, 0.035f, 0.9f));
+            Box(new Rect(300f, 70f, 1320f, 940f), new Color(0.035f, 0.055f, 0.11f, 0.98f));
+            L(new Rect(340f, 88f, 1240f, 66f), "🏆 RÉCORDS DEL BARRIO", lTitle);
+            L(new Rect(340f, 152f, 1240f, 26f), "CARRERAS " + g.save.races + " · VICTORIAS " + g.save.wins + " · COPAS " + g.save.cups + " · K.O. " + g.save.kos + " · RETOS " + g.save.challengesDone + " · NÉMESIS " + g.save.nemesisWins, lGold);
+            L(new Rect(340f, 184f, 1240f, 24f), "MONEDAS " + g.save.coins + " 🪙 · XP " + g.save.xp + " · " + MotorSettings.RankName(g.save) + " NV " + MotorSettings.Level(g.save) + " · HUMANOS " + g.save.humans, lSmall);
+
+            float colW = 590f;
+            Box(new Rect(340f, 226f, colW, 660f), new Color(0.05f, 0.075f, 0.14f, 0.95f));
+            L(new Rect(360f, 238f, colW - 40f, 30f), "🛣 MEJORES MARCAS POR RUTA", lH2);
+            for (int i = 0; i < MotorData.Routes.Length; i++)
+            {
+                RouteInfo route = MotorData.Routes[i];
+                float t = g.save.routeBestTimes != null && i < g.save.routeBestTimes.Length ? g.save.routeBestTimes[i] : 0f;
+                bool cur = i == g.save.route;
+                string line = route.name + "  ·  " + (t > 0f ? MotorMath.FormatTime(t) : "SIN MARCA");
+                L(new Rect(362f, 280f + i * 66f, colW - 44f, 28f), line, cur ? lGold : lH2);
+                L(new Rect(362f, 310f + i * 66f, colW - 44f, 22f), (route.length / 1000f).ToString("0.0") + " km · " + route.weather.ToUpper() + " · TRÁFICO " + route.traffic, lTiny);
+            }
+
+            Box(new Rect(950f, 226f, 630f, 660f), new Color(0.05f, 0.075f, 0.14f, 0.95f));
+            L(new Rect(970f, 238f, 590f, 30f), "👑 VICTORIAS POR PILOTO", lH2);
+            int half = (MotorData.Riders.Length + 1) / 2;
+            for (int i = 0; i < MotorData.Riders.Length; i++)
+            {
+                RiderInfo r = MotorData.Riders[i];
+                int wins = g.save.riderWins != null && i < g.save.riderWins.Length ? g.save.riderWins[i] : 0;
+                int col = i / half, row = i % half;
+                bool cur = i == g.save.rider;
+                string txt = (wins > 0 ? "★ " + wins + " · " : "· ") + r.full;
+                L(new Rect(970f + col * 300f, 282f + row * 26f, 290f, 22f), txt, wins > 0 ? lGold : (cur ? lCyan : lSmall));
+            }
+
+            if (GUI.Button(new Rect(780f, 916f, 360f, 56f), "CERRAR (ESC)", bBtnGold))
+            {
+                recordsOpen = false;
+                if (g.audio != null) g.audio.Play("ui");
+            }
+            L(new Rect(340f, 980f, 1240f, 22f), "Se actualizan al terminar cada carrera · las victorias cuentan primer puesto sin eliminación.", lTiny);
         }
 
         private void DrawRiderPicker(MotorGame g)

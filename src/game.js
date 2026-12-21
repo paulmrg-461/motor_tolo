@@ -13,7 +13,7 @@ import { clamp, damp, rand, randInt, chance, pick, dist2 } from './utils.js';
 import {
   buildWorld, roadCenter, roadSlope, roadYaw,
 } from './world.js';
-import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makePickupFxBatch, makeTrafficCar, createTrafficBatch, makeCopBike, makePotholeMesh, makeCoinMesh, makeCoinBatch, makeRampBatch, makeNitroPadBatch, makeRacerShadowBatch, setBikeNeon } from './bikes.js';
+import { makeBike, paintBike, makeWeaponModel, makePickupMesh, makePickupFxBatch, makeTrafficCar, createTrafficBatch, makeCopBike, makePotholeMesh, makeCoinMesh, makeCoinBatch, makeRampBatch, makeNitroPadBatch, makeRacerShadowBatch, makeRacerGlowBatch, setBikeNeon } from './bikes.js';
 import { BIKE_MODEL_INFO } from './bikeModels.js';
 import { LOCAL_PLAYER_COLORS, localPlayerPaletteIndex } from './splitscreen.js';
 import { createRider, updateRiderPose, mountWeaponOnRider } from './rider.js';
@@ -186,6 +186,10 @@ export class Game {
     this.racerShadowBatch = null;
     this._racerShadowDummy = null;
     this._racerShadowWorld = null;
+    this.racerGlowBatch = null;
+    this._glowWorld = null;
+    this._glowLocal = null;
+    this._glowPos = null;
     this.nitroPadBatch = null;
     this._padDummy = null;
     this.potholes = [];
@@ -1995,6 +1999,42 @@ export class Game {
     }
     batch.count = idx;
     batch.instanceMatrix.needsUpdate = true;
+    this.syncRacerGlows();
+  }
+
+  syncRacerGlows() {
+    let batch = this.racerGlowBatch;
+    if (!batch) {
+      batch = makeRacerGlowBatch(12);
+      this.racerGlowBatch = batch;
+      this.scene.add(batch);
+    }
+    const ub = batch.userData;
+    const headPos = ub.headPos, tailPos = ub.tailPos;
+    const world = this._glowWorld || (this._glowWorld = new THREE.Matrix4());
+    const local = this._glowLocal || (this._glowLocal = new THREE.Matrix4());
+    const pos = this._glowPos || (this._glowPos = new THREE.Vector3());
+    const cap = Math.min(headPos.length / 3, tailPos.length / 3);
+    let n = 0;
+    for (let i = 0; i < this.racers.length && n < cap; i++) {
+      const r = this.racers[i];
+      if (!r || !r.group || !r.group.parent || !r.group.visible || !r.bike || !r.bike.lean) continue;
+      r.group.updateMatrix();
+      r.bike.lean.updateMatrix();
+      world.multiplyMatrices(r.group.matrix, r.bike.lean.matrix);
+      if (r.bike.headGlow) {
+        pos.copy(r.bike.headGlow.position).applyMatrix4(world);
+        headPos[n * 3] = pos.x; headPos[n * 3 + 1] = pos.y; headPos[n * 3 + 2] = pos.z;
+      } else headPos[n * 3 + 1] = -999;
+      if (r.bike.tailGlow) {
+        pos.copy(r.bike.tailGlow.position).applyMatrix4(world);
+        tailPos[n * 3] = pos.x; tailPos[n * 3 + 1] = pos.y; tailPos[n * 3 + 2] = pos.z;
+      } else tailPos[n * 3 + 1] = -999;
+      n++;
+    }
+    for (let i = n; i < cap; i++) { headPos[i * 3 + 1] = -999; tailPos[i * 3 + 1] = -999; }
+    ub.head.geometry.attributes.position.needsUpdate = true;
+    ub.tail.geometry.attributes.position.needsUpdate = true;
   }
 
   setMenuVisibility() {

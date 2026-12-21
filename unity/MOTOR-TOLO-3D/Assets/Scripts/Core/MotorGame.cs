@@ -707,6 +707,10 @@ namespace MotorTolo
             save.kos = 0;
             save.bestRoute = -1;
             save.bestTime = 0f;
+            save.bestRouteTime = -1;
+            save.bestRouteBest = 0f;
+            save.riderWins = new int[MotorData.Riders.Length];
+            save.routeBestTimes = new float[MotorData.Routes.Length];
             save.eliminationMode = false;
             save.fugaMode = false;
             save.cupMode = false;
@@ -3639,7 +3643,32 @@ namespace MotorTolo
                               stats.rutaCoins * 2 + comboMax * 4 + (newRecord ? 30 : 0) + (fugaWin ? 45 : 0) +
                               (nemesisBeaten ? 80 : 0) + challengesDoneCount * 35 + (cupComplete ? 60 : 0));
             save.races++;
-            if (place == 1 && !eliminated) save.wins++;
+            if (save.riderWins == null || save.riderWins.Length != MotorData.Riders.Length)
+            {
+                int[] rw = new int[MotorData.Riders.Length];
+                if (save.riderWins != null)
+                    for (int i = 0; i < rw.Length && i < save.riderWins.Length; i++) rw[i] = save.riderWins[i];
+                save.riderWins = rw;
+            }
+            if (save.routeBestTimes == null || save.routeBestTimes.Length != MotorData.Routes.Length)
+            {
+                float[] rt = new float[MotorData.Routes.Length];
+                if (save.routeBestTimes != null)
+                    for (int i = 0; i < rt.Length && i < save.routeBestTimes.Length; i++) rt[i] = save.routeBestTimes[i];
+                save.routeBestTimes = rt;
+            }
+            if (place == 1 && !eliminated)
+            {
+                save.wins++;
+                int ridx = Mathf.Clamp(save.rider, 0, save.riderWins.Length - 1);
+                save.riderWins[ridx]++;
+            }
+            if (!eliminated)
+            {
+                int rti = Mathf.Clamp(save.route, 0, save.routeBestTimes.Length - 1);
+                if (save.routeBestTimes[rti] <= 0f || raceTime < save.routeBestTimes[rti])
+                    save.routeBestTimes[rti] = raceTime;
+            }
             save.kos += stats.kos;
             save.challengesDone += challengesDoneCount;
             save.challengeCoins += challengeCoins;

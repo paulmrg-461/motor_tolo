@@ -72,7 +72,9 @@ namespace MotorTolo
         public int fpsLimit = 120;
         public float touchScale = 1f;
         public bool leftHanded = false;
-        public int version = 2;
+        public int[] riderWins = new int[0];
+        public float[] routeBestTimes = new float[0];
+        public int version = 3;
     }
 
     public static class MotorSettings
@@ -137,6 +139,22 @@ namespace MotorTolo
                         if (s.touchScale <= 0.01f) s.touchScale = 1f;
                         s.touchScale = Mathf.Clamp(s.touchScale, 0.75f, 1.35f);
                         if (s.fpsLimit != 30 && s.fpsLimit != 60 && s.fpsLimit != 120) s.fpsLimit = 120;
+                        if (s.riderWins == null || s.riderWins.Length != MotorData.Riders.Length)
+                        {
+                            int[] rw = new int[MotorData.Riders.Length];
+                            if (s.riderWins != null)
+                                for (int i = 0; i < rw.Length && i < s.riderWins.Length; i++) rw[i] = Mathf.Max(0, s.riderWins[i]);
+                            s.riderWins = rw;
+                        }
+                        if (s.routeBestTimes == null || s.routeBestTimes.Length != MotorData.Routes.Length)
+                        {
+                            float[] rt = new float[MotorData.Routes.Length];
+                            if (s.routeBestTimes != null)
+                                for (int i = 0; i < rt.Length && i < s.routeBestTimes.Length; i++) rt[i] = Mathf.Max(0f, s.routeBestTimes[i]);
+                            s.routeBestTimes = rt;
+                        }
+                        for (int i = 0; i < s.routeBestTimes.Length; i++) if (s.routeBestTimes[i] < 0f) s.routeBestTimes[i] = 0f;
+                        s.version = 3;
                         return s;
                     }
                 }

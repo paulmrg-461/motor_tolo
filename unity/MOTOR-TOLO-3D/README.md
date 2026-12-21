@@ -122,6 +122,10 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   regresiva, banners, avisos, subtítulos, flash de daño, pausa y resultados con
   tabla de posiciones, monedas, XP y rango. Escala a 1920×1080 virtuales con
   `GUI.matrix`; estilos y texturas IMGUI cacheados.
+- **Panel de Récords** (`UI/MotorUI.cs` + `MotorSave.riderWins/routeBestTimes`):
+  botón `🏆 RÉCORDS` que abre el resumen de carrera y muestra las 8 mejores marcas
+  por ruta y las victorias de los 42 pilotos en dos columnas; se actualiza al
+  cerrar cada carrera y se limpia con el progreso.
 - **Selector rápido de piloto** (`UI/MotorUI.cs` + `MotorGame.SelectRider`): botón
   `👥 ELEGIR` en la ficha del garaje que abre una grilla con los 42 pilotos; un
   toque cambia el piloto, reconstruye moto/piloto y guarda la elección (bloqueado
