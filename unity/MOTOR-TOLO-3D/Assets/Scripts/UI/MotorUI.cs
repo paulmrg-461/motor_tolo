@@ -22,12 +22,13 @@ namespace MotorTolo
         private GUIStyle lTitle, lSub, lH1, lH2, lBody, lSmall, lSmallRight, lTiny;
         private GUIStyle lGold, lCyan, lRed, lGreen, lDim;
         private GUIStyle lCenterBig, lCenterMid, lCenterSmall, lWhiteCenter;
-        private GUIStyle bBtn, bBtnGold, bBtnSelect, bBtnDanger, bBtnGreen, bBtnBig, bBtnSmall, bTouch;
+        private GUIStyle bBtn, bBtnGold, bBtnSelect, bBtnDanger, bBtnGreen, bBtnBig, bBtnSmall, bTouch, bRider, bRiderSel;
         private GUIStyle lHudBig, lHudMid, lHudSmall, lHudRightBig;
         private GUIStyle lResultTitle, lResultSub, lBoard;
         private bool stylesReady;
         private bool netOpen;
         private bool settingsOpen;
+        private bool riderOpen;
         private bool confirmReset;
         private int settingsPage;
         private float fpsAccum;
@@ -40,8 +41,9 @@ namespace MotorTolo
 
         public bool HandleBack()
         {
-            if (!settingsOpen) return false;
+            if (!settingsOpen && !riderOpen) return false;
             settingsOpen = false;
+            riderOpen = false;
             settingsPage = 0;
             confirmReset = false;
             MotorGame g = MotorGame.Instance;
@@ -139,6 +141,8 @@ namespace MotorTolo
             bBtnBig = ButtonStyle(texGold, texGoldHover, texGoldActive, new Color(0.09f, 0.07f, 0.03f, 1f), 34);
             bBtnSmall = ButtonStyle(texBtn, texBtnHover, texBtnActive, white, 14);
             bTouch = ButtonStyle(texBtn, texBtnHover, texBtnActive, white, 28);
+            bRider = ButtonStyle(texBtn, texBtnHover, texBtnActive, white, 13);
+            bRiderSel = ButtonStyle(texBtnActive, texGoldHover, texGoldActive, new Color(0.09f, 0.07f, 0.03f, 1f), 13);
 
             lHudBig = Label(76, FontStyle.Bold, white, TextAnchor.MiddleRight);
             lHudMid = Label(26, FontStyle.Bold, white, TextAnchor.MiddleLeft);
@@ -432,11 +436,14 @@ namespace MotorTolo
                 if (!hudReady) { hudReady = true; RefreshHudCache(g); }
             }
 
-            if (g.state != "menu" && g.state != "paused") settingsOpen = false;
+            if (g.state != "menu" && g.state != "paused") { settingsOpen = false; riderOpen = false; }
             bool wasSettingsOpen = settingsOpen;
+            bool wasRiderOpen = riderOpen;
             if (g.state == "menu")
             {
-                if (wasSettingsOpen) DrawSettings(g); else DrawMenu(g);
+                if (wasSettingsOpen) DrawSettings(g);
+                else if (wasRiderOpen) DrawRiderPicker(g);
+                else DrawMenu(g);
                 if (g.MapOpen) DrawCityMap(g);
                 if (netOpen) DrawNetPanel(g);
             }
@@ -479,7 +486,12 @@ namespace MotorTolo
             RiderInfo r = MotorData.Riders[Mathf.Clamp(g.save.rider, 0, MotorData.Riders.Length - 1)];
             if (GUI.Button(new Rect(54f, 160f, 52f, 52f), "◀", bBtn)) g.CycleRider(-1);
             if (GUI.Button(new Rect(1084f, 160f, 52f, 52f), "▶", bBtn)) g.CycleRider(1);
-            L(new Rect(122f, 140f, 940f, 40f), r.full.ToUpper() + "   (" + (g.save.rider + 1) + "/" + MotorData.Riders.Length + ")", lH1);
+            L(new Rect(122f, 140f, 780f, 40f), r.full.ToUpper() + "   (" + (g.save.rider + 1) + "/" + MotorData.Riders.Length + ")", lH1);
+            if (GUI.Button(new Rect(918f, 140f, 156f, 42f), "👥 ELEGIR", bBtnSmall))
+            {
+                riderOpen = true;
+                if (g.audio != null) g.audio.Play("ui");
+            }
             L(new Rect(122f, 180f, 940f, 26f), "EQUIPO: " + r.team + " · " + SizeLabel(r.size) + " · " + BodyLabel(r.bodyType) + " · MOTO: " + r.bikeStyle.ToUpper(), lSmall);
             L(new Rect(122f, 208f, 610f, 70f), string.IsNullOrEmpty(r.bio) ? "Piloto callejero del barrio." : r.bio, lDim);
             RiderSizeInfo size = FindSize(r.size);
@@ -903,6 +915,34 @@ namespace MotorTolo
         {
             Box(new Rect(18f, 1038f, 112f, 28f), new Color(0.03f, 0.045f, 0.09f, 0.82f));
             L(new Rect(18f, 1038f, 112f, 28f), fpsText, lGreen);
+        }
+
+        private void DrawRiderPicker(MotorGame g)
+        {
+            Fill(new Rect(0f, 0f, 1920f, 1080f), new Color(0.01f, 0.015f, 0.035f, 0.9f));
+            Box(new Rect(260f, 60f, 1400f, 960f), new Color(0.035f, 0.055f, 0.11f, 0.98f));
+            L(new Rect(300f, 78f, 1320f, 64f), "👥 ELEGIR PILOTO", lTitle);
+            L(new Rect(300f, 140f, 1320f, 26f), "42 pilotos del barrio · mismo garaje, stats y personalización · se guarda solo", lSub);
+            RiderInfo[] riders = MotorData.Riders;
+            for (int i = 0; i < riders.Length && i < 42; i++)
+            {
+                RiderInfo r = riders[i];
+                int col = i % 6, row = i / 6;
+                Rect cell = new Rect(300f + col * 220f, 176f + row * 102f, 212f, 94f);
+                bool sel = i == g.save.rider;
+                string label = r.full.ToUpper() + "\n" + SizeLabel(r.size) + " · " + r.bikeStyle.ToUpper();
+                if (GUI.Button(cell, label, sel ? bRiderSel : bRider))
+                {
+                    g.SelectRider(i);
+                    riderOpen = false;
+                }
+            }
+            if (GUI.Button(new Rect(810f, 916f, 300f, 54f), "CERRAR (ESC)", bBtn))
+            {
+                riderOpen = false;
+                if (g.audio != null) g.audio.Play("ui");
+            }
+            L(new Rect(300f, 978f, 1320f, 24f), "Tocá una tarjeta para pilotar esa moto en la próxima carrera.", lCenterSmall);
         }
 
         private void DrawSettings(MotorGame g)

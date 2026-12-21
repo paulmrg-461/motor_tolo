@@ -122,6 +122,10 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   regresiva, banners, avisos, subtítulos, flash de daño, pausa y resultados con
   tabla de posiciones, monedas, XP y rango. Escala a 1920×1080 virtuales con
   `GUI.matrix`; estilos y texturas IMGUI cacheados.
+- **Selector rápido de piloto** (`UI/MotorUI.cs` + `MotorGame.SelectRider`): botón
+  `👥 ELEGIR` en la ficha del garaje que abre una grilla con los 42 pilotos; un
+  toque cambia el piloto, reconstruye moto/piloto y guarda la elección (bloqueado
+  en Copa).
 - **Panel de Ajustes** (`UI/MotorUI.cs`, abierto desde el menú o la pausa, dos
   páginas): sliders de música, efectos y voz, subtítulos, auto-acelerar y silencio
   total; partículas/efectos, reducir movimiento, mostrar FPS, límite 30/60/120 FPS,

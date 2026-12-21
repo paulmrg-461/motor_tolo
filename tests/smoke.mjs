@@ -1455,8 +1455,8 @@ const rampTest = await p.evaluate(() => {
   const info = {
     count: g.ramps.length,
     visible: g.ramps.every((r) => r.mesh && r.mesh.visible),
-    beacons: g.ramps.every((r) => r.mesh.userData.beaconBatch?.count === 2),
-    children: g.ramps[0].mesh.children.length,
+    beacons: !!g.rampBatch && g.rampBatch.userData.beacons.count === g.ramps.filter((r) => r.active && r.mesh.visible).length * 2,
+    children: g.rampBatch?.children.length || 0,
   };
   const ramp = g.ramps[0];
   for (const r of g.racers) if (!r.isPlayer) { revive(r); r.distance = 1400; }
@@ -1584,8 +1584,8 @@ const nitroPadTest = await p.evaluate(() => {
   const info = {
     count: g.nitroPads.length,
     visible: g.nitroPads.every((p) => p.mesh.visible),
-    beacons: g.nitroPads.every((p) => p.mesh.userData.beaconBatch?.count === 4),
-    children: g.nitroPads[0].mesh.children.length,
+    beacons: !!g.nitroPadBatch && g.nitroPadBatch.userData.beacons.count === g.nitroPads.filter((p) => p.active && p.mesh.visible).length * 4,
+    children: g.nitroPadBatch?.children.length || 0,
   };
   const pad = g.nitroPads[0];
   for (const r of g.racers) if (!r.isPlayer) { revive(r); r.distance = 1200; }

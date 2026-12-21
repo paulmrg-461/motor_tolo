@@ -355,15 +355,24 @@ namespace MotorTolo
             return r;
         }
 
-        public void CycleRider(int dir)
+        public void SelectRider(int index)
         {
             if (CupLocked) { ShowToast("🔒 En Copa el garaje está bloqueado", "info"); return; }
-            save.rider = ((save.rider + dir) % MotorData.Riders.Length + MotorData.Riders.Length) % MotorData.Riders.Length;
+            int len = MotorData.Riders.Length;
+            int next = ((index % len) + len) % len;
+            if (next == save.rider) return;
+            save.rider = next;
             MotorSettings.Save(save);
             audio.Play("ui");
             SetupRacers();
             ResetEntities();
             SetMenuVisibility();
+        }
+
+        public void CycleRider(int dir)
+        {
+            if (CupLocked) { ShowToast("🔒 En Copa el garaje está bloqueado", "info"); return; }
+            SelectRider(save.rider + dir);
         }
 
         public void CycleRoute(int dir)

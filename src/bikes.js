@@ -278,9 +278,10 @@ function makeProceduralBike(cfg, opts = {}) {
     lean.add(plate);
   }
 
-  // sombra suave de contacto
+  // sombra suave de contacto (se dibuja en un lote instanciado global)
   const shadow = mesh(new THREE.PlaneGeometry(1.85, 2.85), getShadowMat(), 0, 0.016, 0.02);
   shadow.rotation.x = -Math.PI / 2;
+  shadow.visible = false;
   root.add(shadow);
 
   // Luz neón bajo la moto (apagada salvo que el jugador elija un color)
@@ -366,9 +367,10 @@ export function makeBike(cfg, opts = {}) {
   lightPool.visible = false;
   root.add(lightPool);
 
-  // Sombra suave de contacto
+  // Sombra suave de contacto (lote instanciado global)
   const shadow = mesh(new THREE.PlaneGeometry(1.55, 2.75), getShadowMat(), 0, 0.016, 0);
   shadow.rotation.x = -Math.PI / 2;
+  shadow.visible = false;
   root.add(shadow);
 
   // Luz neón bajo la moto GLB (apagada salvo que el jugador elija un color)
@@ -1228,6 +1230,7 @@ export function makeTrafficCar(colors = [0x2f6df6, 0xe8352f, 0xf1c40f, 0xecf0f1,
 // Prepara las piezas del lote de tráfico combinando roles opacos, luces y
 // texturas en pocas mallas por estilo (baja ~10 draws/estilo a ~5-6).
 let _trafficOpaqueMat = null, _trafficLightsMat = null, _trafficAtlasMat = null;
+let _trafficShadowGeo = null;
 const TRAFFIC_BATCH_CACHE = new Map();
 
 function trafficColoredGeos(parts) {
@@ -1302,13 +1305,17 @@ function trafficAtlasGeo(parts) {
   return geos.length ? geos : null;
 }
 
-function prepareTrafficBatchParts(tpl) {
-  if (TRAFFIC_BATCH_CACHE.has(tpl)) return TRAFFIC_BATCH_CACHE.get(tpl);
+function prepareTrafficBatchParts(tpl, lowQuality) {
+  const cached = TRAFFIC_BATCH_CACHE.get(tpl);
+  const slot = lowQuality ? 1 : 0;
+  if (cached && cached[slot]) return cached[slot];
   const rest = [];
   const opaque = [], lights = [], textured = [];
   for (const part of tpl.parts) {
     const role = part.role;
-    if (role === 'body' || role === 'glass' || role === 'shadow' || role === 'taxiSign') rest.push(part);
+    if (role === 'shadow') continue;
+    if (role === 'body' || role === 'taxiSign') rest.push(part);
+    else if (role === 'glass') { if (lowQuality) opaque.push(part); else rest.push(part); }
     else if (role === 'head' || role === 'tail') lights.push(part);
     else if (part.mat?.map) textured.push(part);
     else opaque.push(part);
@@ -1336,8 +1343,19 @@ function prepareTrafficBatchParts(tpl) {
     if (merged && _trafficAtlasMat) out.push({ role: 'textured', geo: merged, mat: _trafficAtlasMat });
     else out.push(...textured);
   } else out.push(...textured);
-  TRAFFIC_BATCH_CACHE.set(tpl, out);
+  let arr = cached;
+  if (!arr) { arr = []; TRAFFIC_BATCH_CACHE.set(tpl, arr); }
+  arr[slot] = out;
   return out;
+}
+
+function trafficShadowMatrix(tpl) {
+  const W = tpl.carInfo?.width || 1.8;
+  const L = tpl.carInfo?.len || 4.4;
+  const m = new THREE.Matrix4().makeTranslation(0, 0.025, 0);
+  m.multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
+  m.multiply(new THREE.Matrix4().makeScale(W + 1.25, L + 1.0, 1));
+  return m;
 }
 
 // Lote instanciado para todo el tráfico: un InstancedMesh por estilo+material
@@ -1361,7 +1379,7 @@ export function createTrafficBatch(cars, scene, lowQuality) {
     const list = st.cars;
     const n = list.length;
     const meshes = [];
-    const batchParts = prepareTrafficBatchParts(tpl);
+    const batchParts = prepareTrafficBatchParts(tpl, lowQuality);
     for (let pi = 0; pi < batchParts.length; pi++) {
       const part = batchParts[pi];
       let mat = part.mat;
@@ -1388,9 +1406,17 @@ export function createTrafficBatch(cars, scene, lowQuality) {
     }
     st.meshes = meshes;
     st.tpl = tpl;
+    st.shadowMatrix = trafficShadowMatrix(tpl);
     for (let i = 0; i < n; i++) { list[i]._tbStyle = st; list[i]._tbIdx = i; }
     styles.push(st);
   }
+  if (!_trafficShadowGeo) _trafficShadowGeo = new THREE.PlaneGeometry(1, 1);
+  const shadowInst = new THREE.InstancedMesh(_trafficShadowGeo, getShadowMat(), Math.max(1, cars.length));
+  shadowInst.frustumCulled = false;
+  shadowInst.castShadow = false;
+  shadowInst.count = cars.length;
+  shadowInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  root.add(shadowInst);
   // Halos cálidos/rojos del tráfico como dos Points en vez de 2 sprites por auto.
   const firstTpl = styles.length ? styles[0].tpl : null;
   const glowLayers = [];
@@ -1418,6 +1444,7 @@ export function createTrafficBatch(cars, scene, lowQuality) {
     }
   }
   const worldMat = new THREE.Matrix4();
+  const shadowWorld = new THREE.Matrix4();
   const posV = new THREE.Vector3();
   function sync(carsNow, menuHidden) {
     root.visible = !menuHidden;
@@ -1437,6 +1464,8 @@ export function createTrafficBatch(cars, scene, lowQuality) {
       const idx = car._tbIdx;
       const meshes = st.meshes;
       for (let m = 0; m < meshes.length; m++) meshes[m].setMatrixAt(idx, worldMat);
+      shadowWorld.multiplyMatrices(worldMat, st.shadowMatrix);
+      shadowInst.setMatrixAt(i, shadowWorld);
       for (let gi = 0; gi < glowLayers.length; gi++) {
         const arr = arrs[gi];
         const j = i * 3;
@@ -1453,6 +1482,7 @@ export function createTrafficBatch(cars, scene, lowQuality) {
       const meshes = styles[si].meshes;
       for (let mi = 0; mi < meshes.length; mi++) meshes[mi].instanceMatrix.needsUpdate = true;
     }
+    shadowInst.instanceMatrix.needsUpdate = true;
     for (let gi = 0; gi < glowLayers.length; gi++) {
       const l = glowLayers[gi];
       l.geo.attributes.position.needsUpdate = true;
@@ -1460,6 +1490,7 @@ export function createTrafficBatch(cars, scene, lowQuality) {
   }
   function dispose() {
     scene.remove(root);
+    shadowInst.dispose?.();
     for (let si = 0; si < styles.length; si++) {
       const meshes = styles[si].meshes;
       for (let mi = 0; mi < meshes.length; mi++) meshes[mi].dispose?.();
@@ -1806,6 +1837,62 @@ export function makeRampMesh() {
 }
 
 
+// Lotes globales de rampas: 3 draw calls para todas las rampas y balizas.
+let _rampSideMergedGeo = null;
+function getRampSideGeo() {
+  if (_rampSideMergedGeo) return _rampSideMergedGeo;
+  if (!_rampGeo || !_rampMat) makeRampMesh();
+  const H = 0.95, L = 3.9, W = 2.9;
+  const ang = Math.atan2(H, L);
+  const g = new THREE.Group();
+  for (const side of [-1, 1]) {
+    const rail = new THREE.Mesh(_rampGeo.rail, _rampSideMat);
+    rail.position.set(side * (W / 2 - 0.05), H / 2 + 0.16, 0);
+    rail.rotation.x = ang;
+    g.add(rail);
+  }
+  const support = new THREE.Mesh(_rampGeo.support, _rampSideMat);
+  support.position.set(0, (H * 0.86) / 2, -L / 2 + 0.28);
+  g.add(support);
+  for (const side of [-1, 1]) {
+    const brace = new THREE.Mesh(_rampGeo.brace, _rampSideMat);
+    brace.position.set(side * (W / 2 - 0.18), 0.35, 0.65);
+    brace.rotation.x = ang * 0.55;
+    g.add(brace);
+  }
+  const lip = new THREE.Mesh(_rampGeo.lip, _rampSideMat);
+  lip.position.set(0, H + 0.04, -L / 2 + 0.02);
+  g.add(lip);
+  mergeDirectMeshesByMaterial(g);
+  const merged = g.children.find((o) => o.isMesh);
+  _rampSideMergedGeo = merged ? merged.geometry : _rampGeo.lip;
+  return _rampSideMergedGeo;
+}
+
+export function makeRampBatch(maxCount) {
+  if (!_rampGeo || !_rampMat) makeRampMesh();
+  const cap = Math.max(1, maxCount);
+  const root = new THREE.Group();
+  root.name = 'rampBatch';
+  const deck = new THREE.InstancedMesh(_rampGeo.deck, _rampMat, cap);
+  const sides = new THREE.InstancedMesh(getRampSideGeo(), _rampSideMat, cap);
+  const beacons = new THREE.InstancedMesh(_rampBeaconGeo, _rampBeaconMat, cap * 2);
+  for (const inst of [deck, sides, beacons]) {
+    inst.frustumCulled = false;
+    inst.count = 0;
+    inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  }
+  root.add(deck, sides, beacons);
+  root.userData = {
+    deck, sides, beacons,
+    beaconOffsets: new Float32Array([
+      -(2.9 / 2 - 0.1), 0.95 + 0.22, -3.9 / 2 + 0.12,
+      (2.9 / 2 - 0.1), 0.95 + 0.22, -3.9 / 2 + 0.12,
+    ]),
+  };
+  return root;
+}
+
 // ------------------------------------------------------------
 //  Placas de nitro: almohadilla luminosa sobre el asfalto con
 //  flechas chevron, marco neón y balizas que laten.
@@ -1905,6 +1992,48 @@ export function makeNitroPadMesh() {
 }
 
 
+// Lotes globales de placas de nitro: 4 draw calls para todas las placas.
+let _padEdgesMergedGeo = null;
+function getPadEdgesGeo() {
+  if (_padEdgesMergedGeo) return _padEdgesMergedGeo;
+  if (!_padGeo) makeNitroPadMesh();
+  const geos = [];
+  for (const side of [-1, 1]) {
+    const g = _padGeo.edge.clone();
+    g.translate(side * 1.38, 0.075, 0);
+    geos.push(g);
+  }
+  const merged = mergeGeometries(geos, false) || geos[0];
+  for (const g of geos) if (g !== merged) g.dispose();
+  _padEdgesMergedGeo = merged;
+  return merged;
+}
+
+export function makeNitroPadBatch(maxCount) {
+  if (!_padGeo) makeNitroPadMesh();
+  const cap = Math.max(1, maxCount);
+  const root = new THREE.Group();
+  root.name = 'nitroPadBatch';
+  const glow = new THREE.InstancedMesh(_padGeo.glow, _padGlowMat, cap);
+  const plate = new THREE.InstancedMesh(_padGeo.plate, _padMat, cap);
+  const edges = new THREE.InstancedMesh(getPadEdgesGeo(), _padEdgeMat, cap);
+  const beacons = new THREE.InstancedMesh(_padBeaconGeo, _padEdgeMat, cap * 4);
+  for (const inst of [glow, plate, edges, beacons]) {
+    inst.frustumCulled = false;
+    inst.count = 0;
+    inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  }
+  root.add(glow, plate, edges, beacons);
+  root.userData = {
+    glow, plate, edges, beacons,
+    beaconOffsets: new Float32Array([
+      -1.38, 0.16, 1.98, 1.38, 0.16, 1.98,
+      -1.38, 0.16, -1.98, 1.38, 0.16, -1.98,
+    ]),
+  };
+  return root;
+}
+
 // ------------------------------------------------------------
 //  Neón bajo la moto
 // ------------------------------------------------------------
@@ -1929,6 +2058,16 @@ function getUnderglowTex() {
 function getUnderglowGeo() {
   if (!_underglowGeo) _underglowGeo = new THREE.PlaneGeometry(3.1, 4.6);
   return _underglowGeo;
+}
+
+// Sombras de todas las motos en un solo InstancedMesh.
+export function makeRacerShadowBatch(maxCount) {
+  const inst = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.55, 2.75), getShadowMat(), Math.max(1, maxCount));
+  inst.frustumCulled = false;
+  inst.castShadow = false;
+  inst.count = 0;
+  inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  return inst;
 }
 
 export function setBikeNeon(bike, colorHex) {
