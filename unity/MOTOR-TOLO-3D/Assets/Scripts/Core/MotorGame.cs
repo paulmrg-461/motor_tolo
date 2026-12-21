@@ -935,6 +935,7 @@ namespace MotorTolo
         private void RebuildWorld()
         {
             currentRouteId = Route.id;
+            if (audio != null) audio.SetRouteAmbience(Route.id);
             world.Build(Route, transform);
             world.SetCameraBackground(mainCamera);
             for (int i = 0; i < extraRigs.Count; i++)
@@ -1057,6 +1058,7 @@ namespace MotorTolo
             state = "countdown";
             SetMenuVisibility();
             audio.StartAmbient();
+            audio.SetRouteAmbience(Route.id);
             if (InElimination) ShowBanner("💀 ELIMINACIÓN CALLEJERA", "cada 30 s vuela el último", 2.4f);
             else if (InFuga) ShowBanner("🚔 FUGA CALLEJERA", "escapá de La Tomba · 3 vidas de fuga", 2.6f);
             else if (InCup) ShowBanner("🏆 COPA DEL BARRIO · FECHA " + (save.cup.stage + 1) + "/" + MotorData.CupRouteIds.Length, Route.name, 2.3f);
@@ -2171,6 +2173,7 @@ namespace MotorTolo
         private void Update()
         {
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            if (audio != null) audio.UpdateRouteAmbience(dt, state == "race" || state == "countdown" || state == "menu" || state == "finished");
             if (Input.GetKeyDown(KeyCode.M)) ToggleMute();
             if (net != null) net.Tick(dt);
             if (state == "menu" && ui != null && Input.GetKeyDown(KeyCode.Escape) && ui.HandleBack()) return;

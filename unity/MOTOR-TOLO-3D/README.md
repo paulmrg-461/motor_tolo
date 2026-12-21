@@ -114,6 +114,10 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   `AudioClip.Create` (motor, golpes, choque, pickup, moneda, bocina, nitro, cuenta
   regresiva, victoria/derrota, pedo, curación, sirena, ambiente), con volúmenes
   independientes de música, efectos y voz guardados en `MotorSave`.
+  `SetRouteAmbience`/`UpdateRouteAmbience` añaden ambiente procedural por ruta
+  (tráfico y bocinas en MercaYork, campanas en PopaYork, montaña/pájaros en
+  Caucanistan, río en Pichinguillo, fiesta en Guatarilla, frío en Tuquerres,
+  granja en El Chochal y brisa del palo en Palo Grande).
   `Audio/MotorVoice.cs` muestra subtítulos/banners, se silencia con el volumen de voz
   en 0% (el TTS nativo no expone volumen por clip) y registra la voz en consola.
 - **UI** (`UI/MotorUI.cs`): menú/garaje completo, HUD individual y por jugador en
