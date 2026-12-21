@@ -138,12 +138,13 @@ function mergeBikeOpaque(scene, mats, def) {
     const geo = o.geometry;
     if (!geo?.attributes?.position) return;
     if (geo.morphAttributes && Object.keys(geo.morphAttributes).length) return;
-    const r = Math.round((m.roughness ?? 0.52) * 4) / 4;
-    const mt = Math.round((m.metalness ?? 0.18) * 4) / 4;
-    const e = Math.round((m.envMapIntensity ?? 1) *4) / 4;
-    const key = `${r}|${mt}|${e}|${m.side}|${m.flatShading ? 1 : 0}`;
+    const metal = (m.metalness ?? 0) >= 0.45;
+    const key = `${metal ? 'metal' : 'matte'}|${m.side}|${m.flatShading ? 1 : 0}`;
     let b = buckets.get(key);
-    if (!b) buckets.set(key, b = { r, mt, e, side: m.side, flat: !!m.flatShading, list: [] });
+    if (!b) buckets.set(key, b = {
+      r: metal ? 0.32 : 0.68, mt: metal ? 0.78 : 0.12, e: metal ? 1.2 : 0.85,
+      side: m.side, flat: !!m.flatShading, list: [],
+    });
     b.list.push(o);
   });
   for (const b of buckets.values()) {
