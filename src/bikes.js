@@ -463,58 +463,59 @@ function mergeDirectMeshesByMaterial(root, skipFn = null) {
 
 let _weaponMatteMat = null, _weaponMetalMat = null;
 
-// Fusiona las piezas opacas sin textura de un arma en 1-2 mallas con colores
-// por vértice (mate/metal), manteniendo texturas, transparencias y brillos.
+// Fusiona todas las piezas opacas sin textura de un arma en 1 malla con
+// colores por vértice (perfil dominante metal/mate), preservando texturas,
+// transparencias y emisivos. Reduce pickups y armas en mano a 1 draw opaco.
 function mergeWeaponOpaque(root) {
-  const buckets = { matte: [], metal: [] };
+  const list = [];
+  let metalVerts = 0, matteVerts = 0, cast = false;
   for (const ch of root.children) {
     if (!ch.isMesh || ch.isInstancedMesh || Array.isArray(ch.material) || !ch.geometry) continue;
     const m = ch.material;
     if (!m || m.map || m.transparent || m.isMeshBasicMaterial || m.isMeshPhysicalMaterial) continue;
     if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.001) continue;
     if (ch.userData?.noMerge) continue;
-    buckets[(m.metalness ?? 0) >= 0.45 ? 'metal' : 'matte'].push(ch);
+    const n = ch.geometry.attributes?.position?.count || 0;
+    if ((m.metalness ?? 0) >= 0.45) metalVerts += n; else matteVerts += n;
+    list.push(ch);
   }
-  for (const kind of Object.keys(buckets)) {
-    const list = buckets[kind];
-    if (list.length < 2) continue;
-    const geos = [];
-    let cast = false;
-    for (const m of list) {
-      m.updateMatrix();
-      const src = m.geometry;
-      const g = src.index ? src.toNonIndexed() : src.clone();
-      g.applyMatrix4(m.matrix);
-      for (const k of Object.keys(g.attributes)) {
-        if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-      }
-      if (!g.attributes.normal) g.computeVertexNormals();
-      const n = g.attributes.position.count;
-      const col = new Float32Array(n * 3);
-      const c = m.material.color || new THREE.Color(0xffffff);
-      for (let i = 0; i < n; i++) {
-        col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-      }
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      g.morphAttributes = {};
-      geos.push(g);
-      cast = cast || !!m.castShadow;
+  if (list.length < 2) return;
+  const kind = metalVerts > matteVerts ? 'metal' : 'matte';
+  const geos = [];
+  for (const m of list) {
+    m.updateMatrix();
+    const src = m.geometry;
+    const g = src.index ? src.toNonIndexed() : src.clone();
+    g.applyMatrix4(m.matrix);
+    for (const k of Object.keys(g.attributes)) {
+      if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
     }
-    const merged = mergeGeometries(geos, false);
-    if (!merged) { for (const g of geos) g.dispose(); continue; }
-    for (const g of geos) g.dispose();
-    if (kind === 'metal') {
-      if (!_weaponMetalMat) _weaponMetalMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.78, envMapIntensity: 1.15 });
-    } else if (!_weaponMatteMat) {
-      _weaponMatteMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.06, envMapIntensity: 0.55 });
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const n = g.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    const c = m.material.color || new THREE.Color(0xffffff);
+    for (let i = 0; i < n; i++) {
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
     }
-    const mesh = new THREE.Mesh(merged, kind === 'metal' ? _weaponMetalMat : _weaponMatteMat);
-    mesh.castShadow = cast;
-    mesh.receiveShadow = false;
-    mesh.frustumCulled = true;
-    for (const old of list) root.remove(old);
-    root.add(mesh);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.morphAttributes = {};
+    geos.push(g);
+    cast = cast || !!m.castShadow;
   }
+  const merged = mergeGeometries(geos, false);
+  if (!merged) { for (const g of geos) g.dispose(); return; }
+  for (const g of geos) g.dispose();
+  if (kind === 'metal') {
+    if (!_weaponMetalMat) _weaponMetalMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.68, envMapIntensity: 1.1 });
+  } else if (!_weaponMatteMat) {
+    _weaponMatteMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.2, envMapIntensity: 0.7 });
+  }
+  const mesh = new THREE.Mesh(merged, kind === 'metal' ? _weaponMetalMat : _weaponMatteMat);
+  mesh.castShadow = cast;
+  mesh.receiveShadow = false;
+  mesh.frustumCulled = true;
+  for (const old of list) root.remove(old);
+  root.add(mesh);
 }
 
 const _weaponTemplateCache = new Map();
