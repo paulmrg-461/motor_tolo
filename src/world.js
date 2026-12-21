@@ -1399,6 +1399,12 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   const mergedExtras = mergeWorldStatic(group, new Set([skyGroup, rain]));
   const opaqueExtras = mergeWorldOpaqueVertexColor(group, new Set([skyGroup, rain]));
   for (let i = 0; i < opaqueExtras.length; i++) mergedExtras.push(opaqueExtras[i]);
+  // Materiales transparentes a doble cara: un solo pase en vez de dos.
+  group.traverse((o) => {
+    if (!o.isMesh || Array.isArray(o.material) || !o.material) return;
+    const m = o.material;
+    if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true;
+  });
   if (scene) scene.add(group);
   else group.userData.detached = true;
 

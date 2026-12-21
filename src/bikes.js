@@ -58,10 +58,12 @@ function getLightPoolMat() {
     ctx.fillRect(0, 0, 128, 256);
     _lightPoolTex = new THREE.CanvasTexture(c);
   }
-  return new THREE.MeshBasicMaterial({
+  const m = new THREE.MeshBasicMaterial({
     map: _lightPoolTex, transparent: true, opacity: 0.55, depthWrite: false,
     blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
+  m.forceSinglePass = true;
+  return m;
 }
 function mat(color, opts = {}) {
   const key = `${color}|${JSON.stringify(opts)}`;
@@ -247,6 +249,7 @@ function makeProceduralBike(cfg, opts = {}) {
   );
   beam.rotation.x = Math.PI / 2;
   beam.visible = false;
+  beam.material.forceSinglePass = true;
   lean.add(beam);
   const lightPool = mesh(new THREE.PlaneGeometry(5.2, 10.5), getLightPoolMat(), 0, 0.035, -4.6 * long);
   lightPool.rotation.x = -Math.PI / 2;
@@ -365,6 +368,7 @@ export function makeBike(cfg, opts = {}) {
   );
   beam.rotation.x = Math.PI / 2;
   beam.visible = false;
+  beam.material.forceSinglePass = true;
   lean.add(beam);
   const lightPool = mesh(new THREE.PlaneGeometry(5.0, 10.0), getLightPoolMat(), 0, 0.035, def.head.z - 3.85);
   lightPool.rotation.x = -Math.PI / 2;
@@ -796,7 +800,9 @@ function ensurePickupFxAssets() {
   _pickupRingGeo = new THREE.RingGeometry(0.55, 0.78, 22);
   _pickupBeamGeo = new THREE.CylinderGeometry(0.22, 0.55, 2.6, 12, 1, true);
   _pickupRingMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
+  _pickupRingMat.forceSinglePass = true;
   _pickupBeamMat = new THREE.MeshBasicMaterial({ color: 0xffe98a, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
+  _pickupBeamMat.forceSinglePass = true;
 }
 
 // Anillos y haces de todos los pickups en dos lotes instanciados (2 draws).
@@ -1670,6 +1676,7 @@ function getPotholeMat(deep) {
       map: potholeTexture(deep), transparent: true, depthWrite: false, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     });
+    _potholeMats[key].forceSinglePass = true;
   }
   return _potholeMats[key];
 }
@@ -1684,10 +1691,12 @@ export function makePotholeMesh(deep = false) {
   plane.layers.set(2);
   g.add(plane);
   // Aro de advertencia luminoso para que el bache se lea desde lejos de día o de noche
-  const ring = new THREE.Mesh(_potholeRingGeo, new THREE.MeshBasicMaterial({
+  const proxyRingMat = new THREE.MeshBasicMaterial({
     color: deep ? 0xff8a3d : 0xffd23f, transparent: true, opacity: 0.62, side: THREE.DoubleSide,
     depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5,
-  }));
+  });
+  proxyRingMat.forceSinglePass = true;
+  const ring = new THREE.Mesh(_potholeRingGeo, proxyRingMat);
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.044;
   ring.scale.set(1.28, 1.52, 1);
@@ -1721,6 +1730,7 @@ export function makePotholeBatch(maxCount = 12) {
     color: 0xffffff, transparent: true, opacity: 0.62, side: THREE.DoubleSide,
     depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5,
   });
+  ringMat.forceSinglePass = true;
   const ring = make(_potholeRingGeo, ringMat, 'potholeRing');
   ring.setColorAt(0, new THREE.Color(0xffd23f));
   ring.count = 0;
