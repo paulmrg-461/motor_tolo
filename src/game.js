@@ -1523,7 +1523,6 @@ export class Game {
       const m = pad.mesh.matrix;
       glow.setMatrixAt(idx, m);
       plate.setMatrixAt(idx, m);
-      edges.setMatrixAt(idx, m);
       for (let b = 0; b < 4 && bi < maxB; b++) {
         const sc = 0.8 + 0.35 * Math.sin(this.time * 7 + b * 1.7 + pad.distance * 0.02);
         dummy.position.set(offsets[b * 3], offsets[b * 3 + 1], offsets[b * 3 + 2]);
@@ -1536,10 +1535,9 @@ export class Game {
       }
       idx++;
     }
-    glow.count = idx; plate.count = idx; edges.count = idx; beacons.count = bi;
+    glow.count = idx; plate.count = idx; beacons.count = bi;
     glow.instanceMatrix.needsUpdate = true;
     plate.instanceMatrix.needsUpdate = true;
-    edges.instanceMatrix.needsUpdate = true;
     beacons.instanceMatrix.needsUpdate = true;
   }
 

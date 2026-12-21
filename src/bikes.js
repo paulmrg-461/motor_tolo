@@ -2072,6 +2072,7 @@ export function makeNitroPadMesh() {
     _padMat = new THREE.MeshBasicMaterial({
       map: nitroPadTexture(), transparent: true, opacity: 0.95, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5,
+      vertexColors: true,
     });
     _padGlowMat = new THREE.MeshBasicMaterial({
       color: 0x38e8ff, transparent: true, opacity: 0.2, depthWrite: false,
@@ -2131,13 +2132,43 @@ function getPadEdgesGeo() {
   return merged;
 }
 
+let _padBatchGlowGeo = null, _padBatchPlateGeo = null;
+function getPadBatchGlowGeo() {
+  if (_padBatchGlowGeo) return _padBatchGlowGeo;
+  _padBatchGlowGeo = _padGeo.glow.clone().rotateX(-Math.PI / 2).translate(0, 0.045, 0);
+  return _padBatchGlowGeo;
+}
+function getPadBatchPlateGeo() {
+  if (_padBatchPlateGeo) return _padBatchPlateGeo;
+  const plate = _padGeo.plate.clone().rotateX(-Math.PI / 2).translate(0, 0.062, 0);
+  const pn = plate.attributes.position.count;
+  const pc = new Float32Array(pn * 3);
+  for (let i = 0; i < pn; i++) { pc[i * 3] = 1; pc[i * 3 + 1] = 1; pc[i * 3 + 2] = 1; }
+  plate.setAttribute('color', new THREE.BufferAttribute(pc, 3));
+  const edges = getPadEdgesGeo().clone();
+  const uv = edges.attributes.uv;
+  if (uv) {
+    // Muestrea el chevron claro (#e8fdff) del mapa y lo tinta cian por vértice.
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.354);
+  }
+  const en = edges.attributes.position.count;
+  const ec = new Float32Array(en * 3);
+  const cyan = new THREE.Color(0x7df2ff);
+  for (let i = 0; i < en; i++) { ec[i * 3] = cyan.r; ec[i * 3 + 1] = cyan.g; ec[i * 3 + 2] = cyan.b; }
+  edges.setAttribute('color', new THREE.BufferAttribute(ec, 3));
+  const merged = mergeGeometries([plate, edges], false);
+  if (merged) { merged.computeBoundingSphere(); _padBatchPlateGeo = merged; }
+  else _padBatchPlateGeo = plate;
+  return _padBatchPlateGeo;
+}
+
 export function makeNitroPadBatch(maxCount) {
   if (!_padGeo) makeNitroPadMesh();
   const cap = Math.max(1, maxCount);
   const root = new THREE.Group();
   root.name = 'nitroPadBatch';
-  const glow = new THREE.InstancedMesh(_padGeo.glow, _padGlowMat, cap);
-  const plate = new THREE.InstancedMesh(_padGeo.plate, _padMat, cap);
+  const glow = new THREE.InstancedMesh(getPadBatchGlowGeo(), _padGlowMat, cap);
+  const plate = new THREE.InstancedMesh(getPadBatchPlateGeo(), _padMat, cap);
   const edges = new THREE.InstancedMesh(getPadEdgesGeo(), _padEdgeMat, cap);
   const beacons = new THREE.InstancedMesh(_padBeaconGeo, _padEdgeMat, cap * 4);
   for (const inst of [glow, plate, edges, beacons]) {
@@ -2145,6 +2176,7 @@ export function makeNitroPadBatch(maxCount) {
     inst.count = 0;
     inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   }
+  edges.visible = false;
   root.add(glow, plate, edges, beacons);
   root.userData = {
     glow, plate, edges, beacons,
