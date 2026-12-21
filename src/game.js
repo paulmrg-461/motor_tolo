@@ -341,6 +341,7 @@ export class Game {
 
   disposeRacer(r) {
     if (!r) return;
+    if (r.nameTag?.isRacerTag) this.releaseRacerTag(r.nameTag);
     if (r.tagTex) r.tagTex.dispose?.();
     if (r.tagMat) r.tagMat.dispose?.();
     if (r.heldWeapon) {
@@ -857,26 +858,158 @@ export class Game {
     return racer;
   }
 
-  makeRacerTag(cfg) {
+  ensureRacerTagBatch() {
+    if (this.tagBatch) return this._tagBatchApi || (this._tagBatchApi = this._makeTagBatchApi(this.tagBatch));
+    const W = 512, H = 256, CAP = 8, CELL = 128;
     const canvas = document.createElement('canvas');
-    canvas.width = 256; canvas.height = 72;
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false });
-    const sprite = new THREE.Sprite(mat);
-    sprite.scale.set(1.82, 0.51, 1);
-    sprite.renderOrder = 50;
-    sprite.canvas = canvas;
-    sprite.ctx = canvas.getContext('2d');
-    sprite.tex = tex;
-    sprite.mat = mat;
-    return sprite;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    const pos = new Float32Array(CAP * 3);
+    const uv = new Float32Array(CAP * 4);
+    const sizes = new Float32Array(CAP);
+    const ops = new Float32Array(CAP);
+    for (let i = 0; i < CAP; i++) {
+      pos[i * 3 + 1] = -999;
+      const col = i % 4, row = (i / 4) | 0;
+      const u0 = (col * CELL) / W;
+      const v1 = 1 - (row * CELL) / H;
+      const v0 = 1 - ((row + 1) * CELL) / H;
+      uv[i * 4] = u0; uv[i * 4 + 1] = v0;
+      uv[i * 4 + 2] = CELL / W; uv[i * 4 + 3] = CELL / H;
+    }
+    const geo = new THREE.BufferGeometry();
+    const posAttr = new THREE.BufferAttribute(pos, 3);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    const sizeAttr = new THREE.BufferAttribute(sizes, 1);
+    sizeAttr.setUsage(THREE.DynamicDrawUsage);
+    const opAttr = new THREE.BufferAttribute(ops, 1);
+    opAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', posAttr);
+    geo.setAttribute('aUvRect', new THREE.BufferAttribute(uv, 4));
+    geo.setAttribute('aPointSize', sizeAttr);
+    geo.setAttribute('aOpacity', opAttr);
+    const mat = new THREE.PointsMaterial({
+      map: tex, color: 0xffffff, size: 1, transparent: true, opacity: 1,
+      depthWrite: false, depthTest: false, sizeAttenuation: true,
+    });
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = 'attribute vec4 aUvRect;\nattribute float aPointSize;\nattribute float aOpacity;\nvarying vec4 vUvRect;\nvarying float vTagOpacity;\n' +
+        shader.vertexShader
+          .replace('gl_PointSize = size;', 'gl_PointSize = size * aPointSize * projectionMatrix[1][1];')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvUvRect = aUvRect;\n\tvTagOpacity = aOpacity;');
+      shader.fragmentShader = 'varying vec4 vUvRect;\nvarying float vTagOpacity;\n' + shader.fragmentShader.replace(
+        '#include <map_particle_fragment>',
+        `vec2 p = vec2( gl_PointCoord.x, 1.0 - gl_PointCoord.y );\n\tif ( p.y < 0.359375 || p.y > 0.640625 ) discard;\n\tvec2 tuv = vUvRect.xy + vec2( p.x, p.y ) * vUvRect.zw;\n\tdiffuseColor *= texture2D( map, tuv );\n\tdiffuseColor.a *= vTagOpacity;`
+      );
+    };
+    mat.customProgramCacheKey = () => 'toloRacerTags';
+    const points = new THREE.Points(geo, mat);
+    points.frustumCulled = false;
+    points.renderOrder = 50;
+    this.scene.add(points);
+    this.tagBatch = {
+      W, H, CAP, CELL, canvas, ctx, tex, geo, pos, uv, sizes, ops,
+      posAttr, sizeAttr, opAttr, points, mat,
+      entries: new Array(CAP).fill(null), used: new Uint8Array(CAP),
+    };
+    this._tagBatchApi = this._makeTagBatchApi(this.tagBatch);
+    return this._tagBatchApi;
+  }
+
+  _makeTagBatchApi(batch) {
+    const game = this;
+    return {
+      alloc() {
+        let slot = -1;
+        for (let i = 0; i < batch.CAP; i++) if (!batch.used[i]) { slot = i; break; }
+        if (slot < 0) return null;
+        batch.used[slot] = 1;
+        const tag = new THREE.Object3D();
+        tag.isRacerTag = true;
+        tag.slot = slot;
+        tag.canvas = document.createElement('canvas');
+        tag.canvas.width = 256;
+        tag.canvas.height = 72;
+        tag.ctx = tag.canvas.getContext('2d');
+        tag.opacity = 1;
+        tag.sizeWorld = 1.82;
+        tag.scale.set(1.82, 0.51, 1);
+        batch.entries[slot] = tag;
+        return tag;
+      },
+      release(tag) {
+        if (!tag || tag.slot < 0 || tag.slot >= batch.CAP) return;
+        if (batch.entries[tag.slot] === tag) {
+          batch.entries[tag.slot] = null;
+          batch.used[tag.slot] = 0;
+          batch.pos[tag.slot * 3 + 1] = -999;
+          batch.sizes[tag.slot] = 0;
+          batch.ops[tag.slot] = 0;
+        }
+        tag.slot = -1;
+      },
+      blit(tag) {
+        const slot = tag?.slot;
+        if (slot == null || slot < 0) return;
+        const col = slot % 4, row = (slot / 4) | 0;
+        const tx = col * batch.CELL, ty = row * batch.CELL;
+        batch.ctx.clearRect(tx, ty, batch.CELL, batch.CELL);
+        batch.ctx.drawImage(tag.canvas, 0, 0, 256, 72, tx, ty + 46, batch.CELL, 36);
+        batch.tex.needsUpdate = true;
+      },
+      sync() {
+        const entries = batch.entries;
+        let dirty = false;
+        for (let s = 0; s < batch.CAP; s++) {
+          const tag = entries[s];
+          let show = false, px = 0, py = -999, pz = 0, size = 0, op = 0;
+          if (tag && tag.visible && tag.parent && tag.parent.visible && tag.parent.parent) {
+            const g = tag.parent;
+            px = g.position.x + tag.position.x;
+            py = g.position.y + tag.position.y;
+            pz = g.position.z + tag.position.z;
+            size = tag.sizeWorld || tag.scale.x || 1.82;
+            op = tag.opacity ?? 1;
+            show = true;
+          }
+          const i = s * 3;
+          if (show) {
+            if (batch.pos[i] !== px || batch.pos[i + 1] !== py || batch.pos[i + 2] !== pz) {
+              batch.pos[i] = px; batch.pos[i + 1] = py; batch.pos[i + 2] = pz; dirty = true;
+            }
+          } else if (batch.pos[i + 1] !== -999) {
+            batch.pos[i + 1] = -999; dirty = true;
+          }
+          if (batch.sizes[s] !== size) { batch.sizes[s] = size; batch.sizeAttr.needsUpdate = true; }
+          if (batch.ops[s] !== op) { batch.ops[s] = op; batch.opAttr.needsUpdate = true; }
+        }
+        if (dirty) batch.posAttr.needsUpdate = true;
+      },
+      releaseTag: (tag) => game.releaseRacerTag(tag),
+    };
+  }
+
+  releaseRacerTag(tag) {
+    const api = this._tagBatchApi;
+    if (api) api.release(tag);
+  }
+
+  makeRacerTag(cfg) {
+    const api = this.ensureRacerTagBatch();
+    return api.alloc();
   }
 
   updateRacerTag(racer) {
-    if (!racer.nameTag) return;
-    const c = racer.nameTag.canvas;
-    const ctx = racer.nameTag.ctx;
+    const tag = racer?.nameTag;
+    if (!tag || !tag.isRacerTag) return;
+    const c = tag.canvas;
+    const ctx = tag.ctx;
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.fillStyle = 'rgba(8,10,16,0.74)';
     roundRect(ctx, 4, 6, 248, 58, 12);
@@ -906,7 +1039,7 @@ export class Game {
       ctx.font = '900 18px Arial, sans-serif';
       ctx.fillText(racer.dead ? '☠ MUERTO' : 'CAÍDO', 128, 25);
     }
-    racer.nameTag.tex.needsUpdate = true;
+    this._tagBatchApi?.blit(tag);
   }
 
   placeRacersAtStart() {
@@ -2051,6 +2184,7 @@ export class Game {
     batch.count = idx;
     batch.instanceMatrix.needsUpdate = true;
     this.syncRacerGlows();
+    if (this._tagBatchApi) this._tagBatchApi.sync();
   }
 
   syncRacerGlows() {
@@ -2117,18 +2251,20 @@ export class Game {
   }
 
   updateNameTagVisibility(r) {
-    if (!r?.nameTag) return;
+    const tag = r?.nameTag;
+    if (!tag) return;
     const cam = this.camera;
     if (!cam) return;
     const dx = cam.position.x - r.group.position.x;
     const dz = cam.position.z - r.group.position.z;
     const d = Math.hypot(dx, dz);
     const show = d > 8.2;
-    r.nameTag.visible = show;
+    tag.visible = show;
     if (show) {
-      r.nameTag.material.opacity = clamp((d - 8.2) / 5.5, 0.15, 1);
+      tag.opacity = clamp((d - 8.2) / 5.5, 0.15, 1);
       const sc = 1 + clamp((d - 14) / 60, -0.25, 0.35);
-      r.nameTag.scale.set(1.82 * sc, 0.51 * sc, 1);
+      tag.sizeWorld = 1.82 * sc;
+      tag.scale.set(1.82 * sc, 0.51 * sc, 1);
     }
   }
 

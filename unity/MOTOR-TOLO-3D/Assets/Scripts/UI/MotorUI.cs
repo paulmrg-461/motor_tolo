@@ -382,7 +382,7 @@ namespace MotorTolo
             MotorRacer p = g.player;
             if (p == null) return;
             cProg = g.f4Progress(p.distance);
-            cProgLabel = g.Route.name + " · " + MotorMath.FormatTime(g.raceTime) + " · " + (cProg * 100f).ToString("0") + "%";
+            cProgLabel = g.Route.name + " · " + MotorMath.FormatTime(g.raceTime) + " · " + (cProg * 100f).ToString("0") + "% · TRAMO " + (Mathf.Min(4, g.tramo + 1)) + "/4";
             int count = Mathf.Min(4, g.localPlayers.Count);
             for (int i = 0; i < count; i++)
             {
