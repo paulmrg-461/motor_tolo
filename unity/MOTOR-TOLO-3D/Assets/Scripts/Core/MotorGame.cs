@@ -711,6 +711,9 @@ namespace MotorTolo
             save.bestRouteBest = 0f;
             save.riderWins = new int[MotorData.Riders.Length];
             save.routeBestTimes = new float[MotorData.Routes.Length];
+            save.podiums = 0;
+            save.winStreak = 0;
+            save.bestWinStreak = 0;
             save.eliminationMode = false;
             save.fugaMode = false;
             save.cupMode = false;
@@ -3657,11 +3660,18 @@ namespace MotorTolo
                     for (int i = 0; i < rt.Length && i < save.routeBestTimes.Length; i++) rt[i] = save.routeBestTimes[i];
                 save.routeBestTimes = rt;
             }
+            if (!eliminated && place <= 3) save.podiums++;
             if (place == 1 && !eliminated)
             {
                 save.wins++;
+                save.winStreak++;
+                if (save.winStreak > save.bestWinStreak) save.bestWinStreak = save.winStreak;
                 int ridx = Mathf.Clamp(save.rider, 0, save.riderWins.Length - 1);
                 save.riderWins[ridx]++;
+            }
+            else
+            {
+                save.winStreak = 0;
             }
             if (!eliminated)
             {

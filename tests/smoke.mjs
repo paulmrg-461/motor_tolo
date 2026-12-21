@@ -321,7 +321,7 @@ const allRiders = await p.evaluate(() => {
     skin: ep.cfg.skin, scale: esm.scale, bikeModel: ep.bike.modelId,
     teeth: !!etUp?.visible && !!etLo?.visible && !!etMo?.visible,
     teethVerts: [etUp?.geometry?.attributes?.position?.count || 0, etLo?.geometry?.attributes?.position?.count || 0, etMo?.geometry?.attributes?.position?.count || 0],
-    afro: !!eHair?.visible, kitSleeveless: !!ekit?.userData?.camisilla, shirt: ekit?.userData?.shirt,
+    afro: !!eHair?.visible || ekit?.userData?.customHair === 'afro', kitSleeveless: !!ekit?.userData?.camisilla, shirt: ekit?.userData?.shirt,
     kitMerged: !!ekit?.material?.vertexColors && !ekitOld && !!emodel.getObjectByName('Decals_all'),
     decalNames,
     otherCardNums: ['Vitor Tolo', 'Cesar Noso', 'Lola Mera'].filter((n) => { const q = pick(n); return q.card.includes('#'); }),

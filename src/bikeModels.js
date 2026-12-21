@@ -4,6 +4,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import sportRedGlb from '../assets/models/bikes/bike_sport_red.glb';
 import sportFutureGlb from '../assets/models/bikes/bike_sport_futuristic.glb';
 import nakedBlueGlb from '../assets/models/bikes/bike_naked_blue.glb';
@@ -117,6 +118,120 @@ function tuneMaterial(m) {
   }
 }
 
+// Fusiona las piezas opacas sin textura que no se pintan dinámicamente en
+// pocas mallas con colores por vértice (agrupadas por rugosidad/metalness).
+// Así una moto GLB pasa de ~15-20 draws a 2-5 manteniendo pintura y brillos.
+function mergeBikeOpaque(scene, mats, def) {
+  if (def.tint) return;
+  const keep = new Set();
+  const keepNames = new Set([...(def.paint || []), ...(def.accent || [])]);
+  if (keepNames.size) for (const m of mats.keys()) if (keepNames.has(m.name)) keep.add(m);
+  scene.updateMatrixWorld(true);
+  const inv = scene.matrixWorld.clone().invert();
+  const buckets = new Map();
+  scene.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material)) return;
+    const m = o.material;
+    if (!m || !m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) return;
+    if (m.transparent || m.map || m.alphaTest > 0 || m.opacity < 1 || keep.has(m)) return;
+    if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.001) return;
+    const geo = o.geometry;
+    if (!geo?.attributes?.position) return;
+    if (geo.morphAttributes && Object.keys(geo.morphAttributes).length) return;
+    const r = Math.round((m.roughness ?? 0.52) * 4) / 4;
+    const mt = Math.round((m.metalness ?? 0.18) * 4) / 4;
+    const e = Math.round((m.envMapIntensity ?? 1) *4) / 4;
+    const key = `${r}|${mt}|${e}|${m.side}|${m.flatShading ? 1 : 0}`;
+    let b = buckets.get(key);
+    if (!b) buckets.set(key, b = { r, mt, e, side: m.side, flat: !!m.flatShading, list: [] });
+    b.list.push(o);
+  });
+  for (const b of buckets.values()) {
+    if (b.list.length < 2) continue;
+    const geos = [];
+    for (const o of b.list) {
+      const src = o.geometry;
+      const g = src.index ? src.toNonIndexed() : src.clone();
+      const mat4 = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+      g.applyMatrix4(mat4);
+      for (const k of Object.keys(g.attributes)) {
+        if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+      }
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const n = g.attributes.position.count;
+      const col = new Float32Array(n * 3);
+      const c = o.material.color || new THREE.Color(0xffffff);
+      for (let i = 0; i < n; i++) {
+        col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.morphAttributes = {};
+      geos.push(g);
+    }
+    const merged = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
+    if (!merged) { for (const g of geos) g.dispose(); continue; }
+    for (const g of geos) if (g !== merged) g.dispose();
+    merged.computeBoundingSphere();
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: b.r, metalness: b.mt,
+      envMapIntensity: b.e, side: b.side ?? THREE.FrontSide, flatShading: b.flat,
+    });
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.name = 'BikeOpaque';
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    for (const o of b.list) o.parent?.remove(o);
+    scene.add(mesh);
+  }
+
+  // Piezas que comparten material dinámico (pintura, acento o texturas):
+  // se fusionan por material conservándolo para que paintBike siga aplicando.
+  const shared = new Map();
+  scene.updateMatrixWorld(true);
+  scene.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material)) return;
+    if (!o.material || !o.geometry?.attributes?.position) return;
+    if (o.geometry.morphAttributes && Object.keys(o.geometry.morphAttributes).length) return;
+    const key = o.material.uuid + '|' + (o.castShadow ? 1 : 0) + '|' + (o.receiveShadow ? 1 : 0);
+    let b = shared.get(key);
+    if (!b) shared.set(key, b = { mat: o.material, cast: o.castShadow, receive: o.receiveShadow, list: [] });
+    b.list.push(o);
+  });
+  for (const b of shared.values()) {
+    if (b.list.length < 2) continue;
+    const inv2 = scene.matrixWorld.clone().invert();
+    const geos = [];
+    for (const o of b.list) {
+      const src = o.geometry;
+      const needUv = !!b.mat.map || !!src.attributes.uv;
+      const g = src.index ? src.toNonIndexed() : src.clone();
+      const mat4 = new THREE.Matrix4().multiplyMatrices(inv2, o.matrixWorld);
+      g.applyMatrix4(mat4);
+      for (const k of Object.keys(g.attributes)) {
+        if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+      }
+      if (!g.attributes.normal) g.computeVertexNormals();
+      if (needUv && !g.attributes.uv) {
+        g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+      }
+      g.morphAttributes = {};
+      geos.push(g);
+    }
+    const merged = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
+    if (!merged) { for (const g of geos) g.dispose(); continue; }
+    for (const g of geos) if (g !== merged) g.dispose();
+    merged.computeBoundingSphere();
+    const mesh = new THREE.Mesh(merged, b.mat);
+    mesh.name = 'BikeShared';
+    mesh.frustumCulled = false;
+    mesh.castShadow = b.cast;
+    mesh.receiveShadow = b.receive;
+    for (const o of b.list) o.parent?.remove(o);
+    scene.add(mesh);
+  }
+}
+
 async function loadOne(id, def) {
   const gltf = await parseGlb(def.glb);
   const scene = gltf.scene;
@@ -148,6 +263,7 @@ async function loadOne(id, def) {
       }
     }
   });
+  mergeBikeOpaque(scene, mats, def);
   return { id, def, scene, mats };
 }
 

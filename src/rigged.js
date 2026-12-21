@@ -196,7 +196,7 @@ function morphedGeometry(src, f) {
   return geo;
 }
 
-function buildCustomHair(body, style, material) {
+function makeCustomHairGeo(body, style) {
   const headIdx = body.skeleton.bones.findIndex((b) => b.name === 'Head');
   if (headIdx < 0) return null;
   let blobs;
@@ -245,6 +245,12 @@ function buildCustomHair(body, style, material) {
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4));
   geo.computeBoundingSphere();
+  return geo;
+}
+
+function buildCustomHair(body, style, material) {
+  const geo = makeCustomHairGeo(body, style);
+  if (!geo) return null;
   const mesh = new THREE.SkinnedMesh(geo, material);
   mesh.name = `CustomHair_${style}`;
   mesh.frustumCulled = false;
@@ -566,7 +572,7 @@ function rigPlay(rig, name, { loop = true, fade = 0.14, timeScale = 1, force = f
 const _kitMergeCache = new Map();
 const _hairMergeCache = new Map();
 
-function mergedKitGeometry(kitGeos, cfg, sleeveless) {
+function mergedKitGeometry(kitGeos, cfg, sleeveless, extra = null) {
   const shirt = cfg.shirt ?? 0xe8352f;
   const shorts = cfg.shorts ?? 0x1b2436;
   const socks = cfg.socks ?? 0xf4f4f4;
@@ -574,7 +580,7 @@ function mergedKitGeometry(kitGeos, cfg, sleeveless) {
   const keys = Object.keys(kitGeos).filter((k) => k !== 'sleeveless');
   if (!keys.length) return null;
   const jerseyGeo = sleeveless && kitGeos.sleeveless ? kitGeos.sleeveless : kitGeos.jersey;
-  const cacheKey = `${shirt}|${shorts}|${socks}|${boots}|${sleeveless ? 1 : 0}|${jerseyGeo?.uuid || ''}|${kitGeos.shorts?.uuid || ''}|${kitGeos.socks?.uuid || ''}|${kitGeos.boots?.uuid || ''}`;
+  const cacheKey = `${shirt}|${shorts}|${socks}|${boots}|${sleeveless ? 1 : 0}|${jerseyGeo?.uuid || ''}|${kitGeos.shorts?.uuid || ''}|${kitGeos.socks?.uuid || ''}|${kitGeos.boots?.uuid || ''}|${extra?.key || ''}`;
   if (_kitMergeCache.has(cacheKey)) return _kitMergeCache.get(cacheKey);
   const colors = {
     jersey: new THREE.Color(shirt),
@@ -601,6 +607,25 @@ function mergedKitGeometry(kitGeos, cfg, sleeveless) {
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     parts.push(geo);
+  }
+  if (extra?.geo) {
+    const src = extra.geo;
+    if (src.attributes.position && src.attributes.normal && src.attributes.skinIndex && src.attributes.skinWeight) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', src.attributes.position);
+      geo.setAttribute('normal', src.attributes.normal);
+      geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(src.attributes.position.count * 2), 2));
+      geo.setAttribute('skinIndex', src.attributes.skinIndex);
+      geo.setAttribute('skinWeight', src.attributes.skinWeight);
+      const n = src.attributes.position.count;
+      const col = new Float32Array(n * 3);
+      const c = new THREE.Color(extra.color ?? 0x1b1410);
+      for (let i = 0; i < n; i++) {
+        col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      parts.push(geo);
+    }
   }
   const merged = mergeGeometries(parts, false);
   if (!merged) return null;
@@ -772,24 +797,37 @@ export function makeRiggedCharacter(cfg, teamId, opts = {}) {
         o.parent?.remove(o);
       }
     }
+    let customHairGeo = null, customHairExtra = null;
     if (customHairStyle) {
+      customHairGeo = makeCustomHairGeo(body, customHairStyle);
+      const headIdx = body.skeleton.bones.findIndex((b) => b.name === 'Head');
+      if (customHairGeo && headIdx >= 0) {
+        const hairCol = cfg.hair ?? 0x1b1410;
+        customHairExtra = { geo: customHairGeo, color: hairCol, key: `${customHairStyle}:${headIdx}:${hairCol}` };
+      } else {
+        customHairGeo = null;
+      }
+    }
+    if (cfg.bigTeeth || cfg.teeth) buildCustomTeeth(body);
+
+    // ropa: una sola SkinnedMesh con colores por vértice
+    // (incluye el pelo custom afro/receding para ahorrar otra malla skinned)
+    const kitGeos = morph.kitGeos;
+    const sleeveless = !!(cfg.camisilla || cfg.sleeveless);
+    const kitMeshes = {};
+    const mergedKit = mergedKitGeometry(kitGeos, cfg, sleeveless, customHairExtra);
+    if (customHairStyle && !mergedKit) {
       const customMat = new THREE.MeshStandardMaterial({
         color: cfg.hair ?? 0x1b1410, roughness: 0.9, metalness: 0,
       });
       buildCustomHair(body, customHairStyle, customMat);
     }
-    if (cfg.bigTeeth || cfg.teeth) buildCustomTeeth(body);
-
-    // ropa: una sola SkinnedMesh con colores por vértice
-    const kitGeos = morph.kitGeos;
-    const sleeveless = !!(cfg.camisilla || cfg.sleeveless);
-    const kitMeshes = {};
-    const mergedKit = mergedKitGeometry(kitGeos, cfg, sleeveless);
     if (mergedKit) {
       const kitMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.02, envMapIntensity: 0.55 });
       const mesh = new THREE.SkinnedMesh(mergedKit, kitMat);
       mesh.name = 'Kit_all';
       mesh.userData.camisilla = sleeveless;
+      if (customHairExtra) mesh.userData.customHair = customHairStyle;
       mesh.userData.shirt = cfg.shirt;
       mesh.castShadow = true;
       mesh.receiveShadow = false;

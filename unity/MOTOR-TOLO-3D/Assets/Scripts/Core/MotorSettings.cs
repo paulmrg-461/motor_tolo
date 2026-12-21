@@ -74,7 +74,10 @@ namespace MotorTolo
         public bool leftHanded = false;
         public int[] riderWins = new int[0];
         public float[] routeBestTimes = new float[0];
-        public int version = 3;
+        public int podiums = 0;
+        public int winStreak = 0;
+        public int bestWinStreak = 0;
+        public int version = 4;
     }
 
     public static class MotorSettings
@@ -154,7 +157,16 @@ namespace MotorTolo
                             s.routeBestTimes = rt;
                         }
                         for (int i = 0; i < s.routeBestTimes.Length; i++) if (s.routeBestTimes[i] < 0f) s.routeBestTimes[i] = 0f;
-                        s.version = 3;
+                        if (s.version < 4)
+                        {
+                            s.podiums = 0;
+                            s.winStreak = 0;
+                            s.bestWinStreak = 0;
+                        }
+                        if (s.podiums < 0) s.podiums = 0;
+                        if (s.winStreak < 0) s.winStreak = 0;
+                        if (s.bestWinStreak < s.winStreak) s.bestWinStreak = s.winStreak;
+                        s.version = 4;
                         return s;
                     }
                 }

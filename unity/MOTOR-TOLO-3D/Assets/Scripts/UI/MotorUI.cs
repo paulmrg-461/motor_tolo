@@ -929,23 +929,24 @@ namespace MotorTolo
             Box(new Rect(300f, 70f, 1320f, 940f), new Color(0.035f, 0.055f, 0.11f, 0.98f));
             L(new Rect(340f, 88f, 1240f, 66f), "🏆 RÉCORDS DEL BARRIO", lTitle);
             L(new Rect(340f, 152f, 1240f, 26f), "CARRERAS " + g.save.races + " · VICTORIAS " + g.save.wins + " · COPAS " + g.save.cups + " · K.O. " + g.save.kos + " · RETOS " + g.save.challengesDone + " · NÉMESIS " + g.save.nemesisWins, lGold);
-            L(new Rect(340f, 184f, 1240f, 24f), "MONEDAS " + g.save.coins + " 🪙 · XP " + g.save.xp + " · " + MotorSettings.RankName(g.save) + " NV " + MotorSettings.Level(g.save) + " · HUMANOS " + g.save.humans, lSmall);
+            L(new Rect(340f, 182f, 1240f, 24f), "🏆 PODIOS " + g.save.podiums + " · 🔥 RACHA ACTUAL " + g.save.winStreak + " · MEJOR RACHA " + g.save.bestWinStreak, lGold);
+            L(new Rect(340f, 210f, 1240f, 24f), "MONEDAS " + g.save.coins + " 🪙 · XP " + g.save.xp + " · " + MotorSettings.RankName(g.save) + " NV " + MotorSettings.Level(g.save) + " · HUMANOS " + g.save.humans, lSmall);
 
             float colW = 590f;
-            Box(new Rect(340f, 226f, colW, 660f), new Color(0.05f, 0.075f, 0.14f, 0.95f));
-            L(new Rect(360f, 238f, colW - 40f, 30f), "🛣 MEJORES MARCAS POR RUTA", lH2);
+            Box(new Rect(340f, 252f, colW, 634f), new Color(0.05f, 0.075f, 0.14f, 0.95f));
+            L(new Rect(360f, 264f, colW - 40f, 30f), "🛣 MEJORES MARCAS POR RUTA", lH2);
             for (int i = 0; i < MotorData.Routes.Length; i++)
             {
                 RouteInfo route = MotorData.Routes[i];
                 float t = g.save.routeBestTimes != null && i < g.save.routeBestTimes.Length ? g.save.routeBestTimes[i] : 0f;
                 bool cur = i == g.save.route;
                 string line = route.name + "  ·  " + (t > 0f ? MotorMath.FormatTime(t) : "SIN MARCA");
-                L(new Rect(362f, 280f + i * 66f, colW - 44f, 28f), line, cur ? lGold : lH2);
-                L(new Rect(362f, 310f + i * 66f, colW - 44f, 22f), (route.length / 1000f).ToString("0.0") + " km · " + route.weather.ToUpper() + " · TRÁFICO " + route.traffic, lTiny);
+                L(new Rect(362f, 306f + i * 66f, colW - 44f, 28f), line, cur ? lGold : lH2);
+                L(new Rect(362f, 336f + i * 66f, colW - 44f, 22f), (route.length / 1000f).ToString("0.0") + " km · " + route.weather.ToUpper() + " · TRÁFICO " + route.traffic, lTiny);
             }
 
-            Box(new Rect(950f, 226f, 630f, 660f), new Color(0.05f, 0.075f, 0.14f, 0.95f));
-            L(new Rect(970f, 238f, 590f, 30f), "👑 VICTORIAS POR PILOTO", lH2);
+            Box(new Rect(950f, 252f, 630f, 634f), new Color(0.05f, 0.075f, 0.14f, 0.95f));
+            L(new Rect(970f, 264f, 590f, 30f), "👑 VICTORIAS POR PILOTO", lH2);
             int half = (MotorData.Riders.Length + 1) / 2;
             for (int i = 0; i < MotorData.Riders.Length; i++)
             {
@@ -954,7 +955,7 @@ namespace MotorTolo
                 int col = i / half, row = i % half;
                 bool cur = i == g.save.rider;
                 string txt = (wins > 0 ? "★ " + wins + " · " : "· ") + r.full;
-                L(new Rect(970f + col * 300f, 282f + row * 26f, 290f, 22f), txt, wins > 0 ? lGold : (cur ? lCyan : lSmall));
+                L(new Rect(970f + col * 300f, 308f + row * 26f, 290f, 22f), txt, wins > 0 ? lGold : (cur ? lCyan : lSmall));
             }
 
             if (GUI.Button(new Rect(780f, 916f, 360f, 56f), "CERRAR (ESC)", bBtnGold))
