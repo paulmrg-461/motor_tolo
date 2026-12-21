@@ -188,8 +188,11 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   RB nitro, LB bocina, Start pausa) y en Android hay botones táctiles en pantalla
   (flechas, puños, bocina, nitro, freno) con auto-acelerar.
 - **Clima y FX 3D**: lluvia en `LineRenderer` reciclado, charcos en la ruta de
-  lluvia, relámpagos con flash de luz/cielo y trueno; pool de partículas 3D sin
-  allocations (`MotorFx`: chispas, humo, confeti, nitro y derrape).
+  lluvia, relámpagos con flash de luz/cielo y trueno en rutas de lluvia o noche;
+  cada rayo también cae sobre un rival al azar (`StrikeLightningRival`): chispas
+  cian/blancas, humo, aviso y **-16 de vida** con frenazo al 72 % (paridad web);
+  pool de partículas 3D sin allocations (`MotorFx`: chispas, humo, confeti, nitro
+  y derrape).
 - **Tráfico variado**: 5 siluetas (sedán, hatchback, SUV, pickup y taxi con
   letrero) con velocidades propias.
 - **Pintura de moto**: 9 paletas de color+acento (más AUTO) con botones ◀ ▶

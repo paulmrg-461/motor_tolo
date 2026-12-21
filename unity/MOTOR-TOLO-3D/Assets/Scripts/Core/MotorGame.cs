@@ -301,7 +301,7 @@ namespace MotorTolo
 
         private void UpdateLightning(float dt)
         {
-            if (state == "race" && Route.rain)
+            if (state == "race" && (Route.rain || Route.night))
             {
                 lightningTimer -= dt;
                 if (lightningTimer <= 0f && lightningFlash <= 0f)
@@ -310,12 +310,43 @@ namespace MotorTolo
                     lightningFlash = 1f;
                     audio.Play("thunder");
                     AddCameraTrauma(0.22f);
+                    StrikeLightningRival();
                 }
             }
             if (lightningFlash > 0f)
             {
                 lightningFlash = Mathf.Max(0f, lightningFlash - dt * 3.4f);
                 ApplyLightningVisual();
+            }
+        }
+
+        // Rayo sobre un rival (paridad web): chispas, aviso y -16 de vida/frenazo.
+        private void StrikeLightningRival()
+        {
+            if (racers == null || racers.Count == 0) return;
+            MotorRacer target = null;
+            int pool = 0;
+            for (int i = 0; i < racers.Count; i++)
+            {
+                MotorRacer r = racers[i];
+                if (r == null || r.isLocal || r.crashed || r.finished || r.dead || !r.active) continue;
+                pool++;
+                if (Random.Range(0, pool) == 0) target = r;
+            }
+            if (target == null) return;
+            Vector3 fp = RacerFxPos(target, 1.0f);
+            if (fx != null)
+            {
+                fx.Sparks(fp, 0x9fdcff, 22, 12f);
+                fx.Sparks(fp + Vector3.up * 0.4f, 0xffffff, 8, 6f);
+                fx.SmokePuff(fp, 0xcfd9e2, 3);
+            }
+            if (voice != null)
+                voice.Banner("¡RAYO EN " + (target.cfg.name ?? "").ToUpperInvariant() + "!", "El rival pierde 16 de vida y frena", 2.2f);
+            if (target.invuln <= 0f)
+            {
+                DamageRacer(target, 16f, null, null, 0, false);
+                target.speed *= 0.72f;
             }
         }
 
