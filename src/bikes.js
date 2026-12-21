@@ -1509,31 +1509,40 @@ export function createTrafficBatch(cars, scene, lowQuality) {
   shadowInst.count = cars.length;
   shadowInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   root.add(shadowInst);
-  // Halos cálidos/rojos del tráfico como dos Points en vez de 2 sprites por auto.
+  // Halos de faros y luces traseras: un solo Points con tamaño/color por punto.
   const firstTpl = styles.length ? styles[0].tpl : null;
-  const glowLayers = [];
-  if (firstTpl && firstTpl.sprites && firstTpl.sprites.length) {
-    for (let si = 0; si < firstTpl.sprites.length; si++) {
-      const sp = firstTpl.sprites[si];
-      const pos = new Float32Array(cars.length * 3);
-      for (let i = 0; i < cars.length; i++) pos[i * 3 + 1] = -999;
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      const mat = new THREE.PointsMaterial({
-        map: sp.mat.map,
-        color: sp.mat.color,
-        size: sp.scale.x,
-        transparent: true,
-        opacity: sp.mat.opacity,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        sizeAttenuation: true,
-      });
-      const points = new THREE.Points(geo, mat);
-      points.frustumCulled = false;
-      root.add(points);
-      glowLayers.push({ si, pos, geo, mat });
+  const glowCount = firstTpl && firstTpl.sprites ? firstTpl.sprites.length : 0;
+  let glow = null;
+  if (glowCount > 0) {
+    const total = cars.length * glowCount;
+    const pos = new Float32Array(total * 3);
+    const col = new Float32Array(total * 4);
+    const sizes = new Float32Array(total);
+    for (let i = 0; i < cars.length; i++) {
+      for (let si = 0; si < glowCount; si++) {
+        const k = i * glowCount + si;
+        pos[k * 3 + 1] = -999;
+        const sp = firstTpl.sprites[si];
+        const mc = sp.mat.color || { r: 1, g: 1, b: 1 };
+        const tint = si === 0 ? [1, 1, 1] : [1, 0.16, 0.1];
+        col[k * 4] = mc.r * tint[0]; col[k * 4 + 1] = mc.g * tint[1]; col[k * 4 + 2] = mc.b * tint[2];
+        col[k * 4 + 3] = sp.mat.opacity ?? 1;
+        sizes[k] = sp.scale.x;
+      }
     }
+    const glowGeo = new THREE.BufferGeometry();
+    glowGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    glowGeo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    glowGeo.setAttribute('aPointSize', new THREE.BufferAttribute(sizes, 1));
+    const glowMat = enablePointSizes(new THREE.PointsMaterial({
+      map: getGlowMat('warm').map, color: 0xffffff, size: 1, vertexColors: true,
+      transparent: true, opacity: 1, depthWrite: false,
+      blending: THREE.AdditiveBlending, sizeAttenuation: true,
+    }));
+    const points = new THREE.Points(glowGeo, glowMat);
+    points.frustumCulled = false;
+    root.add(points);
+    glow = { geo: glowGeo, mat: glowMat, pos, count: glowCount };
   }
   const worldMat = new THREE.Matrix4();
   const shadowWorld = new THREE.Matrix4();
@@ -1541,7 +1550,8 @@ export function createTrafficBatch(cars, scene, lowQuality) {
   function sync(carsNow, menuHidden) {
     root.visible = !menuHidden;
     if (menuHidden) return;
-    const arrs = glowLayers.length ? glowLayers.map((l) => l.pos) : null;
+    const arr = glow ? glow.pos : null;
+    const gc = glow ? glow.count : 0;
     for (let i = 0; i < carsNow.length; i++) {
       const car = carsNow[i];
       const st = car._tbStyle;
@@ -1558,15 +1568,16 @@ export function createTrafficBatch(cars, scene, lowQuality) {
       for (let m = 0; m < meshes.length; m++) meshes[m].setMatrixAt(idx, worldMat);
       shadowWorld.multiplyMatrices(worldMat, st.shadowMatrix);
       shadowInst.setMatrixAt(i, shadowWorld);
-      for (let gi = 0; gi < glowLayers.length; gi++) {
-        const arr = arrs[gi];
-        const j = i * 3;
-        if (visible && st.tpl.sprites[glowLayers[gi].si]) {
-          const sp = st.tpl.sprites[glowLayers[gi].si];
-          posV.copy(sp.pos).applyMatrix4(worldMat);
-          arr[j] = posV.x; arr[j + 1] = posV.y; arr[j + 2] = posV.z;
-        } else {
-          arr[j] = 0; arr[j + 1] = -999; arr[j + 2] = 0;
+      if (arr) {
+        for (let gi = 0; gi < gc; gi++) {
+          const j = (i * gc + gi) * 3;
+          if (visible && st.tpl.sprites && st.tpl.sprites[gi]) {
+            const sp = st.tpl.sprites[gi];
+            posV.copy(sp.pos).applyMatrix4(worldMat);
+            arr[j] = posV.x; arr[j + 1] = posV.y; arr[j + 2] = posV.z;
+          } else {
+            arr[j] = 0; arr[j + 1] = -999; arr[j + 2] = 0;
+          }
         }
       }
     }
@@ -1575,10 +1586,7 @@ export function createTrafficBatch(cars, scene, lowQuality) {
       for (let mi = 0; mi < meshes.length; mi++) meshes[mi].instanceMatrix.needsUpdate = true;
     }
     shadowInst.instanceMatrix.needsUpdate = true;
-    for (let gi = 0; gi < glowLayers.length; gi++) {
-      const l = glowLayers[gi];
-      l.geo.attributes.position.needsUpdate = true;
-    }
+    if (glow) glow.geo.attributes.position.needsUpdate = true;
   }
   function dispose() {
     scene.remove(root);
@@ -1588,10 +1596,7 @@ export function createTrafficBatch(cars, scene, lowQuality) {
       for (let mi = 0; mi < meshes.length; mi++) meshes[mi].dispose?.();
     }
     for (let i = 0; i < ownedMats.length; i++) ownedMats[i].dispose?.();
-    for (let gi = 0; gi < glowLayers.length; gi++) {
-      glowLayers[gi].geo.dispose();
-      glowLayers[gi].mat.dispose();
-    }
+    if (glow) { glow.geo.dispose(); glow.mat.dispose(); }
   }
   return { root, sync, dispose };
 }
@@ -2224,34 +2229,49 @@ function getUnderglowGeo() {
   return _underglowGeo;
 }
 
-// Halos delanteros y traseros de todas las motos en dos Points.
+// Permite tamaño por punto en PointsMaterial (atributo aPointSize).
+function enablePointSizes(mat) {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'attribute float aPointSize;\n' + shader.vertexShader.replace(
+      'gl_PointSize = size;', 'gl_PointSize = size * aPointSize;'
+    );
+  };
+  mat.customProgramCacheKey = () => 'toloPointSizes';
+  return mat;
+}
+
+// Halos delanteros y traseros de todas las motos en un solo Points con
+// tamaño y color por punto (aPointSize).
 export function makeRacerGlowBatch(maxCount) {
   const cap = Math.max(1, maxCount);
   const root = new THREE.Group();
   root.name = 'racerGlowBatch';
-  const headPos = new Float32Array(cap * 3);
-  const tailPos = new Float32Array(cap * 3);
-  for (let i = 0; i < cap; i++) { headPos[i * 3 + 1] = -999; tailPos[i * 3 + 1] = -999; }
-  const headGeo = new THREE.BufferGeometry();
-  headGeo.setAttribute('position', new THREE.BufferAttribute(headPos, 3));
-  headGeo.attributes.position.setUsage(THREE.DynamicDrawUsage);
-  const tailGeo = new THREE.BufferGeometry();
-  tailGeo.setAttribute('position', new THREE.BufferAttribute(tailPos, 3));
-  tailGeo.attributes.position.setUsage(THREE.DynamicDrawUsage);
-  const headMat = new THREE.PointsMaterial({
-    map: getGlowMat('warm').map, color: 0xffffff, size: 0.96, transparent: true,
-    opacity: 0.84, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true,
-  });
-  const tailMat = new THREE.PointsMaterial({
-    map: getGlowMat('red').map, color: 0xffffff, size: 0.5, transparent: true,
-    opacity: 0.68, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true,
-  });
-  const head = new THREE.Points(headGeo, headMat);
-  const tail = new THREE.Points(tailGeo, tailMat);
-  head.frustumCulled = false;
-  tail.frustumCulled = false;
-  root.add(head, tail);
-  root.userData = { head, tail, headPos, tailPos };
+  const total = cap * 2;
+  const pos = new Float32Array(total * 3);
+  const col = new Float32Array(total * 4);
+  const sizes = new Float32Array(total);
+  for (let i = 0; i < cap; i++) {
+    const h = i, t = cap + i;
+    pos[h * 3 + 1] = -999; pos[t * 3 + 1] = -999;
+    col[h * 4] = 1; col[h * 4 + 1] = 1; col[h * 4 + 2] = 1; col[h * 4 + 3] = 0.84;
+    col[t * 4] = 1; col[t * 4 + 1] = 0.18; col[t * 4 + 2] = 0.12; col[t * 4 + 3] = 0.68;
+    sizes[h] = 0.96; sizes[t] = 0.5;
+  }
+  const geo = new THREE.BufferGeometry();
+  const posAttr = new THREE.BufferAttribute(pos, 3);
+  posAttr.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('position', posAttr);
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  geo.setAttribute('aPointSize', new THREE.BufferAttribute(sizes, 1));
+  const mat = enablePointSizes(new THREE.PointsMaterial({
+    map: getGlowMat('warm').map, color: 0xffffff, size: 1, vertexColors: true,
+    transparent: true, opacity: 1, depthWrite: false,
+    blending: THREE.AdditiveBlending, sizeAttenuation: true,
+  }));
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  root.add(points);
+  root.userData = { points, pos, posAttr, cap, geo, mat };
   return root;
 }
 

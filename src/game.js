@@ -2069,11 +2069,10 @@ export class Game {
       this.scene.add(batch);
     }
     const ub = batch.userData;
-    const headPos = ub.headPos, tailPos = ub.tailPos;
+    const arr = ub.pos;
     const world = this._glowWorld || (this._glowWorld = new THREE.Matrix4());
-    const local = this._glowLocal || (this._glowLocal = new THREE.Matrix4());
     const pos = this._glowPos || (this._glowPos = new THREE.Vector3());
-    const cap = Math.min(headPos.length / 3, tailPos.length / 3);
+    const cap = ub.cap;
     let n = 0;
     for (let i = 0; i < this.racers.length && n < cap; i++) {
       const r = this.racers[i];
@@ -2081,19 +2080,19 @@ export class Game {
       r.group.updateMatrix();
       r.bike.lean.updateMatrix();
       world.multiplyMatrices(r.group.matrix, r.bike.lean.matrix);
+      const hi = n * 3, ti = (cap + n) * 3;
       if (r.bike.headGlow) {
         pos.copy(r.bike.headGlow.position).applyMatrix4(world);
-        headPos[n * 3] = pos.x; headPos[n * 3 + 1] = pos.y; headPos[n * 3 + 2] = pos.z;
-      } else headPos[n * 3 + 1] = -999;
+        arr[hi] = pos.x; arr[hi + 1] = pos.y; arr[hi + 2] = pos.z;
+      } else arr[hi + 1] = -999;
       if (r.bike.tailGlow) {
         pos.copy(r.bike.tailGlow.position).applyMatrix4(world);
-        tailPos[n * 3] = pos.x; tailPos[n * 3 + 1] = pos.y; tailPos[n * 3 + 2] = pos.z;
-      } else tailPos[n * 3 + 1] = -999;
+        arr[ti] = pos.x; arr[ti + 1] = pos.y; arr[ti + 2] = pos.z;
+      } else arr[ti + 1] = -999;
       n++;
     }
-    for (let i = n; i < cap; i++) { headPos[i * 3 + 1] = -999; tailPos[i * 3 + 1] = -999; }
-    ub.head.geometry.attributes.position.needsUpdate = true;
-    ub.tail.geometry.attributes.position.needsUpdate = true;
+    for (let i = n; i < cap; i++) { arr[i * 3 + 1] = -999; arr[(cap + i) * 3 + 1] = -999; }
+    ub.posAttr.needsUpdate = true;
   }
 
   setMenuVisibility() {
