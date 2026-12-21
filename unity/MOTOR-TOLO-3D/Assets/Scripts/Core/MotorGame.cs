@@ -757,6 +757,10 @@ namespace MotorTolo
             if (mainRig != null) mainRig.shakeEnabled = !save.reducedMotion;
             for (int i = 0; i < extraRigs.Count; i++)
                 if (extraRigs[i] != null) extraRigs[i].shakeEnabled = !save.reducedMotion;
+            QualitySettings.shadows = save.performanceMode ? ShadowQuality.Disable : ShadowQuality.All;
+            QualitySettings.antiAliasing = save.performanceMode ? 0 : 2;
+            QualitySettings.shadowDistance = save.performanceMode ? 0f : 45f;
+            QualitySettings.pixelLightCount = save.performanceMode ? 2 : 4;
         }
 
         public void SetMusicVolume(float v)
@@ -853,6 +857,15 @@ namespace MotorTolo
             audio.Play("ui");
         }
 
+        public void TogglePerformanceMode()
+        {
+            save.performanceMode = !save.performanceMode;
+            MotorSettings.Save(save);
+            ApplySettings();
+            audio.Play("ui");
+            ShowToast(save.performanceMode ? "Modo rendimiento activado" : "Modo rendimiento desactivado", "info");
+        }
+
         public void SetFpsLimit(int fps)
         {
             if (fps != 30 && fps != 60 && fps != 120) fps = 120;
@@ -873,6 +886,7 @@ namespace MotorTolo
             save.particles = true;
             save.reducedMotion = false;
             save.highContrast = false;
+            save.performanceMode = false;
             save.showFps = false;
             save.fpsLimit = 120;
             save.touchScale = 1f;

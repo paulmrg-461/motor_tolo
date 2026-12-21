@@ -793,10 +793,16 @@ function mergeWorldStatic(root, exclude) {
         obj.material && !obj.userData?.noMerge) {
       const m = obj.material;
       const hasMap = m.map || m.alphaMap || m.normalMap || m.roughnessMap || m.emissiveMap || m.metalnessMap || m.bumpMap;
-      if (!hasMap && !m.transparent) {
+      if (!hasMap && !m.transparent && !m.vertexColors) {
         const sig = [m.type, m.color ? m.color.getHex() : -1, m.roughness ?? -1, m.metalness ?? -1,
           m.emissive ? m.emissive.getHex() : -1, m.emissiveIntensity ?? -1, m.side ?? -1,
           m.vertexColors ? 1 : 0, m.flatShading ? 1 : 0, m.envMapIntensity ?? -1, m.fog === false ? 0 : 1].join('|');
+        let b = buckets.get(sig);
+        if (!b) buckets.set(sig, b = { material: m, list: [] });
+        b.list.push(obj);
+      } else if (hasMap && !m.transparent && !m.vertexColors && m.map && !m.alphaMap && m.depthWrite !== false && m.polygonOffset !== true) {
+        // Mismo material con textura (misma UV): se puede fusionar la geometría.
+        const sig = 'map|' + m.uuid;
         let b = buckets.get(sig);
         if (!b) buckets.set(sig, b = { material: m, list: [] });
         b.list.push(obj);
@@ -871,9 +877,9 @@ function mergeWorldOpaqueVertexColor(root, exclude) {
         } else if (m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !hasMap && !m.transparent &&
             m.opacity === 1 && !m.vertexColors && m.alphaTest === 0 && noEm &&
             m.blending === THREE.NormalBlending && !m.polygonOffset) {
-          const r = Math.round((m.roughness ?? 0.65) * 4) / 4;
-          const mt = Math.round((m.metalness ?? 0) * 4) / 4;
-          const e = Math.round((m.envMapIntensity ?? 1) * 4) / 4;
+          const r = Math.round((m.roughness ?? 0.65) * 2) / 2;
+          const mt = Math.round((m.metalness ?? 0) * 2) / 2;
+          const e = Math.round((m.envMapIntensity ?? 1) * 2) / 2;
           kind = 'std';
           key = `std|${r}|${mt}|${e}|${m.side}|${m.flatShading ? 1 : 0}`;
           params = { roughness: r, metalness: mt, envMapIntensity: e, side: m.side, flatShading: !!m.flatShading };

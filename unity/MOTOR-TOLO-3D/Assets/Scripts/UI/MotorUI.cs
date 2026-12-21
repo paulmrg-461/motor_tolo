@@ -1063,25 +1063,26 @@ namespace MotorTolo
             {
                 L(new Rect(rowX, 220f, 500f, 28f), "PANTALLA Y RENDIMIENTO", lCyan);
                 if (ToggleRow(new Rect(rowX, 252f, rowW, 44f), "PARTICULAS Y EFECTOS", g.save.particles)) g.ToggleParticles();
-                if (ToggleRow(new Rect(rowX, 304f, rowW, 44f), "REDUCIR MOVIMIENTO", g.save.reducedMotion)) g.ToggleReducedMotion();
-                if (ToggleRow(new Rect(rowX, 356f, rowW, 44f), "MOSTRAR FPS EN PANTALLA", g.save.showFps)) g.ToggleShowFps();
+                if (ToggleRow(new Rect(rowX, 300f, rowW, 44f), "REDUCIR MOVIMIENTO", g.save.reducedMotion)) g.ToggleReducedMotion();
+                if (ToggleRow(new Rect(rowX, 348f, rowW, 44f), "MOSTRAR FPS EN PANTALLA", g.save.showFps)) g.ToggleShowFps();
+                if (ToggleRow(new Rect(rowX, 396f, rowW, 44f), "MODO RENDIMIENTO (MENOS SOMBRAS)", g.save.performanceMode)) g.TogglePerformanceMode();
 
-                L(new Rect(rowX, 432f, 220f, 44f), "LIMITE DE FPS", lH2);
+                L(new Rect(rowX, 464f, 220f, 44f), "LIMITE DE FPS", lH2);
                 for (int i = 0; i < FpsLimits.Length; i++)
                 {
                     bool sel = g.save.fpsLimit == FpsLimits[i];
-                    if (GUI.Button(new Rect(rowX + 250f + i * 232f, 432f, 214f, 44f), FpsLabels[i], sel ? bBtnGreen : bBtn))
+                    if (GUI.Button(new Rect(rowX + 250f + i * 232f, 464f, 214f, 44f), FpsLabels[i], sel ? bBtnGreen : bBtn))
                         g.SetFpsLimit(FpsLimits[i]);
                 }
 
-                L(new Rect(rowX, 516f, 500f, 28f), "CONTROLES TACTILES", lCyan);
-                if (ToggleRow(new Rect(rowX, 548f, rowW, 44f), "MODO ZURDO (BOTONES A LA IZQUIERDA)", g.save.leftHanded)) g.ToggleLeftHanded();
-                float sd = StepRow(new Rect(rowX, 596f, rowW, 44f), "TAMANO DE BOTONES", g.save.touchScale, 0.75f, 1.35f, 0.05f, new Color(0.3f, 0.75f, 1f, 1f));
+                L(new Rect(rowX, 540f, 500f, 28f), "CONTROLES TACTILES", lCyan);
+                if (ToggleRow(new Rect(rowX, 572f, rowW, 44f), "MODO ZURDO (BOTONES A LA IZQUIERDA)", g.save.leftHanded)) g.ToggleLeftHanded();
+                float sd = StepRow(new Rect(rowX, 620f, rowW, 44f), "TAMANO DE BOTONES", g.save.touchScale, 0.75f, 1.35f, 0.05f, new Color(0.3f, 0.75f, 1f, 1f));
                 if (sd != 0f) g.SetTouchScale(Mathf.Round((g.save.touchScale + sd) * 100f) / 100f);
-                float od = StepRow(new Rect(rowX, 644f, rowW, 44f), "OPACIDAD DE BOTONES TACTILES", g.save.touchOpacity, 0.35f, 1f, 0.05f, new Color(0.42f, 0.95f, 0.56f, 1f));
+                float od = StepRow(new Rect(rowX, 668f, rowW, 44f), "OPACIDAD DE BOTONES TACTILES", g.save.touchOpacity, 0.35f, 1f, 0.05f, new Color(0.42f, 0.95f, 0.56f, 1f));
                 if (od != 0f) g.SetTouchOpacity(Mathf.Round((g.save.touchOpacity + od) *100f) / 100f);
 
-                L(new Rect(rowX, 700f, rowW, 26f), "FPS, efectos, modo zurdo, tamano y opacidad se aplican al instante en tactil.", lSmall);
+                L(new Rect(rowX, 724f, rowW, 26f), "FPS, efectos, rendimiento, modo zurdo, tamano y opacidad se aplican al instante.", lSmall);
                 L(new Rect(rowX, 860f, rowW, 26f), "Reducir movimiento desactiva la sacudida de camara y el FOV agresivo.", lSmall);
                 L(new Rect(rowX, 888f, rowW, 26f), "FPS: 30 ahorra bateria · 60 para moviles · 120 en PC potente.", lSmall);
             }

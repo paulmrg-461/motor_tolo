@@ -69,6 +69,7 @@ namespace MotorTolo
         public bool particles = true;
         public bool reducedMotion = false;
         public bool highContrast = false;
+        public bool performanceMode = false;
         public bool showFps = false;
         public int fpsLimit = 120;
         public float touchScale = 1f;
@@ -79,7 +80,7 @@ namespace MotorTolo
         public int podiums = 0;
         public int winStreak = 0;
         public int bestWinStreak = 0;
-        public int version = 6;
+        public int version = 7;
     }
 
     public static class MotorSettings
@@ -170,9 +171,10 @@ namespace MotorTolo
                         if (s.bestWinStreak < s.winStreak) s.bestWinStreak = s.winStreak;
                         if (s.version < 5) s.highContrast = false;
                         if (s.version < 6) s.touchOpacity = 1f;
+                        if (s.version < 7) s.performanceMode = false;
                         if (s.touchOpacity <= 0.01f) s.touchOpacity = 1f;
                         s.touchOpacity = Mathf.Clamp(s.touchOpacity, 0.35f, 1f);
-                        s.version = 6;
+                        s.version = 7;
                         return s;
                     }
                 }
