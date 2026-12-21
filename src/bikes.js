@@ -1294,7 +1294,7 @@ let _trafficOpaqueMat = null, _trafficLightsMat = null, _trafficAtlasMat = null;
 let _trafficShadowGeo = null;
 const TRAFFIC_BATCH_CACHE = new Map();
 
-function trafficColoredGeos(parts) {
+function trafficColoredGeos(parts, uv = null) {
   const geos = [];
   for (const part of parts) {
     const src = part.geo;
@@ -1309,6 +1309,11 @@ function trafficColoredGeos(parts) {
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    if (uv) {
+      const uvs = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) { uvs[i * 2] = uv[0]; uvs[i * 2 + 1] = uv[1]; }
+      g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    }
     geos.push(g);
   }
   return geos;
@@ -1332,13 +1337,15 @@ function trafficAtlasGeo(parts) {
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 132, W, H - 132);
     ctx.drawImage(rimImg, 0, 0, 128, 128);
     ctx.drawImage(plateImg, 128, 0, 128, 48);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
     _trafficAtlasMat = new THREE.MeshStandardMaterial({
-      map: tex, color: 0xffffff, roughness: 0.32, metalness: 0.42, envMapIntensity: 1.15,
+      map: tex, color: 0xffffff, vertexColors: true, roughness: 0.32, metalness: 0.42, envMapIntensity: 1.15,
     });
   }
   const geos = [];
@@ -1361,6 +1368,10 @@ function trafficAtlasGeo(parts) {
       uv[i * 2 + 1] = v0 + v * (v1 - v0);
     }
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const n = src.attributes.position.count;
+    const wcol = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { wcol[i * 3] = 1; wcol[i * 3 + 1] = 1; wcol[i * 3 + 2] = 1; }
+    g.setAttribute('color', new THREE.BufferAttribute(wcol, 3));
     geos.push(g);
   }
   return geos.length ? geos : null;
@@ -1382,14 +1393,33 @@ function prepareTrafficBatchParts(tpl, lowQuality) {
     else opaque.push(part);
   }
   const out = rest.slice();
-  if (opaque.length > 1) {
-    const geos = trafficColoredGeos(opaque);
-    const merged = geos ? mergeGeometries(geos, false) : null;
-    if (merged) {
-      if (!_trafficOpaqueMat) _trafficOpaqueMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, envMapIntensity: 0.95 });
-      out.push({ role: 'opaque', geo: merged, mat: _trafficOpaqueMat });
+  // Fusiona opacos coloreados + ruedas/placas del atlas en una sola malla por
+  // estilo (los opacos muestrean la zona blanca del atlas): -1 draw/estilo.
+  const atlasGeos = textured.length ? trafficAtlasGeo(textured) : null;
+  let surfaceMerged = null;
+  if (atlasGeos && opaque.length) {
+    const opaqueGeos = trafficColoredGeos(opaque, [0.5, 0.25]);
+    if (opaqueGeos) {
+      const combined = opaqueGeos.concat(atlasGeos);
+      surfaceMerged = mergeGeometries(combined, false);
+      if (surfaceMerged && _trafficAtlasMat) out.push({ role: 'surface', geo: surfaceMerged, mat: _trafficAtlasMat });
+    }
+  }
+  if (!surfaceMerged) {
+    if (opaque.length > 1) {
+      const geos = trafficColoredGeos(opaque);
+      const merged = geos ? mergeGeometries(geos, false) : null;
+      if (merged) {
+        if (!_trafficOpaqueMat) _trafficOpaqueMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, envMapIntensity: 0.95 });
+        out.push({ role: 'opaque', geo: merged, mat: _trafficOpaqueMat });
+      } else out.push(...opaque);
     } else out.push(...opaque);
-  } else out.push(...opaque);
+    if (textured.length > 1) {
+      const merged = atlasGeos ? mergeGeometries(atlasGeos, false) : null;
+      if (merged && _trafficAtlasMat) out.push({ role: 'textured', geo: merged, mat: _trafficAtlasMat });
+      else out.push(...textured);
+    } else out.push(...textured);
+  }
   if (lights.length > 1) {
     const geos = trafficColoredGeos(lights);
     const merged = geos ? mergeGeometries(geos, false) : null;
@@ -1398,12 +1428,6 @@ function prepareTrafficBatchParts(tpl, lowQuality) {
       out.push({ role: 'lights', geo: merged, mat: _trafficLightsMat });
     } else out.push(...lights);
   } else out.push(...lights);
-  if (textured.length > 1) {
-    const geos = trafficAtlasGeo(textured);
-    const merged = geos ? mergeGeometries(geos, false) : null;
-    if (merged && _trafficAtlasMat) out.push({ role: 'textured', geo: merged, mat: _trafficAtlasMat });
-    else out.push(...textured);
-  } else out.push(...textured);
   let arr = cached;
   if (!arr) { arr = []; TRAFFIC_BATCH_CACHE.set(tpl, arr); }
   arr[slot] = out;
