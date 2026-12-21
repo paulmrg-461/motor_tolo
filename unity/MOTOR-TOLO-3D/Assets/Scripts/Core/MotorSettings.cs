@@ -68,6 +68,7 @@ namespace MotorTolo
         public float voiceVolume = 0.95f;
         public bool particles = true;
         public bool reducedMotion = false;
+        public bool highContrast = false;
         public bool showFps = false;
         public int fpsLimit = 120;
         public float touchScale = 1f;
@@ -77,7 +78,7 @@ namespace MotorTolo
         public int podiums = 0;
         public int winStreak = 0;
         public int bestWinStreak = 0;
-        public int version = 4;
+        public int version = 5;
     }
 
     public static class MotorSettings
@@ -166,7 +167,8 @@ namespace MotorTolo
                         if (s.podiums < 0) s.podiums = 0;
                         if (s.winStreak < 0) s.winStreak = 0;
                         if (s.bestWinStreak < s.winStreak) s.bestWinStreak = s.winStreak;
-                        s.version = 4;
+                        if (s.version < 5) s.highContrast = false;
+                        s.version = 5;
                         return s;
                     }
                 }

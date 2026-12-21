@@ -799,6 +799,14 @@ namespace MotorTolo
             ShowToast(save.autoThrottle ? "Auto-acelerar activado" : "Auto-acelerar desactivado", "info");
         }
 
+        public void ToggleHighContrast()
+        {
+            save.highContrast = !save.highContrast;
+            MotorSettings.Save(save);
+            audio.Play("ui");
+            ShowToast(save.highContrast ? "Alto contraste activado" : "Alto contraste desactivado", "info");
+        }
+
         public void ToggleParticles()
         {
             save.particles = !save.particles;
@@ -857,6 +865,7 @@ namespace MotorTolo
             save.voiceVolume = 0.95f;
             save.particles = true;
             save.reducedMotion = false;
+            save.highContrast = false;
             save.showFps = false;
             save.fpsLimit = 120;
             save.touchScale = 1f;

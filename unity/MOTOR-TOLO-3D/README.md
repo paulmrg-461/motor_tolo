@@ -132,10 +132,13 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   toque cambia el piloto, reconstruye moto/piloto y guarda la elección (bloqueado
   en Copa).
 - **Panel de Ajustes** (`UI/MotorUI.cs`, abierto desde el menú o la pausa, dos
-  páginas): sliders de música, efectos y voz, subtítulos, auto-acelerar y silencio
-  total; partículas/efectos, reducir movimiento, mostrar FPS, límite 30/60/120 FPS,
-  modo zurdo y tamaño de botones táctiles (75–135%); restablecer ajustes y borrar
-  progreso con confirmación en dos toques. Todo se guarda al instante en
+  páginas): sliders de música, efectos y voz, subtítulos, auto-acelerar, silencio
+  total y alto contraste (daltonismo); partículas/efectos, reducir movimiento,
+  mostrar FPS, límite 30/60/120 FPS, modo zurdo y tamaño de botones táctiles
+  (75–135%); restablecer ajustes y borrar progreso con confirmación en dos toques.
+  El modo alto contraste reemplaza texturas/estilos por fondos negros, texto
+  blanco y acentos primarios (`MotorUI.BuildTheme`, persistido en
+  `MotorSave.highContrast`). Todo se guarda al instante en
   `MotorSave` y se aplica con `MotorGame.ApplySettings()` (`MotorFx.SetEnabled`,
   `Application.targetFrameRate`, `MotorCamera.shakeEnabled` y volumen real del TTS
   nativo en Windows/Android); los controles táctiles escalan/migran desde sus

@@ -26,6 +26,8 @@ namespace MotorTolo
         private GUIStyle lHudBig, lHudMid, lHudSmall, lHudRightBig;
         private GUIStyle lResultTitle, lResultSub, lBoard;
         private bool stylesReady;
+        private bool themeApplied;
+        private bool themeHC;
         private bool netOpen;
         private bool settingsOpen;
         private bool riderOpen;
@@ -85,16 +87,32 @@ namespace MotorTolo
         private void Awake()
         {
             texWhite = MakeTex(Color.white);
-            texBtn = MakeTex(new Color(0.11f, 0.16f, 0.27f, 0.98f));
-            texBtnHover = MakeTex(new Color(0.18f, 0.26f, 0.42f, 1f));
-            texBtnActive = MakeTex(new Color(0.99f, 0.79f, 0.22f, 1f));
-            texGold = MakeTex(new Color(0.95f, 0.71f, 0.13f, 1f));
-            texGoldHover = MakeTex(new Color(1f, 0.82f, 0.3f, 1f));
-            texGoldActive = MakeTex(new Color(0.75f, 0.52f, 0.08f, 1f));
-            texDanger = MakeTex(new Color(0.55f, 0.16f, 0.18f, 0.98f));
-            texDangerHover = MakeTex(new Color(0.78f, 0.24f, 0.25f, 1f));
-            texGreen = MakeTex(new Color(0.12f, 0.42f, 0.28f, 0.98f));
-            texGreenHover = MakeTex(new Color(0.18f, 0.58f, 0.38f, 1f));
+            BuildTheme(false);
+        }
+
+        // Paleta accesible: alto contraste (daltonismo) con fondos negros,
+        // texto blanco y acentos primarios bien separados en luminancia.
+        private void BuildTheme(bool hc)
+        {
+            themeHC = hc;
+            themeApplied = true;
+            SetTex(ref texBtn, hc ? new Color(0f, 0f, 0f, 0.98f) : new Color(0.11f, 0.16f, 0.27f, 0.98f));
+            SetTex(ref texBtnHover, hc ? new Color(0.18f, 0.18f, 0.26f, 1f) : new Color(0.18f, 0.26f, 0.42f, 1f));
+            SetTex(ref texBtnActive, hc ? new Color(1f, 1f, 0f, 1f) : new Color(0.99f, 0.79f, 0.22f, 1f));
+            SetTex(ref texGold, hc ? new Color(1f, 1f, 0f, 1f) : new Color(0.95f, 0.71f, 0.13f, 1f));
+            SetTex(ref texGoldHover, hc ? new Color(1f, 1f, 0.55f, 1f) : new Color(1f, 0.82f, 0.3f, 1f));
+            SetTex(ref texGoldActive, hc ? new Color(0.85f, 0.85f, 0f, 1f) : new Color(0.75f, 0.52f, 0.08f, 1f));
+            SetTex(ref texDanger, hc ? new Color(0.5f, 0f, 0f, 1f) : new Color(0.55f, 0.16f, 0.18f, 0.98f));
+            SetTex(ref texDangerHover, hc ? new Color(0.75f, 0.05f, 0.05f, 1f) : new Color(0.78f, 0.24f, 0.25f, 1f));
+            SetTex(ref texGreen, hc ? new Color(0f, 0.32f, 0.08f, 1f) : new Color(0.12f, 0.42f, 0.28f, 0.98f));
+            SetTex(ref texGreenHover, hc ? new Color(0f, 0.5f, 0.15f, 1f) : new Color(0.18f, 0.58f, 0.38f, 1f));
+            stylesReady = false;
+        }
+
+        private void SetTex(ref Texture2D t, Color c)
+        {
+            if (t != null) Destroy(t);
+            t = MakeTex(c);
         }
 
         private static Texture2D MakeTex(Color c)
@@ -110,12 +128,12 @@ namespace MotorTolo
         {
             if (stylesReady) return;
             stylesReady = true;
-            Color white = new Color(0.95f, 0.97f, 1f, 1f);
-            Color dim = new Color(0.66f, 0.73f, 0.84f, 1f);
-            Color gold = new Color(1f, 0.82f, 0.25f, 1f);
-            Color cyan = new Color(0.5f, 0.9f, 1f, 1f);
-            Color red = new Color(1f, 0.42f, 0.36f, 1f);
-            Color green = new Color(0.42f, 0.95f, 0.56f, 1f);
+            Color white = themeHC ? Color.white : new Color(0.95f, 0.97f, 1f, 1f);
+            Color dim = themeHC ? new Color(0.9f, 0.94f, 1f, 1f) : new Color(0.66f, 0.73f, 0.84f, 1f);
+            Color gold = themeHC ? new Color(1f, 1f, 0f, 1f) : new Color(1f, 0.82f, 0.25f, 1f);
+            Color cyan = themeHC ? new Color(0f, 1f, 1f, 1f) : new Color(0.5f, 0.9f, 1f, 1f);
+            Color red = themeHC ? new Color(1f, 0.42f, 0.2f, 1f) : new Color(1f, 0.42f, 0.36f, 1f);
+            Color green = themeHC ? new Color(0f, 1f, 0.3f, 1f) : new Color(0.42f, 0.95f, 0.56f, 1f);
 
             lTitle = Label(58, FontStyle.Bold, white, TextAnchor.UpperLeft);
             lSub = Label(17, FontStyle.Bold, gold, TextAnchor.UpperLeft);
@@ -418,6 +436,8 @@ namespace MotorTolo
         {
             MotorGame g = MotorGame.Instance;
             if (g == null) return;
+            bool hc = g.save != null && g.save.highContrast;
+            if (!themeApplied || themeHC != hc) BuildTheme(hc);
             EnsureStyles();
             float sx = Screen.width / 1920f;
             float sy = Screen.height / 1080f;
@@ -1016,21 +1036,22 @@ namespace MotorTolo
 
                 L(new Rect(rowX, 424f, 300f, 28f), "JUEGO", lCyan);
                 if (ToggleRow(new Rect(rowX, 456f, rowW, 44f), "SUBTITULOS EN PANTALLA", g.save.subtitles)) g.ToggleSubtitles();
-                if (ToggleRow(new Rect(rowX, 508f, rowW, 44f), "AUTO-ACELERAR EN CARRERA", g.save.autoThrottle)) g.ToggleAutoThrottle();
-                if (ToggleRow(new Rect(rowX, 560f, rowW, 44f), "SILENCIO TOTAL", g.save.muted)) g.ToggleMute();
+                if (ToggleRow(new Rect(rowX, 504f, rowW, 44f), "AUTO-ACELERAR EN CARRERA", g.save.autoThrottle)) g.ToggleAutoThrottle();
+                if (ToggleRow(new Rect(rowX, 552f, rowW, 44f), "SILENCIO TOTAL", g.save.muted)) g.ToggleMute();
+                if (ToggleRow(new Rect(rowX, 600f, rowW, 44f), "ALTO CONTRASTE (DALTONISMO)", g.save.highContrast)) g.ToggleHighContrast();
 
-                L(new Rect(rowX, 628f, 300f, 28f), "DATOS", lCyan);
-                if (GUI.Button(new Rect(rowX, 660f, 420f, 48f), "RESTABLECER AJUSTES", bBtn)) g.ResetSettings();
+                L(new Rect(rowX, 654f, 300f, 28f), "DATOS", lCyan);
+                if (GUI.Button(new Rect(rowX, 684f, 420f, 48f), "RESTABLECER AJUSTES", bBtn)) g.ResetSettings();
                 string resetLabel = confirmReset ? "¿SEGURO? TOCÁ DE NUEVO" : "☠ BORRAR PROGRESO";
                 bool resetClicked = confirmReset
-                    ? GUI.Button(new Rect(rowX + 480f, 660f, 440f, 48f), resetLabel, bBtnDanger)
-                    : GUI.Button(new Rect(rowX + 480f, 660f, 440f, 48f), resetLabel, bBtnSmall);
+                    ? GUI.Button(new Rect(rowX + 480f, 684f, 440f, 48f), resetLabel, bBtnDanger)
+                    : GUI.Button(new Rect(rowX + 480f, 684f, 440f, 48f), resetLabel, bBtnSmall);
                 if (resetClicked)
                 {
                     if (!confirmReset) confirmReset = true;
                     else { confirmReset = false; g.ResetProgress(); }
                 }
-                L(new Rect(rowX, 720f, rowW, 26f), confirmReset ? "Se borran monedas, mejoras, copas, retos y récords." : "El progreso y los ajustes se guardan en este dispositivo.", confirmReset ? lGold : lSmall);
+                L(new Rect(rowX, 740f, rowW, 26f), confirmReset ? "Se borran monedas, mejoras, copas, retos y récords." : "El progreso y los ajustes se guardan en este dispositivo.", confirmReset ? lGold : lSmall);
                 L(new Rect(rowX, 860f, rowW, 26f), "Volúmenes y subtítulos se aplican al instante. El auto-acelerar acelera solo si no frenás.", lSmall);
                 L(new Rect(rowX, 888f, rowW, 26f), "El silencio total también se alterna con la tecla M durante la carrera.", lSmall);
             }
