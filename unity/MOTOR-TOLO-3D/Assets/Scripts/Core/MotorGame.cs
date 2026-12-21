@@ -846,6 +846,13 @@ namespace MotorTolo
             audio.Play("ui");
         }
 
+        public void SetTouchOpacity(float v)
+        {
+            save.touchOpacity = Mathf.Clamp(v, 0.35f, 1f);
+            MotorSettings.Save(save);
+            audio.Play("ui");
+        }
+
         public void SetFpsLimit(int fps)
         {
             if (fps != 30 && fps != 60 && fps != 120) fps = 120;
@@ -869,6 +876,7 @@ namespace MotorTolo
             save.showFps = false;
             save.fpsLimit = 120;
             save.touchScale = 1f;
+            save.touchOpacity = 1f;
             save.leftHanded = false;
             MotorSettings.Save(save);
             ApplySettings();

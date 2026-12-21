@@ -135,7 +135,8 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   páginas): sliders de música, efectos y voz, subtítulos, auto-acelerar, silencio
   total y alto contraste (daltonismo); partículas/efectos, reducir movimiento,
   mostrar FPS, límite 30/60/120 FPS, modo zurdo y tamaño de botones táctiles
-  (75–135%); restablecer ajustes y borrar progreso con confirmación en dos toques.
+  (75–135%) y opacidad de botones táctiles (35–100%); restablecer ajustes y
+  borrar progreso con confirmación en dos toques.
   El modo alto contraste reemplaza texturas/estilos por fondos negros, texto
   blanco y acentos primarios (`MotorUI.BuildTheme`, persistido en
   `MotorSave.highContrast`). Todo se guarda al instante en

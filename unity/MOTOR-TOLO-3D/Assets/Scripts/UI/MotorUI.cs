@@ -368,7 +368,11 @@ namespace MotorTolo
 
         private void TouchBtn(Rect r, string label, bool active)
         {
-            Fill(r, active ? new Color(1f, 0.82f, 0.25f, 0.7f) : new Color(0.05f, 0.08f, 0.15f, 0.55f));
+            MotorGame mg = MotorGame.Instance;
+            float op = mg != null && mg.save != null ? Mathf.Clamp(mg.save.touchOpacity, 0.35f, 1f) : 1f;
+            Color bg = active ? new Color(1f, 0.82f, 0.25f, 0.7f) : new Color(0.05f, 0.08f, 0.15f, 0.55f);
+            bg.a *= op;
+            Fill(r, bg);
             GUIStyle s = active ? bBtnSelect : bTouch;
             L(r, label, s);
         }
@@ -1072,11 +1076,12 @@ namespace MotorTolo
 
                 L(new Rect(rowX, 516f, 500f, 28f), "CONTROLES TACTILES", lCyan);
                 if (ToggleRow(new Rect(rowX, 548f, rowW, 44f), "MODO ZURDO (BOTONES A LA IZQUIERDA)", g.save.leftHanded)) g.ToggleLeftHanded();
-                float sd = StepRow(new Rect(rowX, 600f, rowW, 44f), "TAMANO DE BOTONES", g.save.touchScale, 0.75f, 1.35f, 0.05f, new Color(0.3f, 0.75f, 1f, 1f));
+                float sd = StepRow(new Rect(rowX, 596f, rowW, 44f), "TAMANO DE BOTONES", g.save.touchScale, 0.75f, 1.35f, 0.05f, new Color(0.3f, 0.75f, 1f, 1f));
                 if (sd != 0f) g.SetTouchScale(Mathf.Round((g.save.touchScale + sd) * 100f) / 100f);
+                float od = StepRow(new Rect(rowX, 644f, rowW, 44f), "OPACIDAD DE BOTONES TACTILES", g.save.touchOpacity, 0.35f, 1f, 0.05f, new Color(0.42f, 0.95f, 0.56f, 1f));
+                if (od != 0f) g.SetTouchOpacity(Mathf.Round((g.save.touchOpacity + od) *100f) / 100f);
 
-                L(new Rect(rowX, 676f, rowW, 26f), "El limite de FPS y los efectos se aplican al instante en la carrera.", lSmall);
-                L(new Rect(rowX, 704f, rowW, 26f), "El modo zurdo y el tamano solo cambian los botones tactiles de Android/iOS.", lSmall);
+                L(new Rect(rowX, 700f, rowW, 26f), "FPS, efectos, modo zurdo, tamano y opacidad se aplican al instante en tactil.", lSmall);
                 L(new Rect(rowX, 860f, rowW, 26f), "Reducir movimiento desactiva la sacudida de camara y el FOV agresivo.", lSmall);
                 L(new Rect(rowX, 888f, rowW, 26f), "FPS: 30 ahorra bateria · 60 para moviles · 120 en PC potente.", lSmall);
             }
