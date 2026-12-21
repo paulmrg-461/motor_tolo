@@ -197,6 +197,11 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   letrero) con velocidades propias.
 - **Pintura de moto**: 9 paletas de color+acento (más AUTO) con botones ◀ ▶
   en la ficha del piloto, aplicadas a la moto y persistidas en el guardado.
+- **Tramos de ruta larga (paridad web)**: `MotorGame.UpdateCheckpoints` marca
+  tres checkpoints al 25 %, 50 % y 75 % de la ruta: muestra el tiempo parcial
+  (`🏁 TRAMO n/4`), suma +10 de nitro al instante, +10 monedas por tramo
+  (`MotorRaceStats.splitBonus`, incluido en `coinsEarned`) y +15 XP por tramo
+  (`stats.tramos * 15`), con el contador `stats.tramos` en resultados.
 - **Rebufo y honda (paridad web)**: `MotorGame.UpdateSlipstream` detecta
   rivales a 1–11 m delante y en el mismo carril para dar **REBUFO**
   (`MotorRacer.slipstream`, +5 de recarga de nitro por segundo y aviso en HUD);

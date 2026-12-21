@@ -20,6 +20,7 @@ namespace MotorTolo
         public int nitroPads;
         public int rams;
         public int perfectStarts;
+        public int splitBonus;
         public int tricks;
         public float driftTime;
         public int drifts;
@@ -31,7 +32,7 @@ namespace MotorTolo
             hits = 0; kos = 0; pickups = 0; topSpeed = 0f; crashes = 0; nearMisses = 0;
             comboMax = 0; furyCount = 0; coinPickups = 0; rutaCoins = 0; jumps = 0;
             airTime = 0f; bestAir = 0f; nitroPads = 0; rams = 0; perfectStarts = 0;
-            tricks = 0; driftTime = 0f; drifts = 0; cops = 0; tramos = 0;
+            splitBonus = 0; tricks = 0; driftTime = 0f; drifts = 0; cops = 0; tramos = 0;
         }
     }
 
@@ -91,6 +92,7 @@ namespace MotorTolo
         public float bestAir;
         public int nitroPads;
         public int rams;
+        public int tramos;
         public int cops;
         public bool nemesisBeaten;
         public string nemesisName;

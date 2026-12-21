@@ -56,6 +56,9 @@ namespace MotorTolo
         public float furyTimer;
         public int elimCount;
         public float elimTimer;
+        public int tramo;
+        public float splitStartTime;
+        public float splitFlash;
         public int fugaLives;
         public bool fugaArrested;
         public float heat;
@@ -1024,6 +1027,9 @@ namespace MotorTolo
             comboTimer = 0f;
             comboMax = 0;
             furyTimer = 0f;
+            tramo = 0;
+            splitStartTime = 0f;
+            splitFlash = 0f;
             hurtFlash = 0f;
             hornCd = 0f;
             countdown = 3.2f;
@@ -2525,6 +2531,7 @@ namespace MotorTolo
             }
             if (state != "race") return;
             UpdateSlipstream(dt);
+            UpdateCheckpoints(dt);
 
             // Efectos de estela de nitro y derrape (solo jugadores locales)
             if (fx != null)
@@ -3435,6 +3442,29 @@ namespace MotorTolo
             }
         }
 
+        private void UpdateCheckpoints(float dt)
+        {
+            if (splitFlash > 0f) splitFlash = Mathf.Max(0f, splitFlash - dt);
+            MotorRacer p = player;
+            if (p == null || state != "race") return;
+            while (tramo < 3)
+            {
+                float nextDist = Route.length * ((tramo + 1f) / 4f);
+                if (p.distance < nextDist) break;
+                if (p.dead || p.eliminated) { tramo++; continue; }
+                tramo++;
+                float split = Mathf.Max(0f, raceTime - splitStartTime);
+                splitStartTime = raceTime;
+                int bonus = 10;
+                stats.splitBonus += bonus;
+                stats.tramos = tramo;
+                splitFlash = 1f;
+                p.boost = Mathf.Min(100f, p.boost + 10f);
+                audio.Play("pickup");
+                ShowToast("🏁 TRAMO " + tramo + "/4 · " + MotorMath.FormatTime(split) + " · +" + bonus + " 🪙", "pickup");
+            }
+        }
+
         private void UpdateCombo(float dt)
         {
             if (comboTimer > 0f)
@@ -3756,10 +3786,12 @@ namespace MotorTolo
             int nemesisBonus = nemesisBeaten ? 120 : 0;
             if (nemesisBeaten) save.nemesisWins++;
             int coinsEarned = PlaceBonus(place) + stats.kos * 25 + stats.hits * 3 + stats.pickups * 5 +
-                              stats.rutaCoins + comboMax * 8 + (newRecord ? 25 : 0) + fugaBonus + nemesisBonus + challengeCoins;
+                              stats.rutaCoins + comboMax * 8 + (newRecord ? 25 : 0) + fugaBonus + nemesisBonus +
+                              challengeCoins + stats.splitBonus;
             int xpGained = Mathf.Max(10, (eliminated ? 25 : 60) + PlaceXp(place) + stats.kos * 22 +
                               stats.rutaCoins * 2 + comboMax * 4 + (newRecord ? 30 : 0) + (fugaWin ? 45 : 0) +
-                              (nemesisBeaten ? 80 : 0) + challengesDoneCount * 35 + (cupComplete ? 60 : 0));
+                              (nemesisBeaten ? 80 : 0) + challengesDoneCount * 35 + (cupComplete ? 60 : 0) +
+                              stats.tramos * 15);
             save.races++;
             if (save.riderWins == null || save.riderWins.Length != MotorData.Riders.Length)
             {
@@ -3833,6 +3865,7 @@ namespace MotorTolo
             res.bestAir = stats.bestAir;
             res.nitroPads = stats.nitroPads;
             res.rams = stats.rams;
+            res.tramos = stats.tramos;
             res.cops = stats.cops;
             res.nemesisBeaten = nemesisBeaten;
             res.nemesisName = nemesis != null ? nemesis.cfg.name : "";

@@ -544,26 +544,59 @@ function makeSkyDecor(route, lowQuality) {
   if (night) g.add(makeStars());
 
   const cloudTex = makeCloudTexture();
-  const cloudMat = new THREE.SpriteMaterial({
+  const cloudMat = new THREE.PointsMaterial({
     map: cloudTex,
     color: night ? 0x3d4c78 : sunset ? 0xffc09b : route.rain ? 0xd8e5ee : 0xffffff,
     transparent: true,
     opacity: night ? 0.3 : route.rain ? 0.58 : 0.46,
     depthWrite: false,
     fog: false,
+    size: 1,
+    sizeAttenuation: true,
   });
-  const cloudGroup = new THREE.Group();
+  // Nubes alargadas (160-290 x 0.34) en un solo Points: tamaño por punto
+  // (aPointSize) y textura comprimida a la banda central 34% del sprite.
+  cloudMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'attribute float aPointSize;\n' + shader.vertexShader.replace(
+      'gl_PointSize = size;',
+      'gl_PointSize = size * aPointSize * projectionMatrix[1][1];'
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_particle_fragment>',
+      `#if defined( USE_MAP ) || defined( USE_ALPHAMAP )
+        vec2 puv = vec2( gl_PointCoord.x, 1.0 - gl_PointCoord.y );
+        if ( puv.y < 0.33 || puv.y > 0.67 ) discard;
+        puv.y = ( puv.y - 0.33 ) / 0.34;
+        vec2 uv = puv;
+      #endif
+      #ifdef USE_MAP
+        diffuseColor *= texture2D( map, uv );
+      #endif
+      #ifdef USE_ALPHAMAP
+        diffuseColor.a *= texture2D( alphaMap, uv ).g;
+      #endif`
+    );
+  };
+  cloudMat.customProgramCacheKey = () => 'toloCloudPoints';
   const count = lowQuality ? 4 : route.rain ? 14 : 10;
+  const cloudPos = new Float32Array(count * 3);
+  const cloudSizes = new Float32Array(count);
   for (let i = 0; i < count; i++) {
-    const sp = new THREE.Sprite(cloudMat);
     const a = (i / count) * Math.PI * 2 + i * 0.65;
     const rad = 455 + ((i * 37) % 115);
     const y = 125 + ((i * 53) % 100);
-    sp.position.set(Math.cos(a) * rad, y, Math.sin(a) * rad);
-    const sc = 160 + ((i * 71) % 130);
-    sp.scale.set(sc, sc * 0.34, 1);
-    cloudGroup.add(sp);
+    cloudPos[i * 3] = Math.cos(a) * rad;
+    cloudPos[i * 3 + 1] = y;
+    cloudPos[i * 3 + 2] = Math.sin(a) * rad;
+    cloudSizes[i] = 160 + ((i * 71) % 130);
   }
+  const cloudGeo = new THREE.BufferGeometry();
+  cloudGeo.setAttribute('position', new THREE.BufferAttribute(cloudPos, 3));
+  cloudGeo.setAttribute('aPointSize', new THREE.BufferAttribute(cloudSizes, 1));
+  const cloudGroup = new THREE.Group();
+  const cloudPoints = new THREE.Points(cloudGeo, cloudMat);
+  cloudPoints.frustumCulled = false;
+  cloudGroup.add(cloudPoints);
   g.add(cloudGroup);
   g.userData.cloudGroup = cloudGroup;
   return g;

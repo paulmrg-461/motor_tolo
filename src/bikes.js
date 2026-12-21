@@ -1342,115 +1342,156 @@ function trafficColoredGeos(parts, uv = null) {
   return geos;
 }
 
-function trafficAtlasGeo(parts) {
-  const W = 256, H = 256;
-  const regions = {
-    rimFace: [0, 0, 128, 128],
-    plate: [128, 0, 128, 48],
-  };
+let _trafficSignImg = null;
+const TRAFFIC_ATLAS_W = 256, TRAFFIC_ATLAS_H = 256;
+const TRAFFIC_ATLAS_RECTS = {
+  rimFace: [0, 0, 128, 128],
+  plate: [128, 0, 128, 48],
+  taxiSign: [128, 48, 128, 40],
+};
+const TRAFFIC_WHITE_UV = [0.5, 0.25];
+
+function ensureTrafficAtlas(parts) {
   let rimImg = null, plateImg = null;
   for (const part of parts) {
     const img = part.mat?.map?.image;
-    if (!img) return null;
+    if (!img) continue;
     if (part.role === 'rimFace' && !rimImg) rimImg = img;
     else if (part.role === 'plate' && !plateImg) plateImg = img;
   }
-  if (!_trafficAtlasMat) {
-    if (!rimImg || !plateImg) return null;
-    const c = document.createElement('canvas');
-    c.width = W; c.height = H;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 132, W, H - 132);
-    ctx.drawImage(rimImg, 0, 0, 128, 128);
-    ctx.drawImage(plateImg, 128, 0, 128, 48);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
-    _trafficAtlasMat = new THREE.MeshStandardMaterial({
-      map: tex, color: 0xffffff, vertexColors: true, roughness: 0.32, metalness: 0.42, envMapIntensity: 1.15,
-    });
+  if (_trafficAtlasMat) return true;
+  if (!rimImg || !plateImg) return false;
+  const c = document.createElement('canvas');
+  c.width = TRAFFIC_ATLAS_W; c.height = TRAFFIC_ATLAS_H;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 132, TRAFFIC_ATLAS_W, TRAFFIC_ATLAS_H - 132);
+  ctx.drawImage(rimImg, 0, 0, 128, 128);
+  ctx.drawImage(plateImg, 128, 0, 128, 48);
+  if (!_trafficSignImg) {
+    const signTex = makeTaxiSignTexture();
+    _trafficSignImg = signTex.image;
+    signTex.dispose();
   }
-  const geos = [];
-  for (const part of parts) {
-    const rect = regions[part.role];
-    if (!rect) continue;
-    const src = part.geo;
-    if (!src?.attributes?.position || !src.attributes.uv) continue;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', src.attributes.position);
-    if (src.attributes.normal) g.setAttribute('normal', src.attributes.normal);
-    const [x0, y0, w, h] = rect;
-    const u0 = x0 / W, u1 = (x0 + w) / W;
-    const v0 = 1 - (y0 + h) / H, v1 = 1 - y0 / H;
-    const srcUv = src.attributes.uv;
-    const uv = new Float32Array(srcUv.count * 2);
-    for (let i = 0; i < srcUv.count; i++) {
-      const u = srcUv.getX(i), v = srcUv.getY(i);
-      uv[i * 2] = u0 + u * (u1 - u0);
-      uv[i * 2 + 1] = v0 + v * (v1 - v0);
-    }
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    const n = src.attributes.position.count;
-    const wcol = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { wcol[i * 3] = 1; wcol[i * 3 + 1] = 1; wcol[i * 3 + 2] = 1; }
-    g.setAttribute('color', new THREE.BufferAttribute(wcol, 3));
-    geos.push(g);
-  }
-  return geos.length ? geos : null;
+  ctx.drawImage(_trafficSignImg, 128, 48, 128, 40);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex, color: 0xffffff, vertexColors: true,
+    roughness: 0.32, metalness: 0.42, envMapIntensity: 1.15,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'attribute float aTint;\nattribute float aEmissive;\nvarying float vEmissive;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvEmissive = aEmissive;')
+      .replace('#include <color_vertex>', `
+        #if defined( USE_COLOR_ALPHA )
+          vColor = vec4( 1.0 );
+        #elif defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )
+          vColor = vec3( 1.0 );
+        #endif
+        #ifdef USE_COLOR
+          vColor *= color;
+        #endif
+        #ifdef USE_INSTANCING_COLOR
+          vColor.xyz *= mix( vec3( 1.0 ), instanceColor.xyz, aTint );
+        #endif
+      `);
+    shader.fragmentShader = 'varying float vEmissive;\n' + shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * vEmissive;'
+    );
+  };
+  mat.customProgramCacheKey = () => 'toloTrafficSurface';
+  _trafficAtlasMat = mat;
+  return true;
 }
+
+function pushTrafficSurfacePart(geos, part, opts) {
+  const raw = part.geo;
+  if (!raw?.attributes?.position) return;
+  const src = raw.index ? raw.toNonIndexed() : raw;
+  const pos = src.attributes.position;
+  const n = pos.count;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', pos);
+  if (src.attributes.normal) g.setAttribute('normal', src.attributes.normal);
+  else g.computeVertexNormals();
+  const uv = new Float32Array(n * 2);
+  if (opts.rect) {
+    const [x0, y0, w, h] = opts.rect;
+    const u0 = x0 / TRAFFIC_ATLAS_W, u1 = (x0 + w) / TRAFFIC_ATLAS_W;
+    const v0 = 1 - (y0 + h) / TRAFFIC_ATLAS_H, v1 = 1 - y0 / TRAFFIC_ATLAS_H;
+    const srcUv = src.attributes.uv;
+    for (let i = 0; i < n; i++) {
+      const su = srcUv ? srcUv.getX(i) : 0, sv = srcUv ? srcUv.getY(i) : 0;
+      uv[i * 2] = u0 + su * (u1 - u0);
+      uv[i * 2 + 1] = v0 + sv * (v1 - v0);
+    }
+  } else {
+    const u = opts.uv ? opts.uv[0] : TRAFFIC_WHITE_UV[0];
+    const v = opts.uv ? opts.uv[1] : TRAFFIC_WHITE_UV[1];
+    for (let i = 0; i < n; i++) { uv[i * 2] = u; uv[i * 2 + 1] = v; }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  const col = new Float32Array(n * 3);
+  const c = opts.color || _trafficWhite || (_trafficWhite = new THREE.Color(0xffffff));
+  for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const tint = new Float32Array(n); tint.fill(opts.tint || 0);
+  const em = new Float32Array(n); em.fill(opts.emissive || 0);
+  g.setAttribute('aTint', new THREE.BufferAttribute(tint, 1));
+  g.setAttribute('aEmissive', new THREE.BufferAttribute(em, 1));
+  geos.push(g);
+}
+let _trafficWhite = null;
 
 function prepareTrafficBatchParts(tpl, lowQuality) {
   const cached = TRAFFIC_BATCH_CACHE.get(tpl);
   const slot = lowQuality ? 1 : 0;
   if (cached && cached[slot]) return cached[slot];
   const rest = [];
-  const opaque = [], lights = [], textured = [];
+  const bodyParts = [], signParts = [], lightParts = [], atlasParts = [], opaqueParts = [];
   for (const part of tpl.parts) {
     const role = part.role;
     if (role === 'shadow') continue;
-    if (role === 'body' || role === 'taxiSign') rest.push(part);
-    else if (role === 'glass') { if (lowQuality) opaque.push(part); else rest.push(part); }
-    else if (role === 'head' || role === 'tail') lights.push(part);
-    else if (part.mat?.map) textured.push(part);
-    else opaque.push(part);
+    if (role === 'glass' && !lowQuality) { rest.push(part); continue; }
+    if (role === 'body') bodyParts.push(part);
+    else if (role === 'taxiSign') signParts.push(part);
+    else if (role === 'head' || role === 'tail') lightParts.push(part);
+    else if (part.mat?.map) atlasParts.push(part);
+    else opaqueParts.push(part);
   }
   const out = rest.slice();
-  // Fusiona opacos coloreados + ruedas/placas del atlas en una sola malla por
-  // estilo (los opacos muestrean la zona blanca del atlas): -1 draw/estilo.
-  const atlasGeos = textured.length ? trafficAtlasGeo(textured) : null;
-  let surfaceMerged = null;
-  if (atlasGeos && opaque.length) {
-    const opaqueGeos = trafficColoredGeos(opaque, [0.5, 0.25]);
-    if (opaqueGeos) {
-      const combined = opaqueGeos.concat(atlasGeos);
-      surfaceMerged = mergeGeometries(combined, false);
-      if (surfaceMerged && _trafficAtlasMat) out.push({ role: 'surface', geo: surfaceMerged, mat: _trafficAtlasMat });
+  const atlasOk = ensureTrafficAtlas(atlasParts);
+  const geos = [];
+  let surfaceOk = atlasOk && !!_trafficAtlasMat;
+  if (surfaceOk) {
+    const white = _trafficWhite || (_trafficWhite = new THREE.Color(0xffffff));
+    for (const part of bodyParts) pushTrafficSurfacePart(geos, part, { color: white, uv: TRAFFIC_WHITE_UV, tint: 1 });
+    for (const part of signParts) pushTrafficSurfacePart(geos, part, { color: white, rect: TRAFFIC_ATLAS_RECTS.taxiSign, emissive: 0.85 });
+    for (const part of atlasParts) {
+      const rect = TRAFFIC_ATLAS_RECTS[part.role];
+      if (!rect) { surfaceOk = false; break; }
+      pushTrafficSurfacePart(geos, part, { color: white, rect });
+    }
+    if (surfaceOk) {
+      for (const part of lightParts) pushTrafficSurfacePart(geos, part, { color: part.mat?.color || white, uv: TRAFFIC_WHITE_UV, emissive: 0.85 });
+      for (const part of opaqueParts) pushTrafficSurfacePart(geos, part, { color: part.mat?.color || white, uv: TRAFFIC_WHITE_UV });
+      const merged = geos.length ? mergeGeometries(geos, false) : null;
+      if (merged) out.push({ role: 'surface', geo: merged, mat: _trafficAtlasMat });
+      else surfaceOk = false;
     }
   }
-  if (!surfaceMerged) {
-    if (opaque.length > 1) {
-      const geos = trafficColoredGeos(opaque);
-      const merged = geos ? mergeGeometries(geos, false) : null;
-      if (merged) {
-        if (!_trafficOpaqueMat) _trafficOpaqueMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35, envMapIntensity: 0.95 });
-        out.push({ role: 'opaque', geo: merged, mat: _trafficOpaqueMat });
-      } else out.push(...opaque);
-    } else out.push(...opaque);
-    if (textured.length > 1) {
-      const merged = atlasGeos ? mergeGeometries(atlasGeos, false) : null;
-      if (merged && _trafficAtlasMat) out.push({ role: 'textured', geo: merged, mat: _trafficAtlasMat });
-      else out.push(...textured);
-    } else out.push(...textured);
+  if (!surfaceOk) {
+    // Respaldo improbable: conservar las piezas originales.
+    for (const part of tpl.parts) {
+      if (part.role === 'shadow') continue;
+      if (part.role === 'glass' && !lowQuality) continue;
+      out.push(part);
+    }
   }
-  if (lights.length > 1) {
-    const geos = trafficColoredGeos(lights);
-    const merged = geos ? mergeGeometries(geos, false) : null;
-    if (merged) {
-      if (!_trafficLightsMat) _trafficLightsMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-      out.push({ role: 'lights', geo: merged, mat: _trafficLightsMat });
-    } else out.push(...lights);
-  } else out.push(...lights);
+  for (const g of geos) g.dispose?.();
   let arr = cached;
   if (!arr) { arr = []; TRAFFIC_BATCH_CACHE.set(tpl, arr); }
   arr[slot] = out;
@@ -1498,12 +1539,13 @@ export function createTrafficBatch(cars, scene, lowQuality) {
         ownedMats.push(mat);
         recolored = true;
       }
+      const tinted = part.role === 'surface' || recolored;
       const inst = new THREE.InstancedMesh(part.geo, mat, n);
       inst.frustumCulled = false;
       inst.castShadow = !lowQuality && !mat.transparent;
       inst.receiveShadow = false;
       root.add(inst);
-      if (recolored) {
+      if (tinted) {
         for (let i = 0; i < n; i++) {
           tmpColor.set(list[i].color ?? 0xffffff);
           inst.setColorAt(i, tmpColor);
