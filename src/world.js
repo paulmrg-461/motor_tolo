@@ -531,14 +531,14 @@ function makeSkyDecor(route, lowQuality) {
     night ? 'rgba(175,205,255,0.6)' : rain ? 'rgba(232,240,250,0.42)' : sunset ? 'rgba(255,165,80,0.72)' : 'rgba(255,236,175,0.65)',
     night ? 'rgba(120,150,255,0.12)' : rain ? 'rgba(220,232,248,0.08)' : sunset ? 'rgba(255,110,40,0.15)' : 'rgba(255,220,140,0.12)'
   );
-  if (night) g.add(makeStars());
-
   const cloudTex = makeCloudTexture();
   const cloudColor = new THREE.Color(night ? 0x3d4c78 : sunset ? 0xffc09b : route.rain ? 0xd8e5ee : 0xffffff);
   const cloudOpacity = night ? 0.3 : route.rain ? 0.58 : 0.46;
   const count = lowQuality ? 4 : route.rain ? 14 : 10;
-  // Sol/luna + nubes comparten un solo Points (aKind: 0 nube, 1 sol/luna).
-  const total = count + 1;
+  // Sol/luna + nubes + estrellas (en rutas nocturnas) comparten un solo Points
+  // (aKind: 0 nube, 1 sol/luna, 2 estrella de tamaño fijo en píxeles).
+  const starCount = night ? 420 : 0;
+  const total = count + 1 + starCount;
   const positions = new Float32Array(total * 3);
   const colors = new Float32Array(total * 4);
   const sizes = new Float32Array(total);
@@ -563,6 +563,19 @@ function makeSkyDecor(route, lowQuality) {
   colors[si * 4] = 1; colors[si * 4 + 1] = 1; colors[si * 4 + 2] = 1; colors[si * 4 + 3] = rain ? 0.46 : 0.98;
   sizes[si] = sunScale;
   kinds[si] = 1;
+  const starCol = new THREE.Color(0xdfe9ff);
+  for (let i = 0; i < starCount; i++) {
+    const k = count + 1 + i;
+    const a = Math.random() * Math.PI * 2;
+    const elev = 0.18 + Math.random() * 0.78;
+    const r = 700;
+    positions[k * 3] = Math.cos(a) * Math.cos(elev) * r;
+    positions[k * 3 + 1] = Math.sin(elev) * r;
+    positions[k * 3 + 2] = Math.sin(a) * Math.cos(elev) * r;
+    colors[k * 4] = starCol.r; colors[k * 4 + 1] = starCol.g; colors[k * 4 + 2] = starCol.b; colors[k * 4 + 3] = 0.95;
+    sizes[k] = 2.2;
+    kinds[k] = 2;
+  }
   const geo = new THREE.BufferGeometry();
   const posAttr = new THREE.BufferAttribute(positions, 3);
   posAttr.setUsage(THREE.DynamicDrawUsage);
@@ -572,17 +585,24 @@ function makeSkyDecor(route, lowQuality) {
   geo.setAttribute('aKind', new THREE.BufferAttribute(kinds, 1));
   const mat = new THREE.PointsMaterial({
     map: glowTex, color: 0xffffff, size: 1, transparent: true, opacity: 1,
-    depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true, sizeAttenuation: true,
+    depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true, sizeAttenuation: false,
   });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uCloudMap = { value: cloudTex };
     shader.vertexShader = 'attribute float aPointSize;\nattribute float aKind;\nvarying float vKind;\n' + shader.vertexShader
-      .replace('gl_PointSize = size;', 'gl_PointSize = size * aPointSize * projectionMatrix[1][1];')
+      .replace(
+        'gl_PointSize = size;',
+        'gl_PointSize = aKind > 1.5 ? aPointSize * size : size * aPointSize * projectionMatrix[1][1] * ( scale / -mvPosition.z );'
+      )
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvKind = aKind;');
     shader.fragmentShader = 'uniform sampler2D uCloudMap;\nvarying float vKind;\n' + shader.fragmentShader.replace(
       '#include <map_particle_fragment>',
       `vec2 p = vec2( gl_PointCoord.x, 1.0 - gl_PointCoord.y );
-      if ( vKind > 0.5 ) {
+      if ( vKind > 1.5 ) {
+        float d = length( gl_PointCoord - vec2( 0.5 ) );
+        if ( d > 0.5 ) discard;
+        diffuseColor *= vec4( 1.0, 1.0, 1.0, smoothstep( 0.5, 0.15, d ) );
+      } else if ( vKind > 0.5 ) {
         diffuseColor *= texture2D( map, p );
       } else {
         if ( p.y < 0.33 || p.y > 0.67 ) discard;
