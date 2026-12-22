@@ -708,7 +708,7 @@ function addBillboard(group, route, s, side, sponsor, idx, low, atlas = null) {
   return board;
 }
 
-function addGantry(group, route, s, title, sub, low) {
+function addGantry(group, route, s, title, sub, low, atlas = null) {
   const c = roadCenter(route, s);
   const yaw = roadYaw(route, s);
   const g = new THREE.Group();
@@ -733,12 +733,16 @@ function addGantry(group, route, s, title, sub, low) {
   stripe.position.y = 5.9;
   g.add(stripe);
   const tex = makeBannerTexture(title, sub, '#0d1018', '#ffd23f', '#ff4b42');
-  const banner = new THREE.Mesh(
-    new THREE.PlaneGeometry(11.5, 2.35),
-    new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
-  );
-  banner.position.set(0, 4.85, 0.34);
-  g.add(banner);
+  if (atlas) {
+    atlas.push({ tex, x: c + 0.34 * Math.sin(yaw), y: 4.85, z: -s + 0.34 * Math.cos(yaw), ry: yaw, w: 11.5, h: 2.35 });
+  } else {
+    const banner = new THREE.Mesh(
+      new THREE.PlaneGeometry(11.5, 2.35),
+      new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+    );
+    banner.position.set(0, 4.85, 0.34);
+    g.add(banner);
+  }
   if (!low) {
     const back = new THREE.Mesh(new THREE.BoxGeometry(11.8, 2.5, 0.16), dark);
     back.position.set(0, 4.85, 0.24);
@@ -1180,8 +1184,10 @@ export function buildWorld(route, lowQuality = false, scene = null) {
   group.add(chkMesh);
 
   // salida y meta
-  addGantry(group, route, -28, 'SALIDA', 'MOTOR TOLO 3D', lowQuality);
-  addGantry(group, route, len, 'META', 'MOTOR TOLO 3D · DEVPAL', lowQuality);
+  const gantryAtlas = [];
+  addGantry(group, route, -28, 'SALIDA', 'MOTOR TOLO 3D', lowQuality, gantryAtlas);
+  addGantry(group, route, len, 'META', 'MOTOR TOLO 3D · DEVPAL', lowQuality, gantryAtlas);
+  addAtlasMesh(group, gantryAtlas, {});
 
   // carteles de distancia (atlas compartido)
   const signStep = Math.max(500, (len - 600) / 10);
