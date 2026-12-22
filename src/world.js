@@ -531,74 +531,85 @@ function makeSkyDecor(route, lowQuality) {
     night ? 'rgba(175,205,255,0.6)' : rain ? 'rgba(232,240,250,0.42)' : sunset ? 'rgba(255,165,80,0.72)' : 'rgba(255,236,175,0.65)',
     night ? 'rgba(120,150,255,0.12)' : rain ? 'rgba(220,232,248,0.08)' : sunset ? 'rgba(255,110,40,0.15)' : 'rgba(255,220,140,0.12)'
   );
-  const sun = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTex, transparent: true, opacity: rain ? 0.46 : 0.98, depthWrite: false,
-    blending: THREE.AdditiveBlending, fog: false,
-  }));
-  sun.scale.setScalar(night ? 150 : rain ? 115 : sunset ? 285 : 190);
-  if (night) sun.position.set(-260, 265, -560);
-  else if (rain) sun.position.set(210, 330, -560);
-  else if (sunset) sun.position.set(-285, 82, -625);
-  else sun.position.set(235, 325, -560);
-  g.add(sun);
   if (night) g.add(makeStars());
 
   const cloudTex = makeCloudTexture();
-  const cloudMat = new THREE.PointsMaterial({
-    map: cloudTex,
-    color: night ? 0x3d4c78 : sunset ? 0xffc09b : route.rain ? 0xd8e5ee : 0xffffff,
-    transparent: true,
-    opacity: night ? 0.3 : route.rain ? 0.58 : 0.46,
-    depthWrite: false,
-    fog: false,
-    size: 1,
-    sizeAttenuation: true,
-  });
-  // Nubes alargadas (160-290 x 0.34) en un solo Points: tamaño por punto
-  // (aPointSize) y textura comprimida a la banda central 34% del sprite.
-  cloudMat.onBeforeCompile = (shader) => {
-    shader.vertexShader = 'attribute float aPointSize;\n' + shader.vertexShader.replace(
-      'gl_PointSize = size;',
-      'gl_PointSize = size * aPointSize * projectionMatrix[1][1];'
-    );
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_particle_fragment>',
-      `#if defined( USE_MAP ) || defined( USE_ALPHAMAP )
-        vec2 puv = vec2( gl_PointCoord.x, 1.0 - gl_PointCoord.y );
-        if ( puv.y < 0.33 || puv.y > 0.67 ) discard;
-        puv.y = ( puv.y - 0.33 ) / 0.34;
-        vec2 uv = puv;
-      #endif
-      #ifdef USE_MAP
-        diffuseColor *= texture2D( map, uv );
-      #endif
-      #ifdef USE_ALPHAMAP
-        diffuseColor.a *= texture2D( alphaMap, uv ).g;
-      #endif`
-    );
-  };
-  cloudMat.customProgramCacheKey = () => 'toloCloudPoints';
+  const cloudColor = new THREE.Color(night ? 0x3d4c78 : sunset ? 0xffc09b : route.rain ? 0xd8e5ee : 0xffffff);
+  const cloudOpacity = night ? 0.3 : route.rain ? 0.58 : 0.46;
   const count = lowQuality ? 4 : route.rain ? 14 : 10;
-  const cloudPos = new Float32Array(count * 3);
-  const cloudSizes = new Float32Array(count);
+  // Sol/luna + nubes comparten un solo Points (aKind: 0 nube, 1 sol/luna).
+  const total = count + 1;
+  const positions = new Float32Array(total * 3);
+  const colors = new Float32Array(total * 4);
+  const sizes = new Float32Array(total);
+  const kinds = new Float32Array(total);
+  const cloudPolar = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
     const a = (i / count) * Math.PI * 2 + i * 0.65;
     const rad = 455 + ((i * 37) % 115);
     const y = 125 + ((i * 53) % 100);
-    cloudPos[i * 3] = Math.cos(a) * rad;
-    cloudPos[i * 3 + 1] = y;
-    cloudPos[i * 3 + 2] = Math.sin(a) * rad;
-    cloudSizes[i] = 160 + ((i * 71) % 130);
+    cloudPolar[i * 3] = a; cloudPolar[i * 3 + 1] = rad; cloudPolar[i * 3 + 2] = y;
+    positions[i * 3] = Math.cos(a) * rad;
+    positions[i * 3 + 1] = y;
+    positions[i * 3 + 2] = Math.sin(a) * rad;
+    colors[i * 4] = cloudColor.r; colors[i * 4 + 1] = cloudColor.g; colors[i * 4 + 2] = cloudColor.b; colors[i * 4 + 3] = cloudOpacity;
+    sizes[i] = 160 + ((i * 71) % 130);
+    kinds[i] = 0;
   }
-  const cloudGeo = new THREE.BufferGeometry();
-  cloudGeo.setAttribute('position', new THREE.BufferAttribute(cloudPos, 3));
-  cloudGeo.setAttribute('aPointSize', new THREE.BufferAttribute(cloudSizes, 1));
+  const sunScale = night ? 150 : rain ? 115 : sunset ? 285 : 190;
+  const sunPos = night ? [-260, 265, -560] : rain ? [210, 330, -560] : sunset ? [-285, 82, -625] : [235, 325, -560];
+  const si = count;
+  positions[si * 3] = sunPos[0]; positions[si * 3 + 1] = sunPos[1]; positions[si * 3 + 2] = sunPos[2];
+  colors[si * 4] = 1; colors[si * 4 + 1] = 1; colors[si * 4 + 2] = 1; colors[si * 4 + 3] = rain ? 0.46 : 0.98;
+  sizes[si] = sunScale;
+  kinds[si] = 1;
+  const geo = new THREE.BufferGeometry();
+  const posAttr = new THREE.BufferAttribute(positions, 3);
+  posAttr.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('position', posAttr);
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 4));
+  geo.setAttribute('aPointSize', new THREE.BufferAttribute(sizes, 1));
+  geo.setAttribute('aKind', new THREE.BufferAttribute(kinds, 1));
+  const mat = new THREE.PointsMaterial({
+    map: glowTex, color: 0xffffff, size: 1, transparent: true, opacity: 1,
+    depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true, sizeAttenuation: true,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uCloudMap = { value: cloudTex };
+    shader.vertexShader = 'attribute float aPointSize;\nattribute float aKind;\nvarying float vKind;\n' + shader.vertexShader
+      .replace('gl_PointSize = size;', 'gl_PointSize = size * aPointSize * projectionMatrix[1][1];')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvKind = aKind;');
+    shader.fragmentShader = 'uniform sampler2D uCloudMap;\nvarying float vKind;\n' + shader.fragmentShader.replace(
+      '#include <map_particle_fragment>',
+      `vec2 p = vec2( gl_PointCoord.x, 1.0 - gl_PointCoord.y );
+      if ( vKind > 0.5 ) {
+        diffuseColor *= texture2D( map, p );
+      } else {
+        if ( p.y < 0.33 || p.y > 0.67 ) discard;
+        p.y = ( p.y - 0.33 ) / 0.34;
+        diffuseColor *= texture2D( uCloudMap, p );
+      }`
+    );
+  };
+  mat.customProgramCacheKey = () => 'toloSkySunClouds';
   const cloudGroup = new THREE.Group();
-  const cloudPoints = new THREE.Points(cloudGeo, cloudMat);
-  cloudPoints.frustumCulled = false;
-  cloudGroup.add(cloudPoints);
+  const skyPoints = new THREE.Points(geo, mat);
+  skyPoints.frustumCulled = false;
+  cloudGroup.add(skyPoints);
   g.add(cloudGroup);
   g.userData.cloudGroup = cloudGroup;
+  g.userData.updateClouds = (dt) => {
+    let changed = false;
+    for (let i = 0; i < count; i++) {
+      cloudPolar[i * 3] += dt * 0.0045;
+      const a = cloudPolar[i * 3], rad = cloudPolar[i * 3 + 1], y = cloudPolar[i * 3 + 2];
+      positions[i * 3] = Math.cos(a) * rad;
+      positions[i * 3 + 1] = y;
+      positions[i * 3 + 2] = Math.sin(a) * rad;
+      changed = true;
+    }
+    if (changed) posAttr.needsUpdate = true;
+  };
   return g;
 }
 
@@ -1468,8 +1479,7 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     const cx = camPos ? camPos.x : roadCenter(route, focusS);
     const cz = camPos ? camPos.z : -focusS;
     skyGroup.position.set(cx, 0, cz);
-    const cloudGroup = skyDecor.userData?.cloudGroup;
-    if (cloudGroup) cloudGroup.rotation.y += dt * 0.0045;
+    skyDecor.userData?.updateClouds?.(dt);
     if (rain) {
       const attr = rain.geometry.attributes.position;
       const arr = attr.array;
