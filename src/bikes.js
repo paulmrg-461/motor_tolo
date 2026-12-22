@@ -847,6 +847,9 @@ export function makePickupMesh(type) {
   const model = makeWeaponModel(type);
   model.scale.setScalar(1.15);
   model.position.y = 0.1;
+  // Los modelos individuales quedan en capa 2 (ancla/API); el render los
+  // dibuja el lote BatchedMesh por material del juego.
+  model.traverse((o) => { if (o.isMesh) o.layers.set(2); });
   g.add(model);
   g.userData.spin = model;
   return g;

@@ -3,6 +3,7 @@
 //  Creado por DevPaul
 // ============================================================
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   RIDERS, ROUTES, DIFFICULTIES, WEAPONS, PICKUP_POOL, SPONSORS,
   FART_PHRASES, RIDER_SIZES, BODY_PROFILES, STORAGE_KEY, COP_CFG,
@@ -180,6 +181,11 @@ export class Game {
     this.coinBatch = null;
     this._coinDummy = null;
     this.pickupFx = null;
+    this.pickupBatchRoot = null;
+    this._pickupBatchMats = null;
+    this._pickupBatchSlots = null;
+    this._pickupBatchGeos = [];
+    this._pickupBatchDirty = true;
     this._pickupDummy = null;
     this.rampBatch = null;
     this._rampDummy = null;
@@ -1265,6 +1271,7 @@ export class Game {
       if (p.mesh?.parent) p.mesh.parent.remove(p.mesh);
     }
     this.pickups = [];
+    this._pickupBatchDirty = true;
   }
 
   syncPickupFx() {
@@ -1290,6 +1297,113 @@ export class Game {
     inst.instanceMatrix.needsUpdate = true;
   }
 
+  _pickupBatchMaterial(mat, uniforms) {
+    if (!this._pickupBatchMats) this._pickupBatchMats = new Map();
+    let entry = this._pickupBatchMats.get(mat.uuid);
+    if (entry) return entry;
+    const m = mat.clone();
+    if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true;
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.uSlotMat = uniforms;
+      shader.vertexShader = 'uniform mat4 uSlotMat[16];\nattribute float aSlot;\n' + shader.vertexShader
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n\tobjectNormal = mat3( uSlotMat[ int( aSlot + 0.5 ) ] ) * objectNormal;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n\ttransformed = ( uSlotMat[ int( aSlot + 0.5 ) ] * vec4( transformed, 1.0 ) ).xyz;');
+    };
+    m.customProgramCacheKey = () => 'toloPickupBatch';
+    m.needsUpdate = true;
+    entry = { mat: m, uniforms };
+    this._pickupBatchMats.set(mat.uuid, entry);
+    return entry;
+  }
+
+  rebuildPickupBatch() {
+    if (!this.pickupBatchRoot) {
+      this.pickupBatchRoot = new THREE.Group();
+      this.pickupBatchRoot.name = 'pickupBatch';
+      this.scene.add(this.pickupBatchRoot);
+    }
+    const root = this.pickupBatchRoot;
+    for (const g of this._pickupBatchGeos) g.dispose?.();
+    this._pickupBatchGeos.length = 0;
+    while (root.children.length) {
+      const c = root.children.pop();
+      c.geometry?.dispose?.();
+    }
+    const slots = this._pickupBatchSlots || (this._pickupBatchSlots = {
+      value: Array.from({ length: 16 }, () => new THREE.Matrix4().makeScale(0, 0, 0)),
+    });
+    const buckets = new Map();
+    const inv = this._pInv || (this._pInv = new THREE.Matrix4());
+    const rel = this._pRel || (this._pRel = new THREE.Matrix4());
+    for (let slot = 0; slot < this.pickups.length && slot < 16; slot++) {
+      const p = this.pickups[slot];
+      if (!p?.mesh || !p.mesh.parent) continue;
+      p.mesh.updateMatrixWorld(true);
+      inv.copy(p.mesh.matrixWorld).invert();
+      p.mesh.traverse((o) => {
+        if (!o.isMesh || Array.isArray(o.material)) return;
+        const src = o.geometry;
+        const mat = o.material;
+        if (!src?.attributes?.position || !mat || mat.isShaderMaterial) return;
+        o.updateWorldMatrix(true, false);
+        rel.multiplyMatrices(inv, o.matrixWorld);
+        const g = src.index ? src.toNonIndexed() : src.clone();
+        g.applyMatrix4(rel);
+        for (const k of Object.keys(g.attributes)) {
+          if (k === 'position' || k === 'normal') continue;
+          if (k === 'uv' && mat.map) continue;
+          if (k === 'color' && mat.vertexColors) continue;
+          g.deleteAttribute(k);
+        }
+        if (!g.attributes.normal) g.computeVertexNormals();
+        if (mat.map && !g.attributes.uv) {
+          g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+        }
+        if (mat.vertexColors && !g.attributes.color) {
+          const n = g.attributes.position.count;
+          const col = new Float32Array(n * 3); col.fill(1);
+          g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        }
+        const n = g.attributes.position.count;
+        const as = new Float32Array(n); as.fill(slot);
+        g.setAttribute('aSlot', new THREE.BufferAttribute(as, 1));
+        let b = buckets.get(mat.uuid);
+        if (!b) buckets.set(mat.uuid, b = { mat, geos: [] });
+        b.geos.push(g);
+      });
+    }
+    for (const b of buckets.values()) {
+      const merged = b.geos.length === 1 ? b.geos[0] : mergeGeometries(b.geos, false);
+      if (b.geos.length > 1) for (const g of b.geos) g.dispose();
+      if (!merged) continue;
+      merged.computeBoundingSphere();
+      this._pickupBatchGeos.push(merged);
+      const entry = this._pickupBatchMaterial(b.mat, slots);
+      const mesh = new THREE.Mesh(merged, entry.mat);
+      mesh.frustumCulled = false;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      root.add(mesh);
+    }
+    this._pickupBatchDirty = false;
+  }
+
+  syncPickupBatch() {
+    if (this._pickupBatchDirty) this.rebuildPickupBatch();
+    const slots = this._pickupBatchSlots;
+    if (!slots) return;
+    const arr = slots.value;
+    const max = Math.min(16, arr.length);
+    for (let i = 0; i < max; i++) arr[i].makeScale(0, 0, 0);
+    for (let i = 0; i < this.pickups.length && i < max; i++) {
+      const p = this.pickups[i];
+      const mesh = p?.mesh;
+      if (!mesh || !mesh.parent || !mesh.visible || !p.active) continue;
+      mesh.updateMatrix();
+      arr[i].copy(mesh.matrix);
+    }
+  }
+
   spawnPickups() {
     const route = this.route;
     const lanes = this.laneCenters();
@@ -1305,6 +1419,7 @@ export class Game {
       this.pickups.push({ type, x, distance: s, mesh, active: true, phase: rand(0, 6.28), respawnIn: 0 });
       s += rand(115, 175);
     }
+    this._pickupBatchDirty = true;
     this.pickupFx = makePickupFxBatch(count);
     this.scene.add(this.pickupFx);
     this.syncPickupFx();
@@ -2185,6 +2300,7 @@ export class Game {
     batch.instanceMatrix.needsUpdate = true;
     this.syncRacerGlows();
     if (this._tagBatchApi) this._tagBatchApi.sync();
+    this.syncPickupBatch();
   }
 
   syncRacerGlows() {
@@ -3652,6 +3768,7 @@ export class Game {
             p.phase = rand(0, 6.28);
             this.scene.add(p.mesh);
             p.active = true;
+            this._pickupBatchDirty = true;
           }
         }
         continue;
@@ -3674,6 +3791,7 @@ export class Game {
           p.active = false;
           p.mesh.parent?.remove(p.mesh);
           p.respawnIn = 3.5;
+          this._pickupBatchDirty = true;
           this.givePickup(r, p);
           break;
         }
