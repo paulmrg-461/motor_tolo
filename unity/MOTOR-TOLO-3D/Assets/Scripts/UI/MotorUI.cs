@@ -63,6 +63,8 @@ namespace MotorTolo
         private string cName = "", cRoute = "", cTime = "", cPos = "", cMode = "", cCoins = "";
         private string cHpText = "", cNitroText = "", cWeapon = "", cFooter = "", cProgLabel = "";
         private string cSpeed = "", cSpeedUnit = "", cFuryText = "", cComboText = "", cNemesis = "", cSlip = "";
+        private int pauseSummaryKey = -1;
+        private string pauseSummary = "";
         private readonly string[] cChal = new string[3];
         private int cChalCount;
         private float cHpRatio = 1f, cShieldRatio, cNitroRatio = 1f, cProg;
@@ -1111,6 +1113,19 @@ namespace MotorTolo
             Box(new Rect(560f, 230f, 800f, 620f), new Color(0.035f, 0.055f, 0.11f, 0.97f));
             L(new Rect(560f, 260f, 800f, 70f), "PAUSA", lResultTitle);
             L(new Rect(620f, 340f, 680f, 30f), g.Route.name + " · " + g.Difficulty().label + " · " + MotorMath.FormatTime(g.raceTime), lCenterMid);
+            int sumKey = (g.player != null ? g.player.rank * 100000 : 0) + (g.stats != null ? g.stats.rutaCoins * 1000 + g.stats.kos * 31 : 0) + g.comboMax * 7;
+            if (sumKey != pauseSummaryKey)
+            {
+                pauseSummaryKey = sumKey;
+                int chDone = 0;
+                for (int ci = 0; ci < g.challenges.Count; ci++) if (g.challenges[ci].done) chDone++;
+                pauseSummary = "PUESTO " + (g.player != null ? g.player.rank : 0) + "/" + g.racers.Count +
+                    "  ·  🪙 " + (g.stats != null ? g.stats.rutaCoins : 0) +
+                    "  ·  K.O. " + (g.stats != null ? g.stats.kos : 0) +
+                    "  ·  🎯 " + chDone + "/" + g.challenges.Count +
+                    "  ·  RACHA x" + g.comboMax + "  ·  TRAMO " + Mathf.Min(4, g.tramo + 1) + "/4";
+            }
+            L(new Rect(600f, 372f, 720f, 24f), pauseSummary, lCenterSmall);
             if (GUI.Button(new Rect(660f, 400f, 600f, 64f), "▶  REANUDAR  (P / ESC)", bBtnBig)) g.TogglePause();
             if (GUI.Button(new Rect(660f, 480f, 186f, 54f), "🔄 REINICIAR", bBtn)) g.RestartRace();
             if (GUI.Button(new Rect(856f, 480f, 198f, 54f), "🏠 MENÚ", bBtn)) g.ToMenu();

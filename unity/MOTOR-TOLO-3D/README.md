@@ -123,8 +123,9 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
 - **UI** (`UI/MotorUI.cs`): menú/garaje completo, HUD individual y por jugador en
   pantalla dividida (posición, tiempo, progreso, vida/escudo/nitro, arma, velocidad,
   racha/FURIA, calor/La Tomba, contador de eliminación, vidas de fuga), cuenta
-  regresiva, banners, avisos, subtítulos, flash de daño, pausa y resultados con
-  tabla de posiciones, monedas, XP y rango. Escala a 1920×1080 virtuales con
+  regresiva, banners, avisos, subtítulos, flash de daño, pausa con resumen en vivo
+  (puesto, monedas de ruta, K.O., retos completados, racha máxima y tramo) y
+  resultados con tabla de posiciones, monedas, XP y rango. Escala a 1920×1080 virtuales con
   `GUI.matrix`; estilos y texturas IMGUI cacheados.
 - **Panel de Récords** (`UI/MotorUI.cs` + `MotorSave.riderWins/routeBestTimes/podiums/winStreak/bestWinStreak`):
   botón `🏆 RÉCORDS` que abre el resumen de carrera y muestra las 8 mejores marcas

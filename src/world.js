@@ -1062,12 +1062,25 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     const d = new THREE.Object3D();
     const reflStep = lowQuality ? 64 : 36;
     const maxPosts = Math.ceil((sMax - sMin) / reflStep) * 2 + 4;
-    const postGeo = new THREE.BoxGeometry(0.12, 0.82, 0.12);
+    const postGeo = new THREE.BoxGeometry(0.12, 0.82, 0.12).toNonIndexed();
     postGeo.translate(0, 0.41, 0);
-    const postMat = new THREE.MeshStandardMaterial({ color: route.night ? 0xd9e1ef : 0xf2f4f8, roughness: 0.55, metalness: 0.15 });
-    const reflMat = new THREE.MeshBasicMaterial({ color: 0xffdf6e });
-    const posts = new THREE.InstancedMesh(postGeo, postMat, maxPosts);
-    const markers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.19, 0.17, 0.09), reflMat, maxPosts);
+    const postCol = new THREE.Color(route.night ? 0xd9e1ef : 0xf2f4f8);
+    const reflCol = new THREE.Color(0xffdf6e);
+    const markerGeo = new THREE.BoxGeometry(0.19, 0.17, 0.09).toNonIndexed();
+    markerGeo.translate(0, 0.74, 0);
+    const addCol = (geo, color) => {
+      const n = geo.attributes.position.count;
+      const col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { col[i * 3] = color.r; col[i * 3 + 1] = color.g; col[i * 3 + 2] = color.b; }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'color') geo.deleteAttribute(k);
+    };
+    addCol(postGeo, postCol);
+    addCol(markerGeo, reflCol);
+    const postMergedGeo = mergeGeometries([postGeo, markerGeo], false);
+    postGeo.dispose(); markerGeo.dispose();
+    const postMatMerged = new THREE.MeshBasicMaterial({ vertexColors: true });
+    const posts = new THREE.InstancedMesh(postMergedGeo || postGeo, postMatMerged, maxPosts);
     let ri = 0;
     for (let s = sMin; s < sMax && ri < maxPosts; s += reflStep) {
       for (const side of [-1, 1]) {
@@ -1077,15 +1090,11 @@ export function buildWorld(route, lowQuality = false, scene = null) {
         d.rotation.set(0, roadYaw(route, s), 0);
         d.updateMatrix();
         posts.setMatrixAt(ri, d.matrix);
-        d.position.y = 0.74;
-        d.updateMatrix();
-        markers.setMatrixAt(ri, d.matrix);
-        d.position.y = 0;
         ri++;
       }
     }
-    posts.count = ri; markers.count = ri;
-    group.add(posts, markers);
+    posts.count = ri;
+    group.add(posts);
 
     const lampSpacing = lowQuality ? 95 : 58;
     const lampCount = Math.max(lowQuality ? 20 : 44, Math.min(lowQuality ? 520 : 720, Math.round((sMax - sMin) / lampSpacing)));
@@ -1093,8 +1102,11 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     const poleGeo = new THREE.CylinderGeometry(0.07, 0.12, 6.4, 6);
     const poleMat = new THREE.MeshStandardMaterial({ color: route.night ? 0x3a4250 : 0x4b525e, roughness: 0.55, metalness: 0.5 });
     const bulbMat = new THREE.MeshBasicMaterial({ color: route.night ? 0xffe5a0 : 0xe7f1ff });
-    const poles = new THREE.InstancedMesh(poleGeo, poleMat, lampCount);
-    const arms = new THREE.InstancedMesh(new THREE.BoxGeometry(2.1, 0.075, 0.09), poleMat, lampCount);
+    const armGeo = new THREE.BoxGeometry(2.1, 0.075, 0.09);
+    armGeo.translate(1.025, 3.18, 0);
+    const poleArmGeo = mergeGeometries([poleGeo, armGeo], false);
+    armGeo.dispose();
+    const poles = new THREE.InstancedMesh(poleArmGeo || poleGeo, poleMat, lampCount);
     const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.24, 8, 6), bulbMat, lampCount);
     const glowPositions = [];
     for (let i = 0; i < lampCount; i++) {
@@ -1103,20 +1115,18 @@ export function buildWorld(route, lowQuality = false, scene = null) {
       const c = roadCenter(route, s);
       const px = c + side * (half + 1.25);
       const bx = c + side * (half - 0.8);
-      d.rotation.set(0, 0, 0);
+      d.rotation.set(0, side === 1 ? Math.PI : 0, 0);
       d.scale.set(1, 1, 1);
       d.position.set(px, 3.2, -s);
       d.updateMatrix();
       poles.setMatrixAt(i, d.matrix);
-      d.position.set((px + bx) / 2, 6.38, -s);
-      d.updateMatrix();
-      arms.setMatrixAt(i, d.matrix);
+      d.rotation.set(0, 0, 0);
       d.position.set(bx, 6.3, -s);
       d.updateMatrix();
       bulbs.setMatrixAt(i, d.matrix);
       glowPositions.push(bx, 6.25, -s);
     }
-    group.add(poles, arms, bulbs);
+    group.add(poles, bulbs);
     const glowTex = makeGlowTexture(
       'rgba(255,246,214,1)',
       route.night ? 'rgba(255,218,145,0.58)' : 'rgba(255,244,214,0.34)',
@@ -1295,16 +1305,22 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     trunkGeo.translate(0, palm ? 3.5 : 1.6, 0);
     const leafGeo = palm ? new THREE.ConeGeometry(1.5, 1.4, 8) : new THREE.ConeGeometry(2.1, 5.2, 7);
     if (palm) leafGeo.translate(0, 0.6, 0);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: palm ? 0x80603d : 0x5d4228, roughness: 0.95 });
-    const leafMat = new THREE.MeshStandardMaterial({
-      color: route.leafColor ?? (route.scenery === 'mountain' ? 0x1d3b2d : palm ? 0x2f8f4e : 0x356b33),
-      roughness: 0.92,
-    });
+    const trunkCol = new THREE.Color(palm ? 0x80603d : 0x5d4228);
+    const leafCol = new THREE.Color(route.leafColor ?? (route.scenery === 'mountain' ? 0x1d3b2d : palm ? 0x2f8f4e : 0x356b33));
+    const treeTint = (geo, color) => {
+      const n = geo.attributes.position.count;
+      const col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { col[i * 3] = color.r; col[i * 3 + 1] = color.g; col[i * 3 + 2] = color.b; }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      return geo;
+    };
+    leafGeo.translate(0, palm ? 6.5 : 4.4, 0);
+    const treeGeo = mergeGeometries([treeTint(trunkGeo, trunkCol), treeTint(leafGeo, leafCol)], false);
+    const treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 });
     const count = lowQuality
       ? Math.max(90, Math.min(1700, Math.round(len / 26)))
       : Math.max(190, Math.min(3200, Math.round(len / 10)));
-    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
-    const leaves = new THREE.InstancedMesh(leafGeo, leafMat, count);
+    const trees = new THREE.InstancedMesh(treeGeo || trunkGeo, treeMat, count);
     const dummy = new THREE.Object3D();
     let ti = 0;
     const perSideTrees = Math.ceil(count / 2);
@@ -1321,17 +1337,13 @@ export function buildWorld(route, lowQuality = false, scene = null) {
         dummy.rotation.set(0, rng() * 6.28, 0);
         dummy.scale.set(sc, sc, sc);
         dummy.updateMatrix();
-        trunks.setMatrixAt(ti, dummy.matrix);
-        dummy.position.set(c, (palm ? 6.5 : 4.4) * sc, z);
-        dummy.scale.set(sc * (palm ? 1 : 1), sc, sc);
-        dummy.updateMatrix();
-        leaves.setMatrixAt(ti, dummy.matrix);
+        trees.setMatrixAt(ti, dummy.matrix);
         ti++;
       }
     }
-    trunks.count = ti; leaves.count = ti;
-    trunks.castShadow = true; leaves.castShadow = true;
-    group.add(trunks, leaves);
+    trees.count = ti;
+    trees.castShadow = true;
+    group.add(trees);
 
     // montañas de fondo (con nieve en la cima si la ruta lo pide)
     const mMat = new THREE.MeshStandardMaterial({

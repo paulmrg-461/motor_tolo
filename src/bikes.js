@@ -1390,7 +1390,7 @@ function ensureTrafficAtlas(parts) {
       .replace('#include <color_vertex>', `
         #if defined( USE_COLOR_ALPHA )
           vColor = vec4( 1.0 );
-        #elif defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )
+        #elif defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR ) || defined( USE_BATCHING_COLOR )
           vColor = vec3( 1.0 );
         #endif
         #ifdef USE_COLOR
@@ -1398,6 +1398,9 @@ function ensureTrafficAtlas(parts) {
         #endif
         #ifdef USE_INSTANCING_COLOR
           vColor.xyz *= mix( vec3( 1.0 ), instanceColor.xyz, aTint );
+        #endif
+        #ifdef USE_BATCHING_COLOR
+          vColor.xyz *= mix( vec3( 1.0 ), getBatchingColor( getIndirectIndex( gl_DrawID ) ), aTint );
         #endif
       `);
     shader.fragmentShader = 'varying float vEmissive;\n' + shader.fragmentShader.replace(
@@ -1532,8 +1535,10 @@ export function createTrafficBatch(cars, scene, lowQuality) {
     const n = list.length;
     const meshes = [];
     const batchParts = prepareTrafficBatchParts(tpl, lowQuality);
+    const surfacePart = batchParts.find((p) => p.role === 'surface') || null;
     for (let pi = 0; pi < batchParts.length; pi++) {
       const part = batchParts[pi];
+      if (part.role === 'surface') continue;
       let mat = part.mat;
       let recolored = false;
       if (part.role === 'body') {
@@ -1542,13 +1547,12 @@ export function createTrafficBatch(cars, scene, lowQuality) {
         ownedMats.push(mat);
         recolored = true;
       }
-      const tinted = part.role === 'surface' || recolored;
       const inst = new THREE.InstancedMesh(part.geo, mat, n);
       inst.frustumCulled = false;
       inst.castShadow = !lowQuality && !mat.transparent;
       inst.receiveShadow = false;
       root.add(inst);
-      if (tinted) {
+      if (recolored) {
         for (let i = 0; i < n; i++) {
           tmpColor.set(list[i].color ?? 0xffffff);
           inst.setColorAt(i, tmpColor);
@@ -1558,10 +1562,39 @@ export function createTrafficBatch(cars, scene, lowQuality) {
       meshes.push(inst);
     }
     st.meshes = meshes;
+    st.surfacePart = surfacePart;
     st.tpl = tpl;
     st.shadowMatrix = trafficShadowMatrix(tpl);
-    for (let i = 0; i < n; i++) { list[i]._tbStyle = st; list[i]._tbIdx = i; }
+    for (let i = 0; i < n; i++) { list[i]._tbStyle = st; list[i]._tbIdx = i; list[i]._tbBatchId = undefined; }
     styles.push(st);
+  }
+  // Todas las superficies de los distintos estilos comparten material/atributos:
+  // un solo BatchedMesh (1 draw) en vez de un InstancedMesh por estilo.
+  let surfaceBatch = null;
+  if (styles.length && _trafficAtlasMat && styles.every((st) => st.surfacePart)) {
+    let totalVerts = 0;
+    for (const st of styles) totalVerts += st.surfacePart.geo.attributes.position.count;
+    surfaceBatch = new THREE.BatchedMesh(Math.max(1, cars.length), totalVerts, 0, _trafficAtlasMat);
+    surfaceBatch.name = 'trafficSurfaceBatch';
+    surfaceBatch.frustumCulled = false;
+    surfaceBatch.castShadow = !lowQuality;
+    surfaceBatch.receiveShadow = false;
+    for (const st of styles) {
+      st.geomId = surfaceBatch.addGeometry(st.surfacePart.geo);
+    }
+    let nextId = 0;
+    for (let i = 0; i < cars.length; i++) {
+      const car = cars[i];
+      const st = car._tbStyle;
+      if (!st || st.geomId === undefined) continue;
+      const id = surfaceBatch.addInstance(st.geomId);
+      car._tbBatchId = id;
+      tmpColor.set(car.color ?? 0xffffff);
+      surfaceBatch.setColorAt(id, tmpColor);
+      nextId++;
+    }
+    if (surfaceBatch._colorsTexture) surfaceBatch._colorsTexture.needsUpdate = true;
+    root.add(surfaceBatch);
   }
   if (!_trafficShadowGeo) _trafficShadowGeo = new THREE.PlaneGeometry(1, 1);
   const shadowInst = new THREE.InstancedMesh(_trafficShadowGeo, getShadowMat(), Math.max(1, cars.length));
@@ -1624,6 +1657,7 @@ export function createTrafficBatch(cars, scene, lowQuality) {
       } else {
         worldMat.makeScale(0, 0, 0);
       }
+      if (surfaceBatch && car._tbBatchId != null) surfaceBatch.setMatrixAt(car._tbBatchId, worldMat);
       const idx = car._tbIdx;
       const meshes = st.meshes;
       for (let m = 0; m < meshes.length; m++) meshes[m].setMatrixAt(idx, worldMat);
@@ -1652,14 +1686,18 @@ export function createTrafficBatch(cars, scene, lowQuality) {
   function dispose() {
     scene.remove(root);
     shadowInst.dispose?.();
+    if (surfaceBatch) surfaceBatch.dispose?.();
     for (let si = 0; si < styles.length; si++) {
-      const meshes = styles[si].meshes;
-      for (let mi = 0; mi < meshes.length; mi++) meshes[mi].dispose?.();
+      for (const m of styles[si].meshes) m.dispose?.();
     }
-    for (let i = 0; i < ownedMats.length; i++) ownedMats[i].dispose?.();
     if (glow) { glow.geo.dispose(); glow.mat.dispose(); }
+    for (const m of ownedMats) m.dispose?.();
+    for (let i = 0; i < cars.length; i++) {
+      cars[i]._tbStyle = null;
+      cars[i]._tbBatchId = undefined;
+    }
   }
-  return { root, sync, dispose };
+  return { root, sync, dispose, styles, surfaceBatch };
 }
 
 // ------------------------------------------------------------
