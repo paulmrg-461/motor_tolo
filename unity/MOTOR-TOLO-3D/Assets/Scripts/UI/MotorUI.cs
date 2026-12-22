@@ -61,7 +61,7 @@ namespace MotorTolo
         private bool hudReady;
         private string lastState = "";
         private string cName = "", cRoute = "", cTime = "", cPos = "", cMode = "", cCoins = "";
-        private string cHpText = "", cNitroText = "", cWeapon = "", cFooter = "", cProgLabel = "";
+        private string cHpText = "", cNitroText = "", cWeapon = "", cFooter = "", cProgLabel = "", cSplitFlash = "";
         private string cSpeed = "", cSpeedUnit = "", cFuryText = "", cComboText = "", cNemesis = "", cSlip = "";
         private int pauseSummaryKey = -1;
         private string pauseSummary = "";
@@ -438,6 +438,7 @@ namespace MotorTolo
             cShowCombo = !cShowFury && g.combo >= 2f;
             cComboText = "x" + ((int)g.combo) + " RACHA CALLEJERA";
             cSlip = p.hondaTimer > 0f ? "💨 ¡HONDA!" : p.slipstream ? "🌬️ REBUFO " + p.slipTime.ToString("0.0") + "s" : "";
+            cSplitFlash = g.splitFlash > 0f ? "🏁 TRAMO " + g.tramo + "/4 · " + MotorMath.FormatTime(g.lastSplitTime) + " · +10 🪙" : "";
         }
 
         private void OnGUI()
@@ -821,6 +822,7 @@ namespace MotorTolo
             for (int i = 0; i < n; i++)
                 Fill(new Rect(x + w * sProg[i] - 3f, y - 4f, 6f, 24f), LocalColor(i));
             L(new Rect(x, y + 18f, w, 20f), cProgLabel, lCenterSmall);
+            if (!string.IsNullOrEmpty(cSplitFlash)) L(new Rect(x, y + 40f, w, 26f), cSplitFlash, lCyan);
         }
 
         private static Color LocalColor(int idx)

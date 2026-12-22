@@ -1812,34 +1812,67 @@ export function makePotholeMesh(deep = false) {
   return g;
 }
 
-// Baches instanciados: planos superficial/hondo + aros con color por instancia.
+// Baches instanciados: plano con atlas superficial/hondo (atributo por instancia
+// aDeep) + aros con color por instancia. 2 draws para todos los baches.
+let _potholeBatchMat = null;
 export function makePotholeBatch(maxCount = 12) {
   if (!_potholeGeos) _potholeGeos = new THREE.PlaneGeometry(2.6, 3.1);
   if (!_potholeRingGeo) _potholeRingGeo = new THREE.RingGeometry(0.82, 1.0, 36);
   const cap = Math.max(1, maxCount);
   const root = new THREE.Group();
   root.name = 'potholeBatch';
-  const make = (geo, material, name) => {
-    const m = new THREE.InstancedMesh(geo, material, cap);
-    m.name = name;
-    m.count = 0;
-    m.frustumCulled = false;
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    root.add(m);
-    return m;
-  };
-  const shallow = make(_potholeGeos, getPotholeMat(false), 'potholeShallow');
-  const deep = make(_potholeGeos, getPotholeMat(true), 'potholeDeep');
+  if (!_potholeBatchMat) {
+    const S = 160;
+    const texS = potholeTexture(false), texD = potholeTexture(true);
+    const c = document.createElement('canvas');
+    c.width = S * 2; c.height = S;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(texS.image, 0, 0);
+    ctx.drawImage(texD.image, S, 0);
+    texS.dispose(); texD.dispose();
+    const atlas = new THREE.CanvasTexture(c);
+    atlas.colorSpace = THREE.SRGBColorSpace;
+    atlas.anisotropy = 4;
+    atlas.needsUpdate = true;
+    _potholeBatchMat = new THREE.MeshBasicMaterial({
+      map: atlas, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    });
+    _potholeBatchMat.forceSinglePass = true;
+    _potholeBatchMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = 'attribute float aDeep;\n' + shader.vertexShader.replace(
+        '#include <uv_vertex>',
+        '#include <uv_vertex>\n#ifdef USE_MAP\n\tvMapUv.x = vMapUv.x * 0.5 + aDeep * 0.5;\n#endif'
+      );
+    };
+    _potholeBatchMat.customProgramCacheKey = () => 'toloPotholeAtlas';
+  }
+  const planeGeo = _potholeGeos.clone();
+  const deepArr = new Float32Array(cap);
+  const deepAttr = new THREE.InstancedBufferAttribute(deepArr, 1);
+  deepAttr.setUsage(THREE.DynamicDrawUsage);
+  planeGeo.setAttribute('aDeep', deepAttr);
+  const plane = new THREE.InstancedMesh(planeGeo, _potholeBatchMat, cap);
+  plane.name = 'potholePlane';
+  plane.count = 0;
+  plane.frustumCulled = false;
+  plane.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  root.add(plane);
   const ringMat = new THREE.MeshBasicMaterial({
     color: 0xffffff, transparent: true, opacity: 0.62, side: THREE.DoubleSide,
     depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5,
   });
   ringMat.forceSinglePass = true;
-  const ring = make(_potholeRingGeo, ringMat, 'potholeRing');
+  const ring = new THREE.InstancedMesh(_potholeRingGeo, ringMat, cap);
+  ring.name = 'potholeRing';
+  ring.count = 0;
+  ring.frustumCulled = false;
+  ring.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   ring.setColorAt(0, new THREE.Color(0xffd23f));
   ring.count = 0;
   ring.userData.mat = ringMat;
-  root.userData = { shallow, deep, ring };
+  root.add(ring);
+  root.userData = { plane, ring, deepArr, deepAttr };
   return root;
 }
 

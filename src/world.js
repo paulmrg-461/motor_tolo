@@ -1101,13 +1101,27 @@ export function buildWorld(route, lowQuality = false, scene = null) {
     const spacing = (sMax - sMin) / Math.max(1, lampCount);
     const poleGeo = new THREE.CylinderGeometry(0.07, 0.12, 6.4, 6);
     const poleMat = new THREE.MeshStandardMaterial({ color: route.night ? 0x3a4250 : 0x4b525e, roughness: 0.55, metalness: 0.5 });
-    const bulbMat = new THREE.MeshBasicMaterial({ color: route.night ? 0xffe5a0 : 0xe7f1ff });
+    const poleCol = poleMat.color;
+    const bulbCol = new THREE.Color(route.night ? 0xffe5a0 : 0xe7f1ff);
     const armGeo = new THREE.BoxGeometry(2.1, 0.075, 0.09);
     armGeo.translate(1.025, 3.18, 0);
-    const poleArmGeo = mergeGeometries([poleGeo, armGeo], false);
-    armGeo.dispose();
-    const poles = new THREE.InstancedMesh(poleArmGeo || poleGeo, poleMat, lampCount);
-    const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.24, 8, 6), bulbMat, lampCount);
+    const bulbGeo = new THREE.SphereGeometry(0.24, 8, 6);
+    bulbGeo.translate(2.05, 3.1, 0);
+    const addLampCol = (geo, color) => {
+      const n = geo.attributes.position.count;
+      const col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { col[i * 3] = color.r; col[i * 3 + 1] = color.g; col[i * 3 + 2] = color.b; }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'color') geo.deleteAttribute(k);
+      return geo;
+    };
+    addLampCol(poleGeo, poleCol);
+    addLampCol(armGeo, poleCol);
+    addLampCol(bulbGeo, bulbCol);
+    const poleArmGeo = mergeGeometries([poleGeo, armGeo, bulbGeo], false);
+    armGeo.dispose(); bulbGeo.dispose();
+    const lampMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    const poles = new THREE.InstancedMesh(poleArmGeo || poleGeo, lampMat, lampCount);
     const glowPositions = [];
     for (let i = 0; i < lampCount; i++) {
       const s = sMin + spacing * i + 6;
@@ -1120,13 +1134,9 @@ export function buildWorld(route, lowQuality = false, scene = null) {
       d.position.set(px, 3.2, -s);
       d.updateMatrix();
       poles.setMatrixAt(i, d.matrix);
-      d.rotation.set(0, 0, 0);
-      d.position.set(bx, 6.3, -s);
-      d.updateMatrix();
-      bulbs.setMatrixAt(i, d.matrix);
       glowPositions.push(bx, 6.25, -s);
     }
-    group.add(poles, bulbs);
+    group.add(poles);
     const glowTex = makeGlowTexture(
       'rgba(255,246,214,1)',
       route.night ? 'rgba(255,218,145,0.58)' : 'rgba(255,244,214,0.34)',

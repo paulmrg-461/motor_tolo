@@ -59,6 +59,7 @@ namespace MotorTolo
         public int tramo;
         public float splitStartTime;
         public float splitFlash;
+        public float lastSplitTime;
         public int fugaLives;
         public bool fugaArrested;
         public float heat;
@@ -1031,6 +1032,7 @@ namespace MotorTolo
             tramo = 0;
             splitStartTime = 0f;
             splitFlash = 0f;
+            lastSplitTime = 0f;
             hurtFlash = 0f;
             hornCd = 0f;
             countdown = 3.2f;
@@ -3458,6 +3460,7 @@ namespace MotorTolo
                 tramo++;
                 float split = Mathf.Max(0f, raceTime - splitStartTime);
                 splitStartTime = raceTime;
+                lastSplitTime = split;
                 int bonus = 10;
                 stats.splitBonus += bonus;
                 stats.tramos = tramo;

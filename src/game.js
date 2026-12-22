@@ -1472,18 +1472,21 @@ export class Game {
     const quat = this._potQuat || (this._potQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)));
     const pos = this._potPos || (this._potPos = new THREE.Vector3());
     const scl = this._potScale || (this._potScale = new THREE.Vector3());
-    let ns = 0, nd = 0, nr = 0;
-    const cap = ub.shallow.instanceMatrix.count;
+    let np = 0, nr = 0;
+    const cap = ub.plane.instanceMatrix.count;
     for (let i = 0; i < this.potholes.length; i++) {
       const p = this.potholes[i];
       if (!p.mesh || p.mesh.visible === false || !p.mesh.parent) continue;
       p.mesh.updateMatrix();
       world.copy(p.mesh.matrix);
-      // plano del bache
+      // plano del bache (atlas superficial/hondo por instancia)
       local.makeRotationX(-Math.PI / 2).setPosition(0, 0.034, 0);
       local.premultiply(world);
-      if (p.deep) { if (nd < cap) ub.deep.setMatrixAt(nd++, local); }
-      else if (ns < cap) ub.shallow.setMatrixAt(ns++, local);
+      if (np < cap) {
+        ub.plane.setMatrixAt(np, local);
+        ub.deepArr[np] = p.deep ? 1 : 0;
+        np++;
+      }
       // aro con pulso y color por profundidad
       const pulse = p.active === false ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 6.2 + p.distance * 0.03);
       const rs = 1 + (pulse - 0.5) * 0.055;
@@ -1498,11 +1501,12 @@ export class Game {
         nr++;
       }
     }
-    ub.shallow.count = ns;
-    ub.deep.count = nd;
+    ub.plane.count = np;
     ub.ring.count = nr;
-    if (ns) ub.shallow.instanceMatrix.needsUpdate = true;
-    if (nd) ub.deep.instanceMatrix.needsUpdate = true;
+    if (np) {
+      ub.plane.instanceMatrix.needsUpdate = true;
+      ub.deepAttr.needsUpdate = true;
+    }
     if (nr) {
       ub.ring.instanceMatrix.needsUpdate = true;
       if (ub.ring.instanceColor) ub.ring.instanceColor.needsUpdate = true;
