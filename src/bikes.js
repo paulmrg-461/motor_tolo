@@ -468,7 +468,52 @@ function mergeDirectMeshesByMaterial(root, skipFn = null) {
   }
 }
 
-let _weaponMatteMat = null, _weaponMetalMat = null;
+let _weaponMatteMat = null, _weaponMetalMat = null, _weaponBasicMat = null;
+
+// Fusiona todas las piezas MeshBasic sin textura (LEDs, brillos opacos) de un
+// arma en 1 sola malla con color por vértice, compartida entre armas.
+function mergeWeaponBasic(root) {
+  const list = [];
+  let cast = false;
+  for (const ch of root.children) {
+    if (!ch.isMesh || ch.isInstancedMesh || Array.isArray(ch.material) || !ch.geometry) continue;
+    const m = ch.material;
+    if (!m || !m.isMeshBasicMaterial) continue;
+    if (m.map || m.transparent || m.opacity < 1 || m.alphaTest > 0 || m.vertexColors) continue;
+    if (m.polygonOffset || m.blending !== THREE.NormalBlending || m.side !== THREE.FrontSide) continue;
+    if (ch.userData?.noMerge) continue;
+    list.push(ch);
+    cast = cast || !!m.castShadow;
+  }
+  if (list.length < 2) return;
+  const geos = [];
+  for (const m of list) {
+    m.updateMatrix();
+    const src = m.geometry;
+    const g = src.index ? src.toNonIndexed() : src.clone();
+    g.applyMatrix4(m.matrix);
+    for (const k of Object.keys(g.attributes)) {
+      if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    }
+    const n = g.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    const c = m.material.color || new THREE.Color(0xffffff);
+    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.morphAttributes = {};
+    geos.push(g);
+  }
+  const merged = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
+  if (!merged) { for (const g of geos) g.dispose(); return; }
+  for (const g of geos) if (g !== merged) g.dispose();
+  if (!_weaponBasicMat) _weaponBasicMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const mesh = new THREE.Mesh(merged, _weaponBasicMat);
+  mesh.castShadow = cast;
+  mesh.receiveShadow = false;
+  mesh.frustumCulled = true;
+  for (const old of list) root.remove(old);
+  root.add(mesh);
+}
 
 // Fusiona todas las piezas opacas sin textura de un arma en 1 malla con
 // colores por vértice (perfil dominante metal/mate), preservando texturas,
@@ -789,8 +834,9 @@ export function makeWeaponModel(type) {
       g.add(glove);
     }
   }
-  mergeDirectMeshesByMaterial(g);
   mergeWeaponOpaque(g);
+  mergeWeaponBasic(g);
+  mergeDirectMeshesByMaterial(g);
   g.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
   _weaponTemplateCache.set(type, g);
   return g.clone(true);

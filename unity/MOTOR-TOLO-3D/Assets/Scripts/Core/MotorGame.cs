@@ -3066,9 +3066,12 @@ namespace MotorTolo
                         ShowToast("🔥 ¡FURIA CALLEJERA!", "pickup");
                     }
                 }
-                if (info != null && info.id == "bocina") audio.Play("horn");
-                else if (info != null && info.id == "pavo") audio.Play("heal");
-                else audio.Play("hit");
+                if (info != null && info.id == "pavo") audio.Play("heal");
+                else
+                {
+                    string hs = info != null && !string.IsNullOrEmpty(info.hitSound) ? info.hitSound : "default";
+                    audio.Play(hs);
+                }
                 if (r.isPlayer) AddCameraTrauma(Mathf.Clamp(knock * 0.16f, 0.08f, 0.3f));
             }
             else

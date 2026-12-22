@@ -120,6 +120,9 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   granja en El Chochal y brisa del palo en Palo Grande).
   `Audio/MotorVoice.cs` muestra subtítulos/banners, se silencia con el volumen de voz
   en 0% (el TTS nativo no expone volumen por clip) y registra la voz en consola.
+  Cada objeto golpea con su sonido propio (`WeaponInfo.hitSound`: palo, cadena,
+  martillo, casco, chancla, pepino, extintor, silla, taser, ladrillo, pescado,
+  sartén, manguera, rastrillo, bolillo, globo, bomba, bocina, etc.).
 - **UI** (`UI/MotorUI.cs`): menú/garaje completo, HUD individual y por jugador en
   pantalla dividida (posición, tiempo, progreso, vida/escudo/nitro, arma, velocidad,
   racha/FURIA, calor/La Tomba, contador de eliminación, vidas de fuga), cuenta
