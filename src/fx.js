@@ -59,6 +59,7 @@ export class FX {
     });
     this.points = new THREE.Points(geo, mat);
     this.points.frustumCulled = false;
+    this.points.visible = false;
     scene.add(this.points);
 
     // humo suave / polvo (otro sistema con blending normal)
@@ -80,6 +81,7 @@ export class FX {
     });
     this.smoke = new THREE.Points(sgeo, smat);
     this.smoke.frustumCulled = false;
+    this.smoke.visible = false;
     scene.add(this.smoke);
 
     // números de daño en pantalla
@@ -104,6 +106,7 @@ export class FX {
     p.vx = vx; p.vy = vy; p.vz = vz;
     p.life = life; p.maxLife = life;
     p.r = col.r; p.g = col.g; p.b = col.b;
+    this.points.visible = true;
   }
 
   _addSmoke(x, y, z, vx, vy, vz, life, maxLife) {
@@ -117,6 +120,7 @@ export class FX {
     p.x = x; p.y = y; p.z = z;
     p.vx = vx; p.vy = vy; p.vz = vz;
     p.life = life; p.maxLife = maxLife;
+    this.smoke.visible = true;
   }
 
   sparks(pos, color = 0xffd23f, count = 12, power = 9) {
@@ -247,6 +251,7 @@ export class FX {
       this.points.geometry.attributes.color.needsUpdate = true;
     }
     this._sparkDrawn = n;
+    this.points.visible = n > 0;
 
     // humo
     const smokes = this.smokeItems;
@@ -277,6 +282,7 @@ export class FX {
     }
     if (sn > 0 || smokeClearTo > 0) this.smoke.geometry.attributes.position.needsUpdate = true;
     this._smokeDrawn = sn;
+    this.smoke.visible = sn > 0;
   }
 
   number(worldPos, text, color = '#ffd23f') {
