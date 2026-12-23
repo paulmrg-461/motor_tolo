@@ -1466,52 +1466,27 @@ export class Game {
       this.scene.add(this.potholeBatch);
     }
     const ub = this.potholeBatch.userData;
-    const world = this._potWorld || (this._potWorld = new THREE.Matrix4());
-    const local = this._potLocal || (this._potLocal = new THREE.Matrix4());
-    const color = this._potColor || (this._potColor = new THREE.Color());
-    const quat = this._potQuat || (this._potQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)));
-    const pos = this._potPos || (this._potPos = new THREE.Vector3());
-    const scl = this._potScale || (this._potScale = new THREE.Vector3());
-    let np = 0, nr = 0;
-    const cap = ub.plane.instanceMatrix.count;
+    const mesh = ub.mesh;
+    const cap = mesh.instanceMatrix.count;
+    let np = 0;
     for (let i = 0; i < this.potholes.length; i++) {
       const p = this.potholes[i];
       if (!p.mesh || p.mesh.visible === false || !p.mesh.parent) continue;
+      if (np >= cap) break;
       p.mesh.updateMatrix();
-      world.copy(p.mesh.matrix);
-      // plano del bache (atlas superficial/hondo por instancia)
-      local.makeRotationX(-Math.PI / 2).setPosition(0, 0.034, 0);
-      local.premultiply(world);
-      if (np < cap) {
-        ub.plane.setMatrixAt(np, local);
-        ub.deepArr[np] = p.deep ? 1 : 0;
-        np++;
-      }
-      // aro con pulso y color por profundidad
-      const pulse = p.active === false ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 6.2 + p.distance * 0.03);
-      const rs = 1 + (pulse - 0.5) * 0.055;
-      pos.set(0, 0.044, 0);
-      scl.set(1.28 * rs, 1.52 * rs, 1);
-      local.compose(pos, quat, scl);
-      local.premultiply(world);
-      if (nr < cap) {
-        ub.ring.setMatrixAt(nr, local);
-        color.setHex(p.deep ? 0xff8a3d : 0xffd23f);
-        ub.ring.setColorAt(nr, color);
-        nr++;
-      }
+      mesh.setMatrixAt(np, p.mesh.matrix);
+      ub.deepArr[np] = p.deep ? 1 : 0;
+      ub.phaseArr[np] = p.active === false ? -999 : p.distance * 0.03;
+      np++;
     }
-    ub.plane.count = np;
-    ub.ring.count = nr;
+    mesh.count = np;
     if (np) {
-      ub.plane.instanceMatrix.needsUpdate = true;
+      mesh.instanceMatrix.needsUpdate = true;
       ub.deepAttr.needsUpdate = true;
+      ub.phaseAttr.needsUpdate = true;
     }
-    if (nr) {
-      ub.ring.instanceMatrix.needsUpdate = true;
-      if (ub.ring.instanceColor) ub.ring.instanceColor.needsUpdate = true;
-    }
-    ub.ring.userData.mat.opacity = 0.42 + 0.32 * (0.5 + 0.5 * Math.sin(this.time * 6.2));
+    ub.timeUniform.value = this.time;
+    ub.ringOpacityUniform.value = 0.42 + 0.32 * (0.5 + 0.5 * Math.sin(this.time * 6.2));
   }
 
   randomPotholeX() {
