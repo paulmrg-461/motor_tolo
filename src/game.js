@@ -197,6 +197,7 @@ export class Game {
     this._glowLocal = null;
     this._glowPos = null;
     this.potholeBatch = null;
+    this._potholeBatchDirty = true;
     this._potMat = null;
     this._potWorld = null;
     this._potLocal = null;
@@ -1457,6 +1458,7 @@ export class Game {
       if (p.mesh?.parent) p.mesh.parent.remove(p.mesh);
     }
     this.potholes = [];
+    this._potholeBatchDirty = true;
     this.syncPotholeBatch();
   }
 
@@ -1464,8 +1466,13 @@ export class Game {
     if (!this.potholeBatch) {
       this.potholeBatch = makePotholeBatch(12);
       this.scene.add(this.potholeBatch);
+      this._potholeBatchDirty = true;
     }
     const ub = this.potholeBatch.userData;
+    ub.timeUniform.value = this.time;
+    ub.ringOpacityUniform.value = 0.42 + 0.32 * (0.5 + 0.5 * Math.sin(this.time * 6.2));
+    if (!this._potholeBatchDirty) return;
+    this._potholeBatchDirty = false;
     const mesh = ub.mesh;
     const cap = mesh.instanceMatrix.count;
     let np = 0;
@@ -1485,8 +1492,6 @@ export class Game {
       ub.deepAttr.needsUpdate = true;
       ub.phaseAttr.needsUpdate = true;
     }
-    ub.timeUniform.value = this.time;
-    ub.ringOpacityUniform.value = 0.42 + 0.32 * (0.5 + 0.5 * Math.sin(this.time * 6.2));
   }
 
   randomPotholeX() {
@@ -1511,6 +1516,7 @@ export class Game {
       this.potholes.push({ x, distance: s, mesh, deep, radius: deep ? 0.94 : 0.8, active: true, _passedByPlayer: false, _hitPlayer: false });
       s += rand(190, 310);
     }
+    this._potholeBatchDirty = true;
     this.syncPotholeBatch();
   }
 
@@ -2118,10 +2124,12 @@ export class Game {
             p.mesh.rotation.y = roadYaw(route, ns) + rand(-0.25, 0.25);
             p._passedByPlayer = false;
             p._hitPlayer = false;
+            this._potholeBatchDirty = true;
           }
         } else if (p.distance < playerDist - 140) {
           p.active = false;
           p.mesh.visible = false;
+          this._potholeBatchDirty = true;
         }
       }
       if (!p.active) continue;
@@ -2335,6 +2343,7 @@ export class Game {
     for (const car of this.traffic) if (car.group) car.group.visible = !menu;
     if (this.trafficBatch) this.trafficBatch.root.visible = !menu;
     for (const p of this.potholes) if (p.mesh) p.mesh.visible = !menu;
+    this._potholeBatchDirty = true;
     if (this.potholes.length) this.syncPotholeBatch();
     for (const r of this.ramps) if (r.mesh) r.mesh.visible = !menu && r.active;
     for (const p of this.nitroPads) if (p.mesh) p.mesh.visible = !menu && p.active;
