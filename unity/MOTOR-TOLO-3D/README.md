@@ -150,6 +150,8 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   táctiles (35–100%); restablecer ajustes y borrar progreso con confirmación en
   dos toques. El modo rendimiento aplica `QualitySettings` (sin sombras, AA 0,
   shadow distance 0 y 2 luces por píxel) y se guarda en `MotorSave.performanceMode`.
+  El panel muestra además **diagnóstico en vivo** (`GPU`, RAM del sistema, memoria
+  GC, FPS y calidad/ahorro activos, actualizado a 2 Hz).
   El modo alto contraste reemplaza texturas/estilos por fondos negros, texto
   blanco y acentos primarios (`MotorUI.BuildTheme`, persistido en
   `MotorSave.highContrast`). Todo se guarda al instante en

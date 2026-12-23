@@ -38,6 +38,7 @@ namespace MotorTolo
         private int fpsFrames;
         private int fpsShown = -1;
         private string fpsText = "";
+        private string diagText = "";
         private static readonly int[] FpsLimits = { 30, 60, 120 };
         private static readonly string[] FpsLabels = { "30 FPS", "60 FPS", "120 FPS" };
         private static readonly string[] GraphicsQualityLabels = { "AUTO", "ALTO", "MEDIO", "BAJO" };
@@ -288,6 +289,16 @@ namespace MotorTolo
                 fpsFrames = 0;
                 fpsAccum = 0f;
                 if (v != fpsShown) { fpsShown = v; fpsText = v.ToString() + " FPS"; }
+                if (g.save != null)
+                {
+                    string gpu = SystemInfo.graphicsDeviceName;
+                    if (string.IsNullOrEmpty(gpu)) gpu = SystemInfo.graphicsDeviceType.ToString();
+                    if (gpu.Length > 34) gpu = gpu.Substring(0, 34);
+                    int memMb = (int)(System.GC.GetTotalMemory(false) / (1024L * 1024L));
+                    diagText = "GPU " + gpu + " · " + SystemInfo.systemMemorySize + " MB RAM · " + memMb + " MB MEM · " + fpsText +
+                        " · CALIDAD " + GraphicsQualityLabels[Mathf.Clamp(g.save.graphicsQuality, 0, 3)] +
+                        (g.save.batterySaver ? " · AHORRO" : "");
+                }
             }
             UpdateTouchInput(g);
             if (g.state == "race" || g.state == "countdown" || g.state == "finished")
@@ -1099,6 +1110,8 @@ namespace MotorTolo
                 L(new Rect(rowX, 888f, rowW, 26f), "FPS, efectos, rendimiento y controles tactiles se aplican al instante.", lSmall);
             }
 
+            if (!string.IsNullOrEmpty(diagText))
+                L(new Rect(rowX, 916f, rowW, 26f), diagText, lCyan);
             if (GUI.Button(new Rect(rowX, 780f, 460f, 62f), "CERRAR AJUSTES", bBtnGold))
             {
                 settingsOpen = false;
