@@ -188,6 +188,7 @@ export class Game {
     this._pickupBatchDirty = true;
     this._pickupDummy = null;
     this.rampBatch = null;
+    this._rampBatchDirty = true;
     this._rampDummy = null;
     this.racerShadowBatch = null;
     this._racerShadowDummy = null;
@@ -206,6 +207,7 @@ export class Game {
     this._potPos = null;
     this._potScale = null;
     this.nitroPadBatch = null;
+    this._nitroPadBatchDirty = true;
     this._padDummy = null;
     this.potholes = [];
     this.ramps = [];
@@ -1521,6 +1523,7 @@ export class Game {
   }
 
   clearRamps() {
+    this._rampBatchDirty = true;
     if (this.rampBatch) {
       if (this.rampBatch.parent) this.rampBatch.parent.remove(this.rampBatch);
       const ub = this.rampBatch.userData;
@@ -1545,13 +1548,17 @@ export class Game {
     const dummy = this._rampDummy || (this._rampDummy = new THREE.Object3D());
     let idx = 0, bi = 0;
     const maxDeck = deck.instanceMatrix.count, maxB = beacons.instanceMatrix.count;
+    const dirty = !!this._rampBatchDirty;
+    this._rampBatchDirty = false;
     for (let i = 0; i < this.ramps.length; i++) {
       const ramp = this.ramps[i];
       if (!ramp.mesh || !ramp.mesh.visible || !ramp.active || idx >= maxDeck) continue;
       ramp.mesh.updateMatrix();
       const m = ramp.mesh.matrix;
-      deck.setMatrixAt(idx, m);
-      sides.setMatrixAt(idx, m);
+      if (dirty) {
+        deck.setMatrixAt(idx, m);
+        sides.setMatrixAt(idx, m);
+      }
       for (let b = 0; b < 2 && bi < maxB; b++) {
         const pulse = 0.78 + 0.3 * Math.sin(this.time * 6 + b * 2.2 + ramp.distance * 0.01) + (ramp._pulse || 0) * 0.9;
         dummy.position.set(offsets[b * 3], offsets[b * 3 + 1], offsets[b * 3 + 2]);
@@ -1564,9 +1571,12 @@ export class Game {
       }
       idx++;
     }
-    deck.count = idx; sides.count = idx; beacons.count = bi;
-    deck.instanceMatrix.needsUpdate = true;
-    sides.instanceMatrix.needsUpdate = true;
+    if (dirty) {
+      deck.count = idx; sides.count = idx;
+      deck.instanceMatrix.needsUpdate = true;
+      sides.instanceMatrix.needsUpdate = true;
+    }
+    beacons.count = bi;
     beacons.instanceMatrix.needsUpdate = true;
   }
 
@@ -1599,6 +1609,7 @@ export class Game {
       if (ub.sides) { ub.sides.castShadow = true; ub.sides.receiveShadow = true; }
     }
     this.scene.add(this.rampBatch);
+    this._rampBatchDirty = true;
     this.syncRampBatch();
   }
 
@@ -1677,10 +1688,12 @@ export class Game {
             ramp.x = this.randomRampX();
             ramp.mesh.position.set(roadCenter(route, ns) + ramp.x, 0, -ns);
             ramp.mesh.rotation.y = roadYaw(route, ns);
+            this._rampBatchDirty = true;
           }
         } else if (ramp.distance < refs.back - 170) {
           ramp.active = false;
           ramp.mesh.visible = false;
+          this._rampBatchDirty = true;
         }
       }
       if (!racing) continue;
@@ -1717,6 +1730,7 @@ export class Game {
   }
 
   clearNitroPads() {
+    this._nitroPadBatchDirty = true;
     if (this.nitroPadBatch) {
       if (this.nitroPadBatch.parent) this.nitroPadBatch.parent.remove(this.nitroPadBatch);
       const ub = this.nitroPadBatch.userData;
@@ -1741,13 +1755,17 @@ export class Game {
     const dummy = this._padDummy || (this._padDummy = new THREE.Object3D());
     let idx = 0, bi = 0;
     const max = glow.instanceMatrix.count, maxB = beacons.instanceMatrix.count;
+    const dirty = !!this._nitroPadBatchDirty;
+    this._nitroPadBatchDirty = false;
     for (let i = 0; i < this.nitroPads.length; i++) {
       const pad = this.nitroPads[i];
       if (!pad.mesh || !pad.mesh.visible || !pad.active || idx >= max) continue;
       pad.mesh.updateMatrix();
       const m = pad.mesh.matrix;
-      glow.setMatrixAt(idx, m);
-      plate.setMatrixAt(idx, m);
+      if (dirty) {
+        glow.setMatrixAt(idx, m);
+        plate.setMatrixAt(idx, m);
+      }
       for (let b = 0; b < 4 && bi < maxB; b++) {
         const sc = 0.8 + 0.35 * Math.sin(this.time * 7 + b * 1.7 + pad.distance * 0.02);
         dummy.position.set(offsets[b * 3], offsets[b * 3 + 1], offsets[b * 3 + 2]);
@@ -1760,9 +1778,12 @@ export class Game {
       }
       idx++;
     }
-    glow.count = idx; plate.count = idx; beacons.count = bi;
-    glow.instanceMatrix.needsUpdate = true;
-    plate.instanceMatrix.needsUpdate = true;
+    if (dirty) {
+      glow.count = idx; plate.count = idx;
+      glow.instanceMatrix.needsUpdate = true;
+      plate.instanceMatrix.needsUpdate = true;
+    }
+    beacons.count = bi;
     beacons.instanceMatrix.needsUpdate = true;
   }
 
@@ -1790,6 +1811,7 @@ export class Game {
     }
     this.nitroPadBatch = makeNitroPadBatch(count);
     this.scene.add(this.nitroPadBatch);
+    this._nitroPadBatchDirty = true;
     this.syncNitroPadBatch();
   }
 
@@ -1797,6 +1819,7 @@ export class Game {
     if (!racer || racer.crashed || racer.finished || racer.dead) return;
     pad.active = false;
     pad.mesh.visible = false;
+    this._nitroPadBatchDirty = true;
     pad.respawnIn = 2.2;
     racer.boost = Math.min(100, (racer.boost || 0) + 34);
     racer.speed = Math.min((racer.speed || 0) + 4.5, (racer.baseMaxSpeed || 52) * 1.12);
@@ -1836,6 +1859,7 @@ export class Game {
             pad.mesh.rotation.y = roadYaw(route, ns);
             pad.active = true;
             pad.mesh.visible = true;
+            this._nitroPadBatchDirty = true;
           }
         }
         continue;
@@ -1848,10 +1872,12 @@ export class Game {
             pad.x = this.randomNitroPadX();
             pad.mesh.position.set(roadCenter(route, ns) + pad.x, 0, -ns);
             pad.mesh.rotation.y = roadYaw(route, ns);
+            this._nitroPadBatchDirty = true;
           }
         } else if (pad.distance < refs.back - 170) {
           pad.active = false;
           pad.mesh.visible = false;
+          this._nitroPadBatchDirty = true;
         }
       }
       if (!racing) continue;
@@ -2347,6 +2373,8 @@ export class Game {
     if (this.potholes.length) this.syncPotholeBatch();
     for (const r of this.ramps) if (r.mesh) r.mesh.visible = !menu && r.active;
     for (const p of this.nitroPads) if (p.mesh) p.mesh.visible = !menu && p.active;
+    this._rampBatchDirty = true;
+    this._nitroPadBatchDirty = true;
     if (this.rampBatch) { this.rampBatch.visible = !menu; this.syncRampBatch(); }
     if (this.nitroPadBatch) { this.nitroPadBatch.visible = !menu; this.syncNitroPadBatch(); }
     for (const line of this.coinLines) for (const c of line.coins) if (c.mesh) c.mesh.visible = !menu && c.active;

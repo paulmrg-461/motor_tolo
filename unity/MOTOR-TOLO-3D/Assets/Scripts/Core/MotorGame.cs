@@ -933,6 +933,20 @@ namespace MotorTolo
             audio.Play("ui");
         }
 
+        public void TestSound()
+        {
+            if (audio != null) { audio.Play("hit", 0.9f); audio.Play("coin", 0.7f); }
+        }
+
+        public void TestVoice()
+        {
+            if (voice != null)
+            {
+                voice.Say("Probando la voz del comentarista en español.", "Comentarista en español", 2.4f, false);
+                voice.Banner("VOZ DE PRUEBA", "Comentarista en español", 1.8f);
+            }
+        }
+
         public void ResetSettings()
         {
             save.muted = false;

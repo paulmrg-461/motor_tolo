@@ -145,7 +145,8 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   total y alto contraste (daltonismo); partículas/efectos, reducir movimiento,
   mostrar FPS, modo rendimiento (menos sombras/AA/luces), **calidad gráfica
   AUTO/ALTO/MEDIO/BAJO**, **ahorro de batería (30 FPS máx., sin sombras/AA,
-  pantalla despierta solo en uso)**, límite 30/60/120 FPS,
+  pantalla despierta solo en uso)**, botones **PROBAR SONIDO** / **PROBAR VOZ**,
+  límite 30/60/120 FPS,
   modo zurdo y tamaño de botones táctiles (75–135%) y opacidad de botones
   táctiles (35–100%); restablecer ajustes y borrar progreso con confirmación en
   dos toques. El modo rendimiento aplica `QualitySettings` (sin sombras, AA 0,

@@ -1050,6 +1050,8 @@ namespace MotorTolo
             if (settingsPage == 0)
             {
                 L(new Rect(rowX, 220f, 300f, 28f), "AUDIO", lCyan);
+                if (GUI.Button(new Rect(rowX + 640f, 214f, 160f, 32f), "PROBAR SONIDO", bBtnSmall)) g.TestSound();
+                if (GUI.Button(new Rect(rowX + 810f, 214f, 150f, 32f), "PROBAR VOZ", bBtnSmall)) g.TestVoice();
                 float d = SliderRow(new Rect(rowX, 252f, rowW, 44f), "MÚSICA", g.save.musicVolume, new Color(0.3f, 0.75f, 1f, 1f));
                 if (d != 0f) g.SetMusicVolume(Mathf.Clamp01(Mathf.Round((g.save.musicVolume + d) * 100f) / 100f));
                 d = SliderRow(new Rect(rowX, 304f, rowW, 44f), "EFECTOS", g.save.sfxVolume, new Color(0.6f, 1f, 0.35f, 1f));
