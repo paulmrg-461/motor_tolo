@@ -133,9 +133,9 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   `GUI.matrix`; estilos y texturas IMGUI cacheados.
 - **Panel de Récords** (`UI/MotorUI.cs` + `MotorSave.riderWins/routeBestTimes/podiums/winStreak/bestWinStreak`):
   botón `🏆 RÉCORDS` que abre el resumen de carrera y muestra las 8 mejores marcas
-  por ruta, las victorias de los 42 pilotos en dos columnas, los podios totales y
-  la racha actual/mejor racha de victorias; se actualiza al cerrar cada carrera y
-  se limpia con el progreso.
+  por ruta, las victorias de los 42 pilotos en dos columnas, los podios totales,
+  la racha actual/mejor racha de victorias y la **última carrera** (ruta, puesto
+  y tiempo); se actualiza al cerrar cada carrera y se limpia con el progreso.
 - **Selector rápido de piloto** (`UI/MotorUI.cs` + `MotorGame.SelectRider`): botón
   `👥 ELEGIR` en la ficha del garaje que abre una grilla con los 42 pilotos; un
   toque cambia el piloto, reconstruye moto/piloto y guarda la elección (bloqueado

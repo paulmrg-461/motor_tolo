@@ -77,12 +77,15 @@ namespace MotorTolo
         public float touchScale = 1f;
         public float touchOpacity = 1f;
         public bool leftHanded = false;
+        public string lastRaceRoute = "";
+        public int lastRacePlace = 0;
+        public float lastRaceTime = 0f;
         public int[] riderWins = new int[0];
         public float[] routeBestTimes = new float[0];
         public int podiums = 0;
         public int winStreak = 0;
         public int bestWinStreak = 0;
-        public int version = 8;
+        public int version = 9;
     }
 
     public static class MotorSettings
@@ -175,10 +178,11 @@ namespace MotorTolo
                         if (s.version < 6) s.touchOpacity = 1f;
                         if (s.version < 7) s.performanceMode = false;
                         if (s.version < 8) { s.graphicsQuality = 0; s.batterySaver = false; }
+                        if (s.version < 9) { s.lastRaceRoute = ""; s.lastRacePlace = 0; s.lastRaceTime = 0f; }
                         s.graphicsQuality = Mathf.Clamp(s.graphicsQuality, 0, 3);
                         if (s.touchOpacity <= 0.01f) s.touchOpacity = 1f;
                         s.touchOpacity = Mathf.Clamp(s.touchOpacity, 0.35f, 1f);
-                        s.version = 8;
+                        s.version = 9;
                         return s;
                     }
                 }

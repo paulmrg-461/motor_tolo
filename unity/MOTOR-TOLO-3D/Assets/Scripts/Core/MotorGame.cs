@@ -3879,6 +3879,9 @@ namespace MotorTolo
             save.challengeCoins += challengeCoins;
             save.coins += coinsEarned;
             save.xp += xpGained;
+            save.lastRacePlace = place;
+            save.lastRaceTime = raceTime;
+            save.lastRaceRoute = MotorData.Routes[Mathf.Clamp(save.route, 0, MotorData.Routes.Length - 1)].name;
             MotorSettings.Save(save);
 
             MotorRaceResult res = results;

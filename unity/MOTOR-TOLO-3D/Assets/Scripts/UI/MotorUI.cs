@@ -973,7 +973,10 @@ namespace MotorTolo
             L(new Rect(340f, 88f, 1240f, 66f), "🏆 RÉCORDS DEL BARRIO", lTitle);
             L(new Rect(340f, 152f, 1240f, 26f), "CARRERAS " + g.save.races + " · VICTORIAS " + g.save.wins + " · COPAS " + g.save.cups + " · K.O. " + g.save.kos + " · RETOS " + g.save.challengesDone + " · NÉMESIS " + g.save.nemesisWins, lGold);
             L(new Rect(340f, 182f, 1240f, 24f), "🏆 PODIOS " + g.save.podiums + " · 🔥 RACHA ACTUAL " + g.save.winStreak + " · MEJOR RACHA " + g.save.bestWinStreak, lGold);
-            L(new Rect(340f, 210f, 1240f, 24f), "MONEDAS " + g.save.coins + " 🪙 · XP " + g.save.xp + " · " + MotorSettings.RankName(g.save) + " NV " + MotorSettings.Level(g.save) + " · HUMANOS " + g.save.humans, lSmall);
+            string lastTxt = string.IsNullOrEmpty(g.save.lastRaceRoute)
+                ? "SIN CARRERAS AUN"
+                : g.save.lastRaceRoute + " · " + g.save.lastRacePlace + "° · " + MotorMath.FormatTime(g.save.lastRaceTime);
+            L(new Rect(340f, 210f, 1240f, 24f), "MONEDAS " + g.save.coins + " 🪙 · XP " + g.save.xp + " · " + MotorSettings.RankName(g.save) + " NV " + MotorSettings.Level(g.save) + " · HUMANOS " + g.save.humans + " · ÚLTIMA: " + lastTxt, lSmall);
 
             float colW = 590f;
             Box(new Rect(340f, 252f, colW, 634f), new Color(0.05f, 0.075f, 0.14f, 0.95f));

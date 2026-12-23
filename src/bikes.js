@@ -2076,14 +2076,50 @@ export function makeCoinMesh() {
   return m;
 }
 
-// Lote instanciado para todas las monedas de la ruta: un solo draw call.
+// Lote instanciado para todas las monedas de la ruta: 1 draw; giro/bob en el
+// vertex shader (matrices base solo se suben al reciclar/recoger/cambiar visibilidad).
+let _coinBatchMat = null;
+const _coinTimeUniform = { value: 0 };
 export function makeCoinBatch(capacity) {
   if (!_coinGeo) makeCoinMesh();
-  const batch = new THREE.InstancedMesh(_coinGeo, _coinMat, Math.max(1, capacity));
+  if (!_coinBatchMat) {
+    _coinBatchMat = _coinMat.clone();
+    _coinBatchMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uCoinTime = _coinTimeUniform;
+      shader.vertexShader = 'attribute float aCoinPhase;\nattribute float aCoinYOff;\nuniform float uCoinTime;\n' + shader.vertexShader
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+          {
+            float cang = uCoinTime * 3.2;
+            float cc = cos( cang ), ss = sin( cang );
+            objectNormal = vec3( cc * objectNormal.x + ss * objectNormal.z, objectNormal.y, -ss * objectNormal.x + cc * objectNormal.z );
+          }`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          {
+            float cang = uCoinTime * 3.2;
+            float cc = cos( cang ), ss = sin( cang );
+            transformed = vec3( cc * transformed.x + ss * transformed.z,
+              transformed.y + aCoinYOff + sin( uCoinTime * 3.0 + aCoinPhase ) * 0.1,
+              -ss * transformed.x + cc * transformed.z );
+          }`);
+    };
+    _coinBatchMat.customProgramCacheKey = () => 'toloCoinBatchSpin';
+  }
+  const cap = Math.max(1, capacity);
+  const geo = _coinGeo.clone();
+  const phaseArr = new Float32Array(cap);
+  const yOffArr = new Float32Array(cap);
+  const phaseAttr = new THREE.InstancedBufferAttribute(phaseArr, 1);
+  const yOffAttr = new THREE.InstancedBufferAttribute(yOffArr, 1);
+  phaseAttr.setUsage(THREE.DynamicDrawUsage);
+  yOffAttr.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('aCoinPhase', phaseAttr);
+  geo.setAttribute('aCoinYOff', yOffAttr);
+  const batch = new THREE.InstancedMesh(geo, _coinBatchMat, cap);
   batch.frustumCulled = false;
   batch.castShadow = true;
   batch.count = 0;
   batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  batch.userData = { phaseArr, yOffArr, phaseAttr, yOffAttr, timeUniform: _coinTimeUniform };
   return batch;
 }
 

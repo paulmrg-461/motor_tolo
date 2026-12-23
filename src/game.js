@@ -199,6 +199,7 @@ export class Game {
     this._glowPos = null;
     this.potholeBatch = null;
     this._potholeBatchDirty = true;
+    this._coinBatchDirty = true;
     this._potMat = null;
     this._potWorld = null;
     this._potLocal = null;
@@ -1895,6 +1896,7 @@ export class Game {
   }
 
   clearCoins() {
+    this._coinBatchDirty = true;
     if (this.coinBatch) {
       if (this.coinBatch.parent) this.coinBatch.parent.remove(this.coinBatch);
       this.coinBatch.dispose?.();
@@ -1911,26 +1913,36 @@ export class Game {
   syncCoinBatch() {
     const batch = this.coinBatch;
     if (!batch) return;
+    const ub = batch.userData;
+    if (ub?.timeUniform) ub.timeUniform.value = this.time;
+    if (!this._coinBatchDirty) return;
+    this._coinBatchDirty = false;
     const dummy = this._coinDummy || (this._coinDummy = new THREE.Object3D());
     let idx = 0;
     const max = batch.instanceMatrix.count;
     const lines = this.coinLines;
     for (let li = 0; li < lines.length; li++) {
-      const coins = lines[li].coins;
+      const line = lines[li];
+      const coins = line.coins;
       for (let ci = 0; ci < coins.length; ci++) {
         const c = coins[ci];
         if (!c.mesh || !c.mesh.visible || !c.active) continue;
         if (idx >= max) break;
-        dummy.position.copy(c.mesh.position);
-        dummy.rotation.copy(c.mesh.rotation);
+        dummy.position.set(c.mesh.position.x, 0, c.mesh.position.z);
+        dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         batch.setMatrixAt(idx, dummy.matrix);
+        if (ub) {
+          ub.phaseArr[idx] = c.k * 0.8 + line.distance;
+          ub.yOffArr[idx] = 0.78 + (line.pattern === 2 ? Math.sin(c.k * 0.8) * 0.22 : 0);
+        }
         idx++;
       }
     }
     batch.count = idx;
     batch.instanceMatrix.needsUpdate = true;
+    if (ub?.phaseAttr) { ub.phaseAttr.needsUpdate = true; ub.yOffAttr.needsUpdate = true; }
   }
 
   spawnCoins() {
@@ -1957,6 +1969,7 @@ export class Game {
     }
     this.coinBatch = makeCoinBatch(total);
     this.scene.add(this.coinBatch);
+    this._coinBatchDirty = true;
     const menu = this.state === 'menu';
     for (const line of this.coinLines) for (const c of line.coins) c.mesh.visible = !menu && c.active;
   }
@@ -1992,11 +2005,13 @@ export class Game {
         line.x = lanes[randInt(0, lanes.length - 1)];
         line.pattern = randInt(0, 2);
         for (let i = 0; i < line.coins.length; i++) { const c = line.coins[i]; c.active = true; c.mesh.visible = true; }
+        this._coinBatchDirty = true;
       }
       const nearLine = line.distance + line.count * 1.9 >= refs.back - 30 && line.distance <= refs.front + 540;
       if (!nearLine) {
         if (line._near !== false) {
           line._near = false;
+          this._coinBatchDirty = true;
           for (let i = 0; i < line.coins.length; i++) {
             const cc = line.coins[i];
             if (cc.active && cc.mesh.visible) cc.mesh.visible = false;
@@ -2006,6 +2021,7 @@ export class Game {
       }
       if (line._near !== true) {
         line._near = true;
+        this._coinBatchDirty = true;
         for (let i = 0; i < line.coins.length; i++) {
           const cc = line.coins[i];
           if (cc.active && !cc.mesh.visible) cc.mesh.visible = true;
@@ -2028,6 +2044,7 @@ export class Game {
             if (Math.abs(lr.distance - dist) < 1.35 && Math.abs(lr.x - x) < 1.4) {
               c.active = false;
               c.mesh.visible = false;
+              this._coinBatchDirty = true;
               this.collectCoin(lr, c);
               break;
             }
@@ -2378,6 +2395,7 @@ export class Game {
     if (this.rampBatch) { this.rampBatch.visible = !menu; this.syncRampBatch(); }
     if (this.nitroPadBatch) { this.nitroPadBatch.visible = !menu; this.syncNitroPadBatch(); }
     for (const line of this.coinLines) for (const c of line.coins) if (c.mesh) c.mesh.visible = !menu && c.active;
+    this._coinBatchDirty = true;
     if (this.coinBatch) { this.coinBatch.visible = !menu; this.syncCoinBatch(); }
     if (this.racerShadowBatch) this.syncRacerShadows();
   }
