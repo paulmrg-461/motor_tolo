@@ -143,7 +143,9 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
 - **Panel de Ajustes** (`UI/MotorUI.cs`, abierto desde el menú o la pausa, dos
   páginas): sliders de música, efectos y voz, subtítulos, auto-acelerar, silencio
   total y alto contraste (daltonismo); partículas/efectos, reducir movimiento,
-  mostrar FPS, modo rendimiento (menos sombras/AA/luces), límite 30/60/120 FPS,
+  mostrar FPS, modo rendimiento (menos sombras/AA/luces), **calidad gráfica
+  AUTO/ALTO/MEDIO/BAJO**, **ahorro de batería (30 FPS máx., sin sombras/AA,
+  pantalla despierta solo en uso)**, límite 30/60/120 FPS,
   modo zurdo y tamaño de botones táctiles (75–135%) y opacidad de botones
   táctiles (35–100%); restablecer ajustes y borrar progreso con confirmación en
   dos toques. El modo rendimiento aplica `QualitySettings` (sin sombras, AA 0,

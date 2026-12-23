@@ -788,14 +788,20 @@ namespace MotorTolo
                 voice.SetVolume(save.voiceVolume);
             }
             if (fx != null) fx.SetEnabled(save.particles);
-            Application.targetFrameRate = Mathf.Clamp(save.fpsLimit, 30, 120);
+            int gq = Mathf.Clamp(save.graphicsQuality, 0, 3);
+            bool low = save.performanceMode || save.batterySaver || gq == 3 ||
+                (gq == 0 && Application.isMobilePlatform);
+            bool medium = !low && (gq == 2 || (gq == 0 && Application.isMobilePlatform));
+            int cap = save.batterySaver ? Mathf.Min(30, save.fpsLimit) : save.fpsLimit;
+            Application.targetFrameRate = Mathf.Clamp(cap, 30, 120);
             if (mainRig != null) mainRig.shakeEnabled = !save.reducedMotion;
             for (int i = 0; i < extraRigs.Count; i++)
                 if (extraRigs[i] != null) extraRigs[i].shakeEnabled = !save.reducedMotion;
-            QualitySettings.shadows = save.performanceMode ? ShadowQuality.Disable : ShadowQuality.All;
-            QualitySettings.antiAliasing = save.performanceMode ? 0 : 2;
-            QualitySettings.shadowDistance = save.performanceMode ? 0f : 45f;
-            QualitySettings.pixelLightCount = save.performanceMode ? 2 : 4;
+            QualitySettings.shadows = low ? ShadowQuality.Disable : (medium ? ShadowQuality.HardOnly : ShadowQuality.All);
+            QualitySettings.antiAliasing = low ? 0 : (medium ? 0 : 2);
+            QualitySettings.shadowDistance = low ? 0f : (medium ? 24f : 45f);
+            QualitySettings.pixelLightCount = low ? 2 : (medium ? 3 : 4);
+            Screen.sleepTimeout = save.batterySaver ? SleepTimeout.SystemSetting : SleepTimeout.NeverSleep;
         }
 
         public void SetMusicVolume(float v)
@@ -901,6 +907,23 @@ namespace MotorTolo
             ShowToast(save.performanceMode ? "Modo rendimiento activado" : "Modo rendimiento desactivado", "info");
         }
 
+        public void CycleGraphicsQuality()
+        {
+            save.graphicsQuality = (Mathf.Clamp(save.graphicsQuality, 0, 3) + 1) % 4;
+            MotorSettings.Save(save);
+            ApplySettings();
+            audio.Play("ui");
+        }
+
+        public void ToggleBatterySaver()
+        {
+            save.batterySaver = !save.batterySaver;
+            MotorSettings.Save(save);
+            ApplySettings();
+            audio.Play("ui");
+            ShowToast(save.batterySaver ? "Ahorro de bateria: 30 FPS" : "Ahorro de bateria desactivado", "info");
+        }
+
         public void SetFpsLimit(int fps)
         {
             if (fps != 30 && fps != 60 && fps != 120) fps = 120;
@@ -922,6 +945,8 @@ namespace MotorTolo
             save.reducedMotion = false;
             save.highContrast = false;
             save.performanceMode = false;
+            save.graphicsQuality = 0;
+            save.batterySaver = false;
             save.showFps = false;
             save.fpsLimit = 120;
             save.touchScale = 1f;
