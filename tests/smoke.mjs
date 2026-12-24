@@ -2883,6 +2883,40 @@ const hq = await pHq.evaluate(() => {
   };
 });
 check('calidad alta: bloom, reflejos de entorno, sombras 2048, MSAA, asfalto con relieve y pintura física', hq.low === false && hq.composer && hq.bloom && hq.passes >= 3 && hq.shadows && hq.env && hq.envInt > 0.4 && hq.sunShadow && hq.roadRecv && hq.racerShadows === 6 && hq.shadowSize >= 2048 && hq.normalMap && hq.roughnessMap && hq.railMap && hq.samples >= 4, JSON.stringify(hq));
+const realismTest = await pHq.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.crashT = 0; r.slowTimer = 0; r.stunTimer = 0;
+  };
+  revive(pl);
+  pl.distance = 700; pl.x = 0; pl.speed = 30; pl.steer = 0; pl.boost = 80; pl.boosting = false;
+  pl.airborne = false; pl.airY = 0; pl.airVy = 0;
+  pl.lateralVel = 0; pl.longAccel = 0; pl.susp = 0; pl.suspVel = 0; pl.pitch = 0;
+  g.state = 'race';
+  for (const c of g.traffic) { c.active = false; }
+  const ctrl = (steer, extra = {}) => ({ accel: true, brake: false, steer, boost: false, punchLeft: false, punchRight: false, horn: false, ...extra });
+  g.integrateRacer(pl, ctrl(1), 0.12);
+  const during = { x: pl.x, lat: pl.lateralVel };
+  g.integrateRacer(pl, ctrl(0), 0.12);
+  const after = { x: pl.x, lat: pl.lateralVel };
+  // un toque corto de dirección sigue deslizando un poco al soltar
+  const inertia = during.x > 0.12 && during.lat > 0.6 && after.x > during.x + 0.05 && after.lat > 0.15;
+  // frenada fuerte: la horquilla se hunde según la desaceleración real
+  pl.x = 0; pl.speed = 40; pl.steer = 0; pl.lateralVel = 0; pl.longAccel = 0; pl.pitch = 0;
+  g.integrateRacer(pl, ctrl(0, { accel: false, brake: true }), 0.3);
+  const brakePitch = pl.pitch;
+  const brakeAccel = pl.longAccel;
+  // suspensión: golpe de aterrizaje comprime y empieza a rebotar
+  pl.speed = 20; pl.susp = 0; pl.suspVel = -3; pl.pitch = 0; pl.longAccel = 0;
+  g.integrateRacer(pl, ctrl(0), 0.07);
+  const susp = { y: pl.susp, vel: pl.suspVel };
+  // el resorte vuelve cerca de su posición de reposo con el tiempo
+  g.integrateRacer(pl, ctrl(0), 0.34);
+  const settled = Math.abs(pl.susp) < 0.02;
+  return { inertia, during, after, brakePitch, brakeAccel, susp, settled };
+});
+check('movimiento realista 2: inercia lateral al soltar el manillar, transferencia de peso al frenar y suspensión con rebote', realismTest.inertia && realismTest.brakePitch < -0.03 && realismTest.brakeAccel < -10 && realismTest.susp.y < -0.02 && realismTest.susp.vel > -3 && realismTest.settled, JSON.stringify({ during: realismTest.during, after: realismTest.after, brakePitch: +realismTest.brakePitch.toFixed(3), brakeAccel: +realismTest.brakeAccel.toFixed(1), susp: realismTest.susp }));
 await pHq.close();
 
 // 13) Sin errores de consola/página

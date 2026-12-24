@@ -813,6 +813,7 @@ export class Game {
       riderMount, nameTag,
       x: grid.x, distance: grid.d ?? 0, speed: 0,
       steer: 0, lean: 0, bob: rand(0, 6),
+      lateralVel: 0, longAccel: 0, susp: 0, suspVel: 0,
       maxHp, hp: maxHp, shield: 0,
       baseMaxSpeed: baseMax,
       power: size.power * body.power * (1 + weaponLv * 0.07) * (styleId === 'brawler' ? 1.12 : 1),
@@ -1642,6 +1643,7 @@ export class Game {
     const trick = !!r.trickDone;
     r.airY = 0; r.airVy = 0; r.airTime = 0; r.airborne = false; r.airMax = 0;
     r.trickProgress = 0; r.trickDone = false;
+    r.suspVel = (r.suspVel || 0) - (2.4 + Math.min(3.2, height * 1.35));
     const px = roadCenter(this.route, r.distance) + r.x;
     if (r.isLocal) {
       const bonus = Math.min(r.styleId === 'acrobat' ? 30 : 22, Math.round((10 + height * 4) * (r.landBonusMul || 1)));
@@ -2211,7 +2213,9 @@ export class Game {
       else this.crashRacer(r, null, { heavy: false, charge: 0, lethal: false, pothole: true });
     } else {
       r.speed *= p.deep ? 0.45 : 0.62;
+      r.suspVel = (r.suspVel || 0) - (p.deep ? 4.1 : 2.7);
       r.steer = clamp((r.steer || 0) + rand(-0.24, 0.24), -1, 1);
+      r.lateralVel = (r.lateralVel || 0) + r.steer * (p.deep ? 2.4 : 1.7);
       if (r.isPlayer) {
         this.cameraShake = Math.max(this.cameraShake, p.deep ? 0.75 : 0.55);
         this.ui?.hurtFlash?.();
@@ -2444,6 +2448,7 @@ export class Game {
   resetHitReaction(r) {
     if (!r) return;
     r.lean = 0; r.pitch = 0; r.steer = 0;
+    r.lateralVel = 0; r.longAccel = 0; r.susp = 0; r.suspVel = 0;
     r.hitReact = 0; r.hitPower = 0; r.hitSide = 1; r.hitStun = 0; r.knockX = 0;
     r.hitRoll = 0; r.hitRollVel = 0; r.hitYaw = 0; r.hitYawVel = 0;
     r.hitPitch = 0; r.hitPitchVel = 0;
@@ -3244,6 +3249,7 @@ export class Game {
       r.boost = Math.min(100, r.boost + regen * dt);
     }
 
+    const speedBefore = r.speed;
     if (r.airborne) {
       // en el aire no hay tracción: mantenemos la inercia del salto
       if (r.speed > maxSpeed) r.speed -= 8 * dt;
@@ -3260,22 +3266,41 @@ export class Game {
     if (!r.airborne && !r.boosting && r.speed > capSpeed) r.speed -= 16 * dt;
     r.speed = clamp(r.speed, 0, maxSpeed);
 
-    // manejo lateral con inercia y cabeceo de suspensión
+    // transferencia de peso: el cabeceo sale de la aceleración real (hundida
+    // al frenar, agachada al acelerar), no de la simple tecla apretada.
+    const accelNow = clamp((r.speed - speedBefore) / Math.max(dt, 0.001), -42, 32);
+    r.longAccel = damp(r.longAccel || 0, accelNow, 6, dt);
+    const pitchTarget = r.airborne ? 0 : clamp((r.longAccel || 0) * 0.0032, -0.115, 0.072) + (r.boosting ? 0.012 : 0);
+    r.pitch = damp(r.pitch, pitchTarget, 8, dt);
+
+    // manejo lateral con inercia real: la moto primero carga el apoyo hacia
+    // el lado que dobla y después desliza hasta enderezarse; el agarre baja
+    // con la velocidad y en derrape, y en el aire casi no hay corrección.
     const targetSteer = clamp(c.steer || 0, -1, 1) * (stunned ? 0.25 : reeling ? 0.42 : 1);
     r.steer = damp(r.steer, targetSteer, 8.5, dt);
-    r.x += r.steer * (3.45 + r.speed * 0.082) * (drifting ? 1.55 : 1) * (r.airborne ? (r.airSteerMul ?? 0.35) : 1) * (r.steerMul || 1) * dt;
-    if (c.brake) r.pitch = damp(r.pitch, drifting ? -0.045 : -0.085, 8, dt);
-    else if (c.accel) r.pitch = damp(r.pitch, r.boosting ? 0.058 : 0.024, 6, dt);
-    else r.pitch = damp(r.pitch, 0, 4.5, dt);
+    const lateralTarget = r.steer * (3.45 + r.speed * 0.082) * (drifting ? 1.55 : 1) * (r.airborne ? (r.airSteerMul ?? 0.35) : 1) * (r.steerMul || 1);
+    const gripRate = r.airborne ? 2.3 : (drifting ? 4.6 : clamp(9.6 - r.speed * 0.045, 6.8, 9.6));
+    r.lateralVel = damp(r.lateralVel || 0, lateralTarget, gripRate, dt);
+    r.x += r.lateralVel * dt;
+
+    // suspensión: resorte amortiguado que absorbe aterrizajes, baches y golpes.
+    const suspSteps = Math.max(1, Math.ceil(dt / 0.016));
+    const sh = dt / suspSteps;
+    for (let si = 0; si < suspSteps; si++) {
+      r.suspVel = (r.suspVel || 0) + (-95 * (r.susp || 0) - 12.5 * (r.suspVel || 0)) * sh;
+      r.susp = clamp((r.susp || 0) + r.suspVel * sh, -0.24, 0.16);
+    }
     const limit = route.roadHalf - 0.78;
     if (Math.abs(r.x) > limit) {
       const side = Math.sign(r.x);
       r.x = clamp(r.x, -limit, limit);
+      if ((r.lateralVel || 0) * side > 0) r.lateralVel *= -0.24;
       if (r.speed > 8) {
         const px = roadCenter(route, r.distance) + r.x + side * 0.5;
         if (chance(0.55)) this.fx.guardrail(fxPos(px, 0.5, -r.distance), side);
         if (chance(0.2)) this.audio.skid();
         r.speed *= 0.986;
+        r.suspVel = (r.suspVel || 0) - 0.85;
         if (r.isLocal) this.cameraShake = Math.max(this.cameraShake, 0.16);
       }
     }
@@ -3338,16 +3363,17 @@ export class Game {
     const jitterRot = flashK > 0 ? Math.sin((this.time + r.id) * 118) * 0.03 * flashK : 0;
     r.group.position.set(cx + r.x + jitterX, 0.02 + vib + (r.airY || 0), -r.distance);
     const trickSpin = r.airborne ? (r.trickProgress || 0) * Math.PI * 2 : 0;
-    r.group.rotation.y = yaw - r.steer * 0.12 + trickSpin + (r.hitYaw || 0) * 0.34 + jitterRot;
+    const slideN = clamp((r.lateralVel || 0) / Math.max(3.2, 3.45 + r.speed * 0.082), -1.4, 1.4);
+    r.group.rotation.y = yaw - r.steer * 0.12 - (r.drifting ? slideN * 0.05 : 0) + trickSpin + (r.hitYaw || 0) * 0.34 + jitterRot;
     const b = r.bike;
-    const targetLean = -r.steer * (0.30 + speedRatio * 0.38) - (r.drifting ? r.steer * 0.24 : 0) +
+    const targetLean = -(r.steer * 0.72 + slideN * 0.28) * (0.30 + speedRatio * 0.38) - (r.drifting ? slideN * 0.2 : 0) +
       Math.sin(r.bob * 1.3) * 0.012 * speedRatio + (r.hitRoll || 0) * 0.9;
     b.lean.rotation.z = damp(b.lean.rotation.z, targetLean, 8.2, dt);
     // caballito con nitro + cabeceo por aceleración/frenada + golpe en suspensión
     const wheelie = (r.boosting && r.speed > 18) ? 0.17 : 0;
     const airPitch = r.airborne ? clamp((r.airVy || 0) * 0.03, -0.14, 0.22) : 0;
     b.lean.rotation.x = damp(b.lean.rotation.x, wheelie + (r.pitch || 0) + airPitch + (r.hitPitch || 0) * 0.95, 8, dt);
-    b.lean.position.y = damp(b.lean.position.y, (wheelie > 0 ? 0.065 : 0) + (r.pitch || 0) * 0.2 + Math.max(0, r.riderLift || 0) * 0.03, 6, dt);
+    b.lean.position.y = damp(b.lean.position.y, (wheelie > 0 ? 0.065 : 0) + (r.pitch || 0) * 0.2 + Math.max(0, r.riderLift || 0) * 0.03 + (r.susp || 0) * 0.42, 9, dt);
     if (b.headGlow) b.headGlow.material.opacity = 0.78 + Math.sin(this.time * 9 + r.id) * 0.06;
     if (b.tailGlow) b.tailGlow.material.opacity = 0.65 + (r.boosting ? 0.3 : 0);
     if (b.underglow && b.underglow.visible) {
@@ -3385,8 +3411,8 @@ export class Game {
       const home = rm.userData.homePos || ZERO_POS;
       const chargeWind = r.attackCharging ? (r.chargeSide || 1) * 0.22 * (0.28 + 0.72 * (r.attackCharge || 0)) : 0;
       const atkTwist = r.attackAnim > 0 ? -(r.attackSide || 1) * 0.16 * atkAmt : 0;
-      rm.rotation.z = damp(rm.rotation.z, -r.steer * 0.17 * speedRatio + chargeWind + (r.riderRoll || 0), 11, dt);
-      rm.rotation.x = damp(rm.rotation.x, (r.boosting ? 0.05 : 0) + (r.riderPitch || 0), 9, dt);
+      rm.rotation.z = damp(rm.rotation.z, (-r.steer * 0.17 - slideN * 0.05) * speedRatio + chargeWind + (r.riderRoll || 0), 11, dt);
+      rm.rotation.x = damp(rm.rotation.x, (r.boosting ? 0.05 : 0) + (r.riderPitch || 0) - clamp((r.longAccel || 0) * 0.0012, -0.022, 0.035), 9, dt);
       rm.rotation.y = damp(rm.rotation.y, atkTwist + (r.riderTwist || 0), 11, dt);
       rm.position.x = damp(rm.position.x, (home.x || 0) + (r.riderRoll || 0) * 0.14, 10, dt);
       rm.position.y = damp(rm.position.y, (home.y || 0) + Math.max(0, r.riderLift || 0) * 0.14, 12, dt);

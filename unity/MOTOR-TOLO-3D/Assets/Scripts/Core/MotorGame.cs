@@ -2065,6 +2065,9 @@ namespace MotorTolo
                     if (Mathf.Abs(r.distance - p.distance) > 1.35f || Mathf.Abs(r.x - p.x) > p.radius + 0.35f) continue;
                     r.potholeCd = 1.3f;
                     r.speed *= p.deep ? 0.46f : 0.66f;
+                    r.suspVel -= p.deep ? 4.1f : 2.7f;
+                    r.steer = Mathf.Clamp(r.steer + Random.Range(-0.24f, 0.24f), -1f, 1f);
+                    r.lateralVel += r.steer * (p.deep ? 2.4f : 1.7f);
                     if (r.isPlayer)
                     {
                         p.hitByPlayer = true;
@@ -2109,6 +2112,7 @@ namespace MotorTolo
             r.airMax = 0f;
             r.trickProgress = 0f;
             r.trickDone = false;
+            r.suspVel -= 2.4f + Mathf.Min(3.2f, height * 1.35f);
             if (r.isLocal)
             {
                 int bonus = Mathf.Min(r.styleId == "acrobat" ? 30 : 22, Mathf.RoundToInt((10f + height * 4f) * (r.styleId == "acrobat" ? 1.25f : 1f)));
@@ -2789,6 +2793,7 @@ namespace MotorTolo
             }
             maxSpeed = capSpeed * (r.boosting ? r.boostMul : 1f);
 
+            float speedBefore = r.speed;
             if (r.airborne)
             {
                 if (r.speed > maxSpeed) r.speed -= 8f * dt;
@@ -2813,20 +2818,39 @@ namespace MotorTolo
             if (!r.airborne && !r.boosting && r.speed > capSpeed) r.speed -= 16f * dt;
             r.speed = Mathf.Clamp(r.speed, 0f, Mathf.Max(maxSpeed, 10f));
 
+            // transferencia de peso real: cabeceo derivado de la aceleracion
+            float accelNow = Mathf.Clamp((r.speed - speedBefore) / Mathf.Max(dt, 0.001f), -42f, 32f);
+            r.longAccel = MotorMath.Damp(r.longAccel, accelNow, 6f, dt);
+            float pitchTarget = r.airborne ? 0f : Mathf.Clamp(r.longAccel * 0.0032f, -0.115f, 0.072f) + (r.boosting ? 0.012f : 0f);
+            r.pitch = MotorMath.Damp(r.pitch, pitchTarget, 8f, dt);
+
+            // manejo lateral con inercia: carga apoyo, desliza y se endereza
             float targetSteer = Mathf.Clamp(c.steer, -1f, 1f) * (stunned ? 0.25f : (reeling ? 0.42f : 1f));
             r.steer = MotorMath.Damp(r.steer, targetSteer, 8.5f, dt);
-            r.x += r.steer * (3.45f + r.speed * 0.082f) * (drifting ? 1.55f : 1f) * (r.airborne ? r.airSteerMul : 1f) * r.steerMul * dt;
-            if (c.brake > 0.1f) r.pitch = MotorMath.Damp(r.pitch, drifting ? -0.045f : -0.085f, 8f, dt);
-            else if (c.throttle > 0.1f) r.pitch = MotorMath.Damp(r.pitch, r.boosting ? 0.058f : 0.024f, 6f, dt);
-            else r.pitch = MotorMath.Damp(r.pitch, 0f, 4.5f, dt);
+            float lateralTarget = r.steer * (3.45f + r.speed * 0.082f) * (drifting ? 1.55f : 1f) * (r.airborne ? r.airSteerMul : 1f) * r.steerMul;
+            float gripRate = r.airborne ? 2.3f : (drifting ? 4.6f : Mathf.Clamp(9.6f - r.speed * 0.045f, 6.8f, 9.6f));
+            r.lateralVel = MotorMath.Damp(r.lateralVel, lateralTarget, gripRate, dt);
+            r.x += r.lateralVel * dt;
+
+            // suspension: resorte amortiguado para aterrizajes, baches y golpes
+            int suspSteps = Mathf.Max(1, Mathf.CeilToInt(dt / 0.016f));
+            float sh = dt / suspSteps;
+            for (int si = 0; si < suspSteps; si++)
+            {
+                r.suspVel += (-95f * r.susp - 12.5f * r.suspVel) * sh;
+                r.susp = Mathf.Clamp(r.susp + r.suspVel * sh, -0.24f, 0.16f);
+            }
 
             float limit = Route.roadHalf - 0.78f;
             if (Mathf.Abs(r.x) > limit)
             {
+                float side = Mathf.Sign(r.x);
                 r.x = Mathf.Clamp(r.x, -limit, limit);
+                if (r.lateralVel * side > 0f) r.lateralVel *= -0.24f;
                 if (r.speed > 8f)
                 {
                     r.speed *= 0.986f;
+                    r.suspVel -= 0.85f;
                     if (r.isLocal) AddCameraTrauma(0.1f);
                 }
             }
@@ -4089,20 +4113,21 @@ namespace MotorTolo
             }
             r.visual.root.position = new Vector3(cx + r.x + jitterX, 0.02f + vib + r.airY, -r.distance);
             float trickSpin = r.airborne ? r.trickProgress * 360f : 0f;
-            r.visual.root.rotation = Quaternion.Euler(0f, yaw + 180f - r.steer * 7f + trickSpin + r.hitYaw * 0.34f * Mathf.Rad2Deg + jitterRot, 0f);
+            float slideN = Mathf.Clamp(r.lateralVel / Mathf.Max(3.2f, 3.45f + r.speed * 0.082f), -1.4f, 1.4f);
+            r.visual.root.rotation = Quaternion.Euler(0f, yaw + 180f - r.steer * 7f - (r.drifting ? slideN * 2.9f : 0f) + trickSpin + r.hitYaw * 0.34f * Mathf.Rad2Deg + jitterRot, 0f);
 
             if (r.visual.model != null)
             {
-                float targetLean = -r.steer * (0.30f + speedRatio * 0.38f) - (r.drifting ? r.steer * 0.24f : 0f)
+                float targetLean = -(r.steer * 0.72f + slideN * 0.28f) * (0.30f + speedRatio * 0.38f) - (r.drifting ? slideN * 0.2f : 0f)
                     + Mathf.Sin(r.bob * 1.3f) * 0.012f * speedRatio + r.hitRoll * 0.9f;
                 r.lean = MotorMath.Damp(r.lean, targetLean, 8.2f, dt);
                 float wheelie = (r.boosting && r.speed > 18f) ? 0.17f : 0f;
                 float airPitch = r.airborne ? Mathf.Clamp(r.airVy * 0.03f, -0.14f, 0.22f) : 0f;
-                r.pitch = MotorMath.Damp(r.pitch, wheelie + airPitch, 8f, dt);
+                r.pitchVis = MotorMath.Damp(r.pitchVis, wheelie + r.pitch + airPitch, 8f, dt);
                 Vector3 mlp = r.visual.model.localPosition;
-                mlp.y = (wheelie > 0f ? 0.065f : 0f) + r.pitch * 0.2f + Mathf.Max(0f, r.riderLift) * 0.03f + vib;
+                mlp.y = (wheelie > 0f ? 0.065f : 0f) + r.pitch * 0.2f + Mathf.Max(0f, r.riderLift) * 0.03f + r.susp * 0.42f + vib;
                 r.visual.model.localPosition = mlp;
-                r.visual.model.localRotation = Quaternion.Euler(r.pitch * Mathf.Rad2Deg, 0f, r.lean * Mathf.Rad2Deg);
+                r.visual.model.localRotation = Quaternion.Euler(r.pitchVis * Mathf.Rad2Deg, 0f, r.lean * Mathf.Rad2Deg);
             }
             float spin = r.speed * dt / 0.34f * Mathf.Rad2Deg;
             if (r.visual.frontWheel != null) r.visual.frontWheel.Rotate(0f, spin, 0f, Space.Self);
@@ -4112,9 +4137,9 @@ namespace MotorTolo
             {
                 float swing = r.attackAnim > 0f ? Mathf.Sin((1f - r.attackAnim / 0.34f) * Mathf.PI) : 0f;
                 r.visual.riderRoot.localRotation = Quaternion.Euler(
-                    Mathf.Sin(r.bob * 0.9f) * 2f * speedRatio + r.riderPitch * Mathf.Rad2Deg * 0.35f,
+                    Mathf.Sin(r.bob * 0.9f) * 2f * speedRatio + r.riderPitch * Mathf.Rad2Deg * 0.35f - Mathf.Clamp(r.longAccel * 0.0012f, -0.022f, 0.035f) * Mathf.Rad2Deg,
                     -r.attackSide * swing * 32f + r.riderTwist * Mathf.Rad2Deg * 0.35f,
-                    -r.steer * 10f * speedRatio + r.riderRoll * Mathf.Rad2Deg * 0.5f);
+                    (-r.steer * 10f - slideN * 2.9f) * speedRatio + r.riderRoll * Mathf.Rad2Deg * 0.5f);
                 Vector3 rlp = r.visual.riderRoot.localPosition;
                 rlp.y = Mathf.Max(0f, r.riderLift) * 0.14f;
                 r.visual.riderRoot.localPosition = rlp;

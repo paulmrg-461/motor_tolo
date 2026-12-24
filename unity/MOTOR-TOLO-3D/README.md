@@ -86,6 +86,11 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   física de salto y truco aéreo de 360°, placas de nitro, monedas de ruta, largada
   perfecta, combos/FURIA, escudo del casco, 22 objetos con efectos (área, curación,
   ralentizar, aturdir, empuje), K.O. con muerte permanente y reaparición tras caída.
+  La física de moto suma **inercia lateral** (carga apoyo, desliza y se endereza),
+  **transferencia de peso** por aceleración real (hundida al frenar, agachada al
+  acelerar), **suspensión de resorte amortiguado** con rebote en aterrizajes,
+  baches y baranda, inclinación del piloto acompañando la curva y reflejo de
+  suspensión en el modelo y el piloto.
 - **IA** (`Gameplay/MotorAI` dentro de `MotorGame.cs`): los rivales aceleran, usan
   nitro, cambian de carril para buscar objetos, esquivan tráfico/baches/rivales y
   atacan a izquierda o derecha; rubber-band suave y dificultad por velocidad/agresión.

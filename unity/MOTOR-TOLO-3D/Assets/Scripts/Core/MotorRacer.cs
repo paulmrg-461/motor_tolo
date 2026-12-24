@@ -26,6 +26,11 @@ namespace MotorTolo
         public float steer;
         public float lean;
         public float pitch;
+        public float pitchVis;
+        public float lateralVel;
+        public float longAccel;
+        public float susp;
+        public float suspVel;
         public float bob;
 
         // Combate / salud
@@ -172,6 +177,11 @@ namespace MotorTolo
         {
             hitFlash = 0f;
             hitStun = 0f;
+            lateralVel = 0f;
+            longAccel = 0f;
+            susp = 0f;
+            suspVel = 0f;
+            pitchVis = 0f;
             hitRoll = 0f;
             hitRollVel = 0f;
             hitYaw = 0f;
