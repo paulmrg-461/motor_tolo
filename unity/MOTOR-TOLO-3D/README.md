@@ -72,7 +72,7 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
 - **Datos** (`Assets/Scripts/Core/MotorData.cs`): generado desde `src/const.js` por
   `tools/export_motor_unity_data.mjs`; **42 pilotos** con equipo, tamaño, complexión,
   colores, peinado y moto; **8 rutas** colombianas con longitud, curvas, tráfico,
-  clima, paisaje, paleta y niebla; **21 objetos/armas** con daño, alcance, recarga,
+  clima, paisaje, paleta y niebla; **22 objetos/armas** con daño, alcance, recarga,
   usos, empuje, ralentización, aturdimiento, curación y escudo; estilos de piloto,
   neones, mejoras, dificultades, patrocinadores y frases de pedo.
 - **Núcleo** (`Core/MotorGame.cs`): estados menú / cuenta regresiva / carrera /
@@ -84,7 +84,7 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   bonus de nitro, nitro con drenaje/recarga y estilos, caballito, choques contra
   la baranda, tráfico en ambos sentidos, baches superficiales/hondos, rampas con
   física de salto y truco aéreo de 360°, placas de nitro, monedas de ruta, largada
-  perfecta, combos/FURIA, escudo del casco, 21 objetos con efectos (área, curación,
+  perfecta, combos/FURIA, escudo del casco, 22 objetos con efectos (área, curación,
   ralentizar, aturdir, empuje), K.O. con muerte permanente y reaparición tras caída.
 - **IA** (`Gameplay/MotorAI` dentro de `MotorGame.cs`): los rivales aceleran, usan
   nitro, cambian de carril para buscar objetos, esquivan tráfico/baches/rivales y
@@ -227,7 +227,7 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   árboles, río, montañas, lluvia/neón y etiquetas 3D; cámara orbital (girar/zoom)
   y modo caminata en primera persona (WASD/Q-E/Shift), selección de ruta y botón
   CORRER ACÁ renderizado con RenderTexture + IMGUI.
-- **Pilotos y garaje**: 42 pilotos, 8 rutas, 21 objetos, 4 estilos, 7 neones,
+- **Pilotos y garaje**: 42 pilotos, 8 rutas, 22 objetos, 4 estilos, 7 neones,
   5 motos con stats, taller de 4 mejoras, monedas/XP/rango.
 - **Multijugador LAN/WiFi** (`Core/MotorNet.cs` + panel `📡 EN RED` del menú):
   hasta 4 jugadores (anfitrión + 3 invitados) por UDP puerto 45873. El anfitrión

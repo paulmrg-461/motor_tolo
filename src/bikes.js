@@ -829,6 +829,29 @@ export function makeWeaponModel(type) {
       g.rotation.z = 0.2;
       break;
     }
+    case 'cruceta': {
+      const steel = mat(0xb8c2d0, { roughness: 0.28, metalness: 0.88 });
+      const steelDark = mat(0x4d5663, { roughness: 0.4, metalness: 0.78 });
+      g.add(mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.14, 14), steelDark, 0, 0.46, 0));
+      const vbar = mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.82, 10), steel, 0, 0.46, 0);
+      g.add(vbar);
+      const hbar = mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.82, 10), steel, 0, 0.46, 0);
+      hbar.rotation.z = Math.PI / 2;
+      g.add(hbar);
+      const ends = [[0, 0.9, 0], [0, 0.02, 0], [0.44, 0.46, 0], [-0.44, 0.46, 0]];
+      for (const [ex, ey] of ends) {
+        const socket = mesh(new THREE.CylinderGeometry(0.068, 0.074, 0.12, 12), steelDark, ex, ey, 0);
+        if (ex !== 0) socket.rotation.z = Math.PI / 2;
+        g.add(socket);
+        const hole = mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.14, 8), mat(0x171b22, { roughness: 0.55, metalness: 0.5 }), ex, ey, 0);
+        if (ex !== 0) hole.rotation.z = Math.PI / 2;
+        g.add(hole);
+      }
+      const hub = mesh(new THREE.TorusGeometry(0.095, 0.018, 6, 16), accent, 0, 0.46, 0);
+      g.add(hub);
+      g.rotation.z = 0.22;
+      break;
+    }
     default: {
       const glove = mesh(new THREE.SphereGeometry(0.14, 10, 8), mat(0xd9534f, { roughness: 0.8 }), 0, 0.4, 0);
       g.add(glove);

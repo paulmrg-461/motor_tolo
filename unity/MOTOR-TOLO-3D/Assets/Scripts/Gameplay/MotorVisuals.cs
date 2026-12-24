@@ -151,6 +151,7 @@ namespace MotorTolo
                 case "globo": return 0x38bdf8;
                 case "bomba": return 0x9ca3af;
                 case "platano": return 0xffe14a;
+                case "cruceta": return 0xb8c2d0;
             }
             return 0xffd23f;
         }
@@ -303,6 +304,7 @@ namespace MotorTolo
             if (weaponId == "palo" || weaponId == "bolillo" || weaponId == "martillo") sc = new Vector3(0.12f, 0.95f, 0.12f);
             else if (weaponId == "silla" || weaponId == "sarten" || weaponId == "ladrillo" || weaponId == "bocina") sc = new Vector3(0.34f, 0.34f, 0.34f);
             else if (weaponId == "cadena") sc = new Vector3(0.1f, 0.8f, 0.1f);
+            else if (weaponId == "cruceta") sc = new Vector3(0.5f, 0.42f, 0.42f);
             v.heldWeapon.localScale = sc;
         }
 

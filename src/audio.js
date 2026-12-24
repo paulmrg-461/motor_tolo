@@ -430,6 +430,11 @@ export class GameAudio {
         this._noise(0.2, { gain: 0.18, freq: 520, q: 0.7, filter: 'lowpass' });
         this._tone(340, 0.18, { type: 'triangle', gain: 0.06, slide: 0.5 });
         break;
+      case 'wrench':
+        this._tone(1240, 0.24, { type: 'triangle', gain: 0.09, slide: 0.5 });
+        this._tone(240, 0.2, { type: 'square', gain: 0.08, slide: 0.45 });
+        this._noise(0.13, { gain: 0.13, freq: 2600, q: 2, filter: 'bandpass' });
+        break;
       case 'pan':
         this._tone(880, 0.4, { type: 'triangle', gain: 0.08, slide: 0.35 });
         this._tone(1320, 0.3, { type: 'sine', gain: 0.05, slide: 0.3 });

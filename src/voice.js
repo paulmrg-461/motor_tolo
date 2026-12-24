@@ -6,6 +6,7 @@
 import meSpeak from 'mespeak';
 import msConfig from 'mespeak/src/mespeak_config.json';
 import esLA from 'mespeak/voices/es-la.json';
+import { CRUCETA_PICKUP_LINES } from './const.js';
 
 const POSSESSION_LINES = [
   '¡{p} tiene las bolas!',
@@ -772,8 +773,10 @@ export class Commentator {
     const pavo = type === 'pavo';
     const bocina = type === 'bocina';
     const casco = type === 'casco';
-    if (!special && !palo && !pavo && !bocina && !casco && now - this.lastPickup < 2.5) return false;
-    const lines = casco ? CASCO_PICKUP_LINES
+    const cruceta = type === 'cruceta';
+    if (!special && !palo && !pavo && !bocina && !casco && !cruceta && now - this.lastPickup < 2.5) return false;
+    const lines = cruceta ? CRUCETA_PICKUP_LINES
+      : casco ? CASCO_PICKUP_LINES
       : bocina ? BOCINA_PICKUP_LINES
         : pavo ? PAVO_PICKUP_LINES
           : (palo ? PALO_PICKUP_LINES : (special ? PEPINO_PICKUP_LINES : PICKUP_LINES));
@@ -781,9 +784,9 @@ export class Commentator {
       .replace('{p}', name)
       .replace('{i}', item);
     const ok = this.say(line, {
-      priority: (special || palo || pavo || bocina || casco) ? 2 : 1,
+      priority: (special || palo || pavo || bocina || casco || cruceta) ? 2 : 1,
       rate: 1.12,
-      pitch: special ? 0.78 : pavo ? 0.86 : palo ? 0.82 : bocina ? 0.8 : casco ? 0.84 : 0.86,
+      pitch: special ? 0.78 : pavo ? 0.86 : palo ? 0.82 : bocina ? 0.8 : casco ? 0.84 : cruceta ? 0.8 : 0.86,
     });
     if (ok) this.lastPickup = now;
     return ok;

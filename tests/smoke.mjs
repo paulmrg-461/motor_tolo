@@ -1718,11 +1718,11 @@ const weaponsTest = await p.evaluate(() => {
   return {
     total: itemKeys.length, bad, healed,
     allHaveIcon: itemKeys.every((k) => W[k].icon && W[k].name && W[k].uses > 0),
-    hasNew: ['extintor', 'silla', 'taser', 'mortadela', 'ladrillo', 'pescado', 'sarten', 'manguera', 'rastrillo', 'bolillo', 'globo', 'bomba', 'platano'].every((k) => itemKeys.includes(k)),
+    hasNew: ['extintor', 'silla', 'taser', 'mortadela', 'ladrillo', 'pescado', 'sarten', 'manguera', 'rastrillo', 'bolillo', 'globo', 'bomba', 'platano', 'cruceta'].every((k) => itemKeys.includes(k)),
     stun, stunnedCantAttack, ext, bomb,
   };
 });
-check('21 objetos del fútbol con modelos 3D, curación y efectos', weaponsTest.total === 21 && weaponsTest.bad.length === 0 && weaponsTest.healed && weaponsTest.allHaveIcon && weaponsTest.hasNew, JSON.stringify({ total: weaponsTest.total, bad: weaponsTest.bad, healed: weaponsTest.healed }));
+check('22 objetos del fútbol con modelos 3D, curación y efectos', weaponsTest.total === 22 && weaponsTest.bad.length === 0 && weaponsTest.healed && weaponsTest.allHaveIcon && weaponsTest.hasNew, JSON.stringify({ total: weaponsTest.total, bad: weaponsTest.bad, healed: weaponsTest.healed }));
 check('efectos de armas: taser aturde, extintor frena en área y bomba aturde a varios', weaponsTest.stun.hit && weaponsTest.stun.timer > 0.8 && weaponsTest.stun.slowed === 0 && weaponsTest.stun.hpDrop > 0 && weaponsTest.stunnedCantAttack && weaponsTest.ext.hit && weaponsTest.ext.slowA > 1.5 && weaponsTest.ext.slowB > 1.5 && weaponsTest.ext.stunA === 0 && weaponsTest.bomb.hit && weaponsTest.bomb.stunA > 0.8 && weaponsTest.bomb.stunB > 0.8, JSON.stringify({ stun: weaponsTest.stun, ext: weaponsTest.ext, bomb: weaponsTest.bomb }));
 
 const voiceCheck = await p.evaluate(() => {
@@ -1781,6 +1781,23 @@ const voiceCheck = await p.evaluate(() => {
   v._pick = origPick; v.say = origSay;
   return out;
 });
+const crucetaVoice = await p.evaluate(() => {
+  const v = window.__TOLO__.game.audio.voice;
+  const origPick = v._pick, origSay = v.say;
+  const said = [];
+  v.say = (t) => { said.push(t); return true; };
+  const needles = ['culo', 'Ortencio', 'sin esquinas', 'Anastasio'];
+  const out = {};
+  for (const needle of needles) {
+    v._pick = (arr) => arr.find((x) => x.includes(needle)) || '';
+    v.lastPickup = -99;
+    v.pickup('Vitor Tolo', 'Cruceta', 100, 'cruceta');
+    out[needle] = said[said.length - 1] || '';
+  }
+  v._pick = origPick; v.say = origSay;
+  return out;
+});
+check('frases al agarrar la Cruceta', crucetaVoice.culo.includes('cruceta por el culo') && crucetaVoice.Ortencio.includes('cruceta en el Ortencio') && crucetaVoice['sin esquinas'].includes('sin esquinas con esa cruceta') && crucetaVoice.Anastasio.includes('Vitor Tolo te va a meter la cruceta por el Anastasio'), JSON.stringify(crucetaVoice));
 check('frases originales: casco, palo, pepino, bocina, pavo y gordito', voiceCheck.casco === 'Saca las panochas, saca las panochas' && voiceCheck.palo.includes('palo') && voiceCheck.pepino.includes('pepino') && voiceCheck.bocina.includes('agua por el patio') && /Mamá, (esta|la) presa/.test(voiceCheck.pavo) && voiceCheck.gordo.includes('rotico del culo al gordo'), JSON.stringify({ casco: voiceCheck.casco, gordo: voiceCheck.gordo }));
 check('frases originales de carrera, golpes y comentarista', voiceCheck.orilla.includes('Por la orilla') && voiceCheck.medio.includes('Por el medio') && voiceCheck.contra.includes('Contragolpe') && voiceCheck.pared.includes('Pared callejera') && voiceCheck.chancla.includes('chancla') && voiceCheck.kill.includes('hospital') && /picha|curvas|delicia|burro|baldosa|quincena/.test(voiceCheck.enfermera) && voiceCheck.raceStart.includes('carrera') && voiceCheck.raceFinish.includes('se llevó la carrera') && voiceCheck.equipo.includes('racha') && voiceCheck.mood.includes('paliza') && voiceCheck.fart.includes('Cochino') && voiceCheck.dog.includes('Trosky') && voiceCheck.sponsor.includes('patrocinio') && /agárrenlo|tomba|motorizado|calabozo|moto/i.test(voiceCheck.cop) && /rebufo|cohete|cola/.test(voiceCheck.draft) && voiceCheck.allMethods && voiceCheck.wrappers, JSON.stringify({ start: voiceCheck.raceStart, finish: voiceCheck.raceFinish, kill: voiceCheck.kill }));
 const newHitPhrases = ['Me desfrangullaste el Anuel doble A', 'Me mataste gonorrea', 'No me vas a dejar tan desfrangullao', 'Me florecieron el Anastasio', 'Me dejaste desfrangullao', 'Me desfrangullaste el sin esquinas'];

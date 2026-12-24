@@ -1644,8 +1644,25 @@ namespace MotorTolo
             if (type == "palo" || type == "cadena" || type == "bolillo" || type == "martillo") scale = new Vector3(0.24f, 1.15f, 0.24f);
             else if (type == "silla" || type == "sarten" || type == "ladrillo" || type == "bocina" || type == "extintor" || type == "globo" || type == "bomba") scale = new Vector3(0.62f, 0.62f, 0.62f);
             else if (type == "pavo" || type == "pepino" || type == "pescado" || type == "platano" || type == "mortadela") scale = new Vector3(0.48f, 0.72f, 0.48f);
+            else if (type == "cruceta") scale = new Vector3(0.56f, 0.56f, 0.56f);
             GameObject core = MotorVisuals.Prim(go.transform, PrimitiveType.Cube, "Arma", new Vector3(0f, 1.05f, 0f), scale, c, 0.25f, 0.46f);
             core.transform.localRotation = Quaternion.Euler(0f, 0f, 18f);
+            if (type == "cruceta")
+            {
+                core.SetActive(false);
+                Vector3 cp = new Vector3(0f, 1.08f, 0f);
+                Color steel = MotorVisuals.C(0xb8c2d0);
+                Color dark = MotorVisuals.C(0x4d5663);
+                Color accent = MotorVisuals.C(0xffd23f);
+                MotorVisuals.Prim(go.transform, PrimitiveType.Cylinder, "BrazoY", cp, new Vector3(0.085f, 0.5f, 0.085f), steel, 0.8f, 0.3f);
+                MotorVisuals.Prim(go.transform, PrimitiveType.Cylinder, "BrazoX", cp, new Vector3(0.085f, 0.5f, 0.085f), steel, 0.8f, 0.3f).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                MotorVisuals.Prim(go.transform, PrimitiveType.Sphere, "Cubo", cp, new Vector3(0.2f, 0.2f, 0.2f), dark, 0.8f, 0.35f);
+                MotorVisuals.Prim(go.transform, PrimitiveType.Cylinder, "Boca0", cp + new Vector3(0f, 0.52f, 0f), new Vector3(0.18f, 0.06f, 0.18f), dark, 0.7f, 0.35f);
+                MotorVisuals.Prim(go.transform, PrimitiveType.Cylinder, "Boca1", cp + new Vector3(0f, -0.52f, 0f), new Vector3(0.18f, 0.06f, 0.18f), dark, 0.7f, 0.35f);
+                MotorVisuals.Prim(go.transform, PrimitiveType.Cylinder, "Boca2", cp + new Vector3(0.52f, 0f, 0f), new Vector3(0.18f, 0.06f, 0.18f), dark, 0.7f, 0.35f).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                MotorVisuals.Prim(go.transform, PrimitiveType.Cylinder, "Boca3", cp + new Vector3(-0.52f, 0f, 0f), new Vector3(0.18f, 0.06f, 0.18f), dark, 0.7f, 0.35f).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                MotorVisuals.Prim(go.transform, PrimitiveType.Cylinder, "Aro", cp, new Vector3(0.2f, 0.03f, 0.2f), accent, 0.3f, 0.4f).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            }
             MotorVisuals.Prim(go.transform, PrimitiveType.Cylinder, "Base", new Vector3(0f, 0.16f, 0f),
                 new Vector3(0.85f, 0.05f, 0.85f), MotorVisuals.C(0xffd23f), 0.2f, 0.5f);
             return go;
@@ -1961,6 +1978,11 @@ namespace MotorTolo
                 {
                     ShowToast(info.icon + " " + info.name.ToUpper(), "pickup");
                     audio.Play("pickup");
+                    if (p.type == "cruceta" && voice != null)
+                    {
+                        string line = MotorData.CrucetaPickupLines[Random.Range(0, MotorData.CrucetaPickupLines.Length)];
+                        voice.Say(line.Replace("{p}", r.cfg.full));
+                    }
                 }
             }
             if (fx != null) fx.Sparks(new Vector3(MotorMath.RoadCenter(Route, p.distance) + p.x, 1.1f, -p.distance), 0xffd23f, 8, 4.5f);

@@ -68,6 +68,7 @@ namespace MotorTolo
             clips["baton"] = MakeTone("baton", 180f, 88f, 0.18f, 0.52f, false, 0.2f);
             clips["splash"] = MakeNoise("splash", 0.38f, 0.5f, 1200f);
             clips["smoke"] = MakeNoise("smoke", 0.52f, 0.42f, 380f);
+            clips["wrench"] = MakeTone("wrench", 1320f, 540f, 0.24f, 0.52f, true, 0.12f);
             clips["default"] = clips["hit"];
 
             engine.clip = MakeEngine();

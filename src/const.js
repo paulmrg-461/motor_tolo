@@ -499,6 +499,10 @@ export const WEAPONS = {
     id: 'platano', name: 'Cáscara de Plátano', icon: '🍌', damage: 10, reach: 2.1, cooldown: 0.45,
     uses: 3, hitSound: 'slap', knock: 0.6, slow: 2.2,
   },
+  cruceta: {
+    id: 'cruceta', name: 'Cruceta', icon: '🛠️', damage: 30, reach: 2.55, cooldown: 0.68,
+    uses: 3, hitSound: 'wrench', knock: 1.45,
+  },
 };
 
 export const PICKUP_POOL = [
@@ -506,7 +510,7 @@ export const PICKUP_POOL = [
   ['pepino', 8], ['casco', 8], ['bocina', 5], ['pavo', 8],
   ['extintor', 7], ['silla', 6], ['taser', 4], ['mortadela', 7],
   ['ladrillo', 4], ['pescado', 7], ['sarten', 5], ['manguera', 6],
-  ['rastrillo', 6], ['bolillo', 8], ['globo', 5], ['bomba', 4], ['platano', 7],
+  ['rastrillo', 6], ['bolillo', 8], ['globo', 5], ['bomba', 4], ['platano', 7], ['cruceta', 6],
 ];
 
 export const SPONSORS = [
@@ -515,6 +519,13 @@ export const SPONSORS = [
   { name: 'MASMELOS JALO', sub: 'DULCE COMO EL BARRIO', line: 'Masmelos Jalo.' },
   { name: 'AREPA NOCHAS', sub: 'AREPAS PARA TODA LA CARRERA', line: 'Arepa Nochas.' },
   { name: 'PANADERÍA LA OCHO', sub: 'LOS MEJORES PAN OCHOS DE LA CIUDAD', line: 'Panadería la Ocho: los mejores pan ochos de la ciudad.' },
+];
+
+export const CRUCETA_PICKUP_LINES = [
+  '¿Quién sería el hijueputa para meterle esta cruceta por el culo?',
+  '¡Cuidado, le meten esa cruceta en el Ortencio!',
+  '¡Cuidado, le dañan el sin esquinas con esa cruceta!',
+  '¡{p} te va a meter la cruceta por el Anastasio!',
 ];
 
 export const FART_PHRASES = [

@@ -189,6 +189,11 @@ out += `        };
             ${C.SPONSORS.map(s => q(s.name)).join(',\n            ')}
         };
 
+        public static readonly string[] CrucetaPickupLines = new string[]
+        {
+            ${(C.CRUCETA_PICKUP_LINES || []).map(s => q(s)).join(',\n            ')}
+        };
+
         public static readonly string[] FartPhrases = new string[]
         {
             ${C.FART_PHRASES.map(s => q(s)).join(',\n            ')}

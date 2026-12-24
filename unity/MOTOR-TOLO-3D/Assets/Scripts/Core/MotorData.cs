@@ -182,6 +182,7 @@ namespace MotorTolo
             new WeaponInfo { id="globo", name="Globo de Agua", icon="🎈", damage=6.000f, reach=4.200f, cooldown=0.950f, knock=0.900f, slow=2.600f, stun=0.000f, heal=0.000f, shield=0.000f, uses=2, area=true, pickupOnly=false, hitLines=false, hitSound="splash" },
             new WeaponInfo { id="bomba", name="Bomba de Humo", icon="💣", damage=5.000f, reach=4.500f, cooldown=1.150f, knock=0.600f, slow=0.000f, stun=1.200f, heal=0.000f, shield=0.000f, uses=2, area=true, pickupOnly=false, hitLines=false, hitSound="smoke" },
             new WeaponInfo { id="platano", name="Cáscara de Plátano", icon="🍌", damage=10.000f, reach=2.100f, cooldown=0.450f, knock=0.600f, slow=2.200f, stun=0.000f, heal=0.000f, shield=0.000f, uses=3, area=false, pickupOnly=false, hitLines=false, hitSound="slap" },
+            new WeaponInfo { id="cruceta", name="Cruceta", icon="🛠️", damage=30.000f, reach=2.550f, cooldown=0.680f, knock=1.450f, slow=0.000f, stun=0.000f, heal=0.000f, shield=0.000f, uses=3, area=false, pickupOnly=false, hitLines=false, hitSound="wrench" },
         };
 
         public static readonly PickupEntry[] PickupPool = new PickupEntry[]
@@ -207,6 +208,7 @@ namespace MotorTolo
             new PickupEntry { id="globo", weight=5 },
             new PickupEntry { id="bomba", weight=4 },
             new PickupEntry { id="platano", weight=7 },
+            new PickupEntry { id="cruceta", weight=6 },
         };
 
         public static readonly DifficultyInfo[] Difficulties = new DifficultyInfo[]
@@ -274,6 +276,14 @@ namespace MotorTolo
             "MASMELOS JALO",
             "AREPA NOCHAS",
             "PANADERÍA LA OCHO"
+        };
+
+        public static readonly string[] CrucetaPickupLines = new string[]
+        {
+            "¿Quién sería el hijueputa para meterle esta cruceta por el culo?",
+            "¡Cuidado, le meten esa cruceta en el Ortencio!",
+            "¡Cuidado, le dañan el sin esquinas con esa cruceta!",
+            "¡{p} te va a meter la cruceta por el Anastasio!"
         };
 
         public static readonly string[] FartPhrases = new string[]
