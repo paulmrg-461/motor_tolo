@@ -813,7 +813,7 @@ export class Game {
       riderMount, nameTag,
       x: grid.x, distance: grid.d ?? 0, speed: 0,
       steer: 0, lean: 0, bob: rand(0, 6),
-      lateralVel: 0, longAccel: 0, susp: 0, suspVel: 0, leanVel: 0, loadGrip: 1, braking: false,
+      lateralVel: 0, longAccel: 0, susp: 0, suspVel: 0, leanVel: 0, pitchVel: 0, loadGrip: 1, braking: false,
       maxHp, hp: maxHp, shield: 0,
       baseMaxSpeed: baseMax,
       power: size.power * body.power * (1 + weaponLv * 0.07) * (styleId === 'brawler' ? 1.12 : 1),
@@ -2448,7 +2448,7 @@ export class Game {
   resetHitReaction(r) {
     if (!r) return;
     r.lean = 0; r.pitch = 0; r.steer = 0;
-    r.lateralVel = 0; r.longAccel = 0; r.susp = 0; r.suspVel = 0; r.leanVel = 0; r.loadGrip = 1; r.braking = false;
+    r.lateralVel = 0; r.longAccel = 0; r.susp = 0; r.suspVel = 0; r.leanVel = 0; r.pitchVel = 0; r.loadGrip = 1; r.braking = false;
     r.hitReact = 0; r.hitPower = 0; r.hitSide = 1; r.hitStun = 0; r.knockX = 0;
     r.hitRoll = 0; r.hitRollVel = 0; r.hitYaw = 0; r.hitYawVel = 0;
     r.hitPitch = 0; r.hitPitchVel = 0;
@@ -3264,7 +3264,7 @@ export class Game {
       r.speed -= (drifting ? 11 : 34) * dt;
     } else {
       // freno de motor + arrastre: a más velocidad, más retención al soltar gas
-      r.speed -= (3.2 + r.speed * 0.055) * dt;
+      r.speed -= (2.2 + r.speed * r.speed * 0.0018) * dt;
     }
     if (!r.airborne && !r.boosting && r.speed > capSpeed) r.speed -= 16 * dt;
     r.speed = clamp(r.speed, 0, maxSpeed);
@@ -3276,7 +3276,9 @@ export class Game {
     const targetSteer = clamp(c.steer || 0, -1, 1) * (stunned ? 0.25 : reeling ? 0.42 : 1);
     const steerResp = 9.6 - 3.2 * clamp(r.speed / 52, 0, 1);
     r.steer = damp(r.steer, targetSteer, steerResp, dt);
-    const lateralTarget = r.steer * (3.45 + r.speed * 0.082) * (drifting ? 1.55 : 1) * (r.steerMul || 1);
+    // al límite del apoyo lateral, el neumático pierde agarre y gira un poco menos
+    const leanGripLoss = 1 - 0.07 * clamp(Math.abs(r.lean || 0) / 0.7, 0, 1);
+    const lateralTarget = r.steer * (3.45 + r.speed * 0.082) * (drifting ? 1.55 : 1) * (r.steerMul || 1) * leanGripLoss;
     if (r.airborne) {
       // en el aire no hay agarre: la inercia lateral sigue y el manillar solo
       // puede inclinar un poco la moto para corregir la caída.
@@ -3307,7 +3309,13 @@ export class Game {
     const accelNow = clamp((r.speed - speedBefore) / Math.max(dt, 0.001), -42, 32);
     r.longAccel = damp(r.longAccel || 0, accelNow, 6, dt);
     const pitchTarget = r.airborne ? 0 : clamp((r.longAccel || 0) * 0.0032, -0.115, 0.072) + (r.boosting ? 0.012 : 0);
-    r.pitch = damp(r.pitch, pitchTarget, 8, dt);
+    // horquilla con resorte propio: se hunde, rebota y se asienta (no un damp seco)
+    const pSteps = Math.max(1, Math.ceil(dt / 0.016));
+    const ph = dt / pSteps;
+    for (let pi = 0; pi < pSteps; pi++) {
+      r.pitchVel = (r.pitchVel || 0) + (-115 * ((r.pitch || 0) - pitchTarget) - 14 * (r.pitchVel || 0)) * ph;
+      r.pitch = clamp((r.pitch || 0) + r.pitchVel * ph, -0.17, 0.13);
+    }
 
     // suspensión: resorte amortiguado que absorbe aterrizajes, baches y golpes.
     const suspSteps = Math.max(1, Math.ceil(dt / 0.016));

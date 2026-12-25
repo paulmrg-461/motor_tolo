@@ -90,13 +90,14 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   y **en el aire conserva el impulso lateral** con corrección limitada de
   manillar, **manillar más lento a alta velocidad**, **carga longitudinal real**
   según la aceleración efectiva (acelerar desliza el tren trasero, frenar agarra
-  el delantero), **pérdida de tracción al inclinarse al límite**, **deriva que
-  come avance** en curva, **freno de motor/arrastre** progresivo, **rueda trasera
-  casi bloqueada** al frenar fuerte o derrapar, **resorte de inclinación
-  subamortiguado**, **transferencia de peso** (hundida al frenar, agachada al
-  acelerar), **suspensión de resorte amortiguado** con rebote y cabeceo en
-  aterrizajes, baches y baranda, inclinación del piloto acompañando la curva y
-  reflejo de suspensión en el modelo y el piloto.
+  el delantero), **pérdida de agarre al límite del apoyo** y de tracción al
+  inclinarse, **deriva que come avance** en curva, **freno de motor/arrastre
+  cuadrático**, **rueda trasera casi bloqueada** al frenar fuerte o derrapar,
+  **resorte de inclinación subamortiguado** y **resorte de horquilla** (se hunde,
+  rebota y se asienta), **transferencia de peso** (hundida al frenar, agachada
+  al acelerar), **suspensión de resorte amortiguado** con rebote en aterrizajes,
+  baches y baranda, inclinación del piloto acompañando la curva y reflejo de
+  suspensión en el modelo y el piloto.
 - **IA** (`Gameplay/MotorAI` dentro de `MotorGame.cs`): los rivales aceleran, usan
   nitro, cambian de carril para buscar objetos, esquivan tráfico/baches/rivales y
   atacan a izquierda o derecha; rubber-band suave y dificultad por velocidad/agresión.

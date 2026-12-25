@@ -1800,7 +1800,7 @@ const crucetaVoice = await p.evaluate(() => {
 check('frases al agarrar la Cruceta', crucetaVoice.culo.includes('cruceta por el culo') && crucetaVoice.Ortencio.includes('cruceta en el Ortencio') && crucetaVoice['sin esquinas'].includes('sin esquinas con esa cruceta') && crucetaVoice.Anastasio.includes('Vitor Tolo te va a meter la cruceta por el Anastasio'), JSON.stringify(crucetaVoice));
 check('frases originales: casco, palo, pepino, bocina, pavo y gordito', voiceCheck.casco === 'Saca las panochas, saca las panochas' && voiceCheck.palo.includes('palo') && voiceCheck.pepino.includes('pepino') && voiceCheck.bocina.includes('agua por el patio') && /Mamá, (esta|la) presa/.test(voiceCheck.pavo) && voiceCheck.gordo.includes('rotico del culo al gordo'), JSON.stringify({ casco: voiceCheck.casco, gordo: voiceCheck.gordo }));
 check('frases originales de carrera, golpes y comentarista', voiceCheck.orilla.includes('Por la orilla') && voiceCheck.medio.includes('Por el medio') && voiceCheck.contra.includes('Contragolpe') && voiceCheck.pared.includes('Pared callejera') && voiceCheck.chancla.includes('chancla') && voiceCheck.kill.includes('hospital') && /picha|curvas|delicia|burro|baldosa|quincena/.test(voiceCheck.enfermera) && voiceCheck.raceStart.includes('carrera') && voiceCheck.raceFinish.includes('se llevó la carrera') && voiceCheck.equipo.includes('racha') && voiceCheck.mood.includes('paliza') && voiceCheck.fart.includes('Cochino') && voiceCheck.dog.includes('Trosky') && voiceCheck.sponsor.includes('patrocinio') && /agárrenlo|tomba|motorizado|calabozo|moto/i.test(voiceCheck.cop) && /rebufo|cohete|cola/.test(voiceCheck.draft) && voiceCheck.allMethods && voiceCheck.wrappers, JSON.stringify({ start: voiceCheck.raceStart, finish: voiceCheck.raceFinish, kill: voiceCheck.kill }));
-const newHitPhrases = ['Me desfrangullaste el Anuel doble A', 'Me mataste gonorrea', 'No me vas a dejar tan desfrangullao', 'Me florecieron el Anastasio', 'Me dejaste desfrangullao', 'Me desfrangullaste el sin esquinas'];
+const newHitPhrases = ['Me desfrangullaste el Anuel doble A', 'Me mataste gonorrea', 'No me vas a dejar tan desfrangullao', 'Me florecieron el Anastasio', 'Me dejaste desfrangullao', 'Me desfrangullaste el sin esquinas', 'La hermana Zulay se fue de culo padre'];
 const missingHitPhrases = newHitPhrases.filter((ph) => !(voiceCheck.hitPool || []).some((line) => String(line).toLowerCase().includes(ph.toLowerCase())));
 check('frases nuevas de impacto: Anuel doble A, gonorrea, desfrangullao, Anastasio y sin esquinas', voiceCheck.hitPool.length > 20 && missingHitPhrases.length === 0, JSON.stringify({ pool: voiceCheck.hitPool.length, missing: missingHitPhrases }));
 const copDownNeedles = ['Tomson', 'aguacates', 'Tombos desgraciados infelices'];
@@ -3023,6 +3023,50 @@ const realismTest3 = await pHq.evaluate(() => {
   return { airLat, airX, airSteerLat, accelGrip, brakeGrip, frontTurn, rearTurn, braking, leaned, upright };
 });
 check('movimiento realista 4: inercia en el aire, agarre por transferencia real, rueda trasera bloqueada al frenar y tracción al inclinarse', realismTest3.airLat > 2.8 && realismTest3.airX > 0.8 && realismTest3.airSteerLat > 0.05 && realismTest3.accelGrip < 0.97 && realismTest3.brakeGrip > 1.05 && realismTest3.braking && realismTest3.frontTurn > realismTest3.rearTurn * 2 && realismTest3.leaned.speed < realismTest3.upright.speed - 0.05, JSON.stringify({ airLat: +realismTest3.airLat.toFixed(2), airX: +realismTest3.airX.toFixed(2), airSteer: +realismTest3.airSteerLat.toFixed(3), accelGrip: +realismTest3.accelGrip.toFixed(3), brakeGrip: +realismTest3.brakeGrip.toFixed(3), frontTurn: +realismTest3.frontTurn.toFixed(2), rearTurn: +realismTest3.rearTurn.toFixed(2), leaned: +realismTest3.leaned.speed.toFixed(2), upright: +realismTest3.upright.speed.toFixed(2) }));
+
+const realismTest4 = await pHq.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.crashT = 0; r.slowTimer = 0; r.stunTimer = 0;
+  };
+  const reset = (speed, x = -4) => {
+    revive(pl);
+    pl.distance = 950; pl.x = x; pl.speed = speed; pl.steer = 0; pl.lateralVel = 0; pl.longAccel = 0;
+    pl.susp = 0; pl.suspVel = 0; pl.pitch = 0; pl.pitchVel = 0; pl.lean = 0; pl.leanVel = 0;
+    pl.loadGrip = 1; pl.braking = false; pl.boost = 80; pl.boosting = false; pl.airborne = false; pl.airY = 0; pl.airVy = 0;
+    pl.bike.lean.rotation.z = 0; pl.bike.lean.rotation.x = 0;
+  };
+  const ctrl = (steer, extra = {}) => ({ accel: true, brake: false, steer, boost: false, punchLeft: false, punchRight: false, horn: false, ...extra });
+  g.state = 'race';
+  for (const c of g.traffic) { c.active = false; }
+  for (const q of g.potholes) { q.active = false; }
+  // 1) la horquilla tiene resorte: se hunde al frenar, rebota y se asienta
+  reset(40, -4);
+  g.integrateRacer(pl, ctrl(0, { accel: false, brake: true }), 0.18);
+  const dive = { pitch: pl.pitch, vel: pl.pitchVel };
+  g.integrateRacer(pl, ctrl(0, { accel: false }), 0.7);
+  const diveSettled = pl.pitch;
+  // 2) al límite del apoyo lateral, el neumático pierde agarre y gira un poco menos
+  reset(35, -4);
+  pl.steer = 1; pl.lean = 0; pl.leanVel = 0; pl.speed = 35;
+  g.integrateRacer(pl, ctrl(1), 0.1);
+  const latUpright = pl.lateralVel;
+  reset(35, -4);
+  pl.steer = 1; pl.lean = 0.7; pl.leanVel = 0; pl.leanGrip = 0;
+  g.integrateRacer(pl, ctrl(1), 0.1);
+  const latFullLean = pl.lateralVel;
+  // 3) el arrastre es cuadrático: soltar gas a 48 retiene mucho más que a 8
+  reset(48, -4);
+  g.integrateRacer(pl, ctrl(0, { accel: false }), 0.2);
+  const dragHigh = 48 - pl.speed;
+  reset(8, -4);
+  g.integrateRacer(pl, ctrl(0, { accel: false }), 0.2);
+  const dragLow = 8 - pl.speed;
+  revive(pl);
+  return { dive, diveSettled, latUpright, latFullLean, dragHigh, dragLow };
+});
+check('movimiento realista 5: resorte de horquilla al frenar, pérdida de agarre al límite del apoyo y arrastre cuadrático', realismTest4.dive.pitch < -0.05 && realismTest4.dive.vel < -0.2 && Math.abs(realismTest4.diveSettled) < 0.02 && realismTest4.latFullLean < realismTest4.latUpright * 0.95 && realismTest4.dragHigh > 0.9 && realismTest4.dragHigh > realismTest4.dragLow * 1.8, JSON.stringify({ pitch: +realismTest4.dive.pitch.toFixed(3), pitchVel: +realismTest4.dive.vel.toFixed(3), settled: +realismTest4.diveSettled.toFixed(3), latUp: +realismTest4.latUpright.toFixed(3), latLean: +realismTest4.latFullLean.toFixed(3), dragHigh: +realismTest4.dragHigh.toFixed(2), dragLow: +realismTest4.dragLow.toFixed(2) }));
 await pHq.close();
 
 // 13) Sin errores de consola/página

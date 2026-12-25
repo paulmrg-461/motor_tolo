@@ -2814,8 +2814,8 @@ namespace MotorTolo
             }
             else
             {
-                // freno de motor + arrastre: a mas velocidad, mas retencion
-                r.speed -= (3.2f + r.speed * 0.055f) * dt;
+                // freno de motor + arrastre cuadratico: a mas velocidad, mas retencion
+                r.speed -= (2.2f + r.speed * r.speed * 0.0018f) * dt;
             }
             if (!r.airborne && !r.boosting && r.speed > capSpeed) r.speed -= 16f * dt;
             r.speed = Mathf.Clamp(r.speed, 0f, Mathf.Max(maxSpeed, 10f));
@@ -2825,7 +2825,9 @@ namespace MotorTolo
             float targetSteer = Mathf.Clamp(c.steer, -1f, 1f) * (stunned ? 0.25f : (reeling ? 0.42f : 1f));
             float steerResp = 9.6f - 3.2f * Mathf.Clamp01(r.speed / 52f);
             r.steer = MotorMath.Damp(r.steer, targetSteer, steerResp, dt);
-            float lateralTarget = r.steer * (3.45f + r.speed * 0.082f) * (drifting ? 1.55f : 1f) * r.steerMul;
+            // al limite del apoyo lateral el neumatico pierde algo de agarre
+            float leanGripLoss = 1f - 0.07f * Mathf.Clamp01(Mathf.Abs(r.lean) / 0.7f);
+            float lateralTarget = r.steer * (3.45f + r.speed * 0.082f) * (drifting ? 1.55f : 1f) * r.steerMul * leanGripLoss;
             if (r.airborne)
             {
                 // en el aire no hay agarre: sigue la inercia lateral y el manillar solo corrige
@@ -2857,7 +2859,14 @@ namespace MotorTolo
             float accelNow = Mathf.Clamp((r.speed - speedBefore) / Mathf.Max(dt, 0.001f), -42f, 32f);
             r.longAccel = MotorMath.Damp(r.longAccel, accelNow, 6f, dt);
             float pitchTarget = r.airborne ? 0f : Mathf.Clamp(r.longAccel * 0.0032f, -0.115f, 0.072f) + (r.boosting ? 0.012f : 0f);
-            r.pitch = MotorMath.Damp(r.pitch, pitchTarget, 8f, dt);
+            // horquilla con resorte propio: se hunde, rebota y se asienta
+            int pSteps = Mathf.Max(1, Mathf.CeilToInt(dt / 0.016f));
+            float pStep = dt / pSteps;
+            for (int pi = 0; pi < pSteps; pi++)
+            {
+                r.pitchVel += (-115f * (r.pitch - pitchTarget) - 14f * r.pitchVel) * pStep;
+                r.pitch = Mathf.Clamp(r.pitch + r.pitchVel * pStep, -0.17f, 0.13f);
+            }
 
             // suspension: resorte amortiguado para aterrizajes, baches y golpes
             int suspSteps = Mathf.Max(1, Mathf.CeilToInt(dt / 0.016f));

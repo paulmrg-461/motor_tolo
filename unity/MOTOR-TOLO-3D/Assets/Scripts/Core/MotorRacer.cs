@@ -27,6 +27,7 @@ namespace MotorTolo
         public float lean;
         public float leanVel;
         public float pitch;
+        public float pitchVel;
         public float pitchVis;
         public float lateralVel;
         public float longAccel;
@@ -189,6 +190,7 @@ namespace MotorTolo
             susp = 0f;
             suspVel = 0f;
             pitchVis = 0f;
+            pitchVel = 0f;
             hitRoll = 0f;
             hitRollVel = 0f;
             hitYaw = 0f;

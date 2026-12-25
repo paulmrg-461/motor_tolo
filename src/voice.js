@@ -334,6 +334,7 @@ const HIT_LINES = [
   '¡Messi Medio sin Campurrear!',
   '¡Boris el Animal!',
   '¡Me voa matar, wiiii!',
+  '¡La hermana Zulay se fue de culo padre!',
 ];
 
 export class Commentator {
