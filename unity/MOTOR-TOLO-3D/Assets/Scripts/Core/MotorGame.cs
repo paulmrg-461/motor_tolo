@@ -2813,24 +2813,37 @@ namespace MotorTolo
             }
             else
             {
-                r.speed -= 5.2f * dt;
+                // freno de motor + arrastre: a mas velocidad, mas retencion
+                r.speed -= (3.2f + r.speed * 0.055f) * dt;
             }
             if (!r.airborne && !r.boosting && r.speed > capSpeed) r.speed -= 16f * dt;
             r.speed = Mathf.Clamp(r.speed, 0f, Mathf.Max(maxSpeed, 10f));
+
+            // manejo lateral con inercia: carga apoyo, desliza y se endereza.
+            // El manillar responde mas lento a alta velocidad, como una moto real.
+            float targetSteer = Mathf.Clamp(c.steer, -1f, 1f) * (stunned ? 0.25f : (reeling ? 0.42f : 1f));
+            float steerResp = 9.6f - 3.2f * Mathf.Clamp01(r.speed / 52f);
+            r.steer = MotorMath.Damp(r.steer, targetSteer, steerResp, dt);
+            float lateralTarget = r.steer * (3.45f + r.speed * 0.082f) * (drifting ? 1.55f : 1f) * (r.airborne ? r.airSteerMul : 1f) * r.steerMul;
+            // carga longitudinal: acelerar descarga el tren trasero (desliza),
+            // frenar carga el delantero y la moto dobla mas cerrada.
+            float loadGrip = c.throttle > 0.1f && c.brake <= 0.1f ? (r.boosting ? 0.82f : 0.9f) : (c.brake > 0.1f && c.throttle <= 0.1f ? 1.12f : 1f);
+            float gripRate = (r.airborne ? 2.3f : (drifting ? 4.6f : Mathf.Clamp(9.6f - r.speed * 0.045f, 6.8f, 9.6f))) * loadGrip;
+            r.lateralVel = MotorMath.Damp(r.lateralVel, lateralTarget, gripRate, dt);
+            r.x += r.lateralVel * dt;
+
+            // deriva por curva: doblar fuerte a velocidad come algo de avance
+            if (!r.airborne && r.speed > 4f)
+            {
+                float scrub = Mathf.Abs(r.lateralVel) * 0.11f + Mathf.Abs(r.steer) * Mathf.Min(1f, r.speed / 40f) * 0.55f;
+                r.speed = Mathf.Max(0f, r.speed - scrub * dt);
+            }
 
             // transferencia de peso real: cabeceo derivado de la aceleracion
             float accelNow = Mathf.Clamp((r.speed - speedBefore) / Mathf.Max(dt, 0.001f), -42f, 32f);
             r.longAccel = MotorMath.Damp(r.longAccel, accelNow, 6f, dt);
             float pitchTarget = r.airborne ? 0f : Mathf.Clamp(r.longAccel * 0.0032f, -0.115f, 0.072f) + (r.boosting ? 0.012f : 0f);
             r.pitch = MotorMath.Damp(r.pitch, pitchTarget, 8f, dt);
-
-            // manejo lateral con inercia: carga apoyo, desliza y se endereza
-            float targetSteer = Mathf.Clamp(c.steer, -1f, 1f) * (stunned ? 0.25f : (reeling ? 0.42f : 1f));
-            r.steer = MotorMath.Damp(r.steer, targetSteer, 8.5f, dt);
-            float lateralTarget = r.steer * (3.45f + r.speed * 0.082f) * (drifting ? 1.55f : 1f) * (r.airborne ? r.airSteerMul : 1f) * r.steerMul;
-            float gripRate = r.airborne ? 2.3f : (drifting ? 4.6f : Mathf.Clamp(9.6f - r.speed * 0.045f, 6.8f, 9.6f));
-            r.lateralVel = MotorMath.Damp(r.lateralVel, lateralTarget, gripRate, dt);
-            r.x += r.lateralVel * dt;
 
             // suspension: resorte amortiguado para aterrizajes, baches y golpes
             int suspSteps = Mathf.Max(1, Mathf.CeilToInt(dt / 0.016f));
@@ -4119,15 +4132,23 @@ namespace MotorTolo
             if (r.visual.model != null)
             {
                 float targetLean = -(r.steer * 0.72f + slideN * 0.28f) * (0.30f + speedRatio * 0.38f) - (r.drifting ? slideN * 0.2f : 0f)
-                    + Mathf.Sin(r.bob * 1.3f) * 0.012f * speedRatio + r.hitRoll * 0.9f;
-                r.lean = MotorMath.Damp(r.lean, targetLean, 8.2f, dt);
+                    + Mathf.Sin(r.bob * 1.3f) * 0.012f * speedRatio;
+                // inclinacion con inercia propia (resorte subamortiguado)
+                int leanSteps = Mathf.Max(1, Mathf.CeilToInt(dt / 0.016f));
+                float lh = dt / leanSteps;
+                for (int li = 0; li < leanSteps; li++)
+                {
+                    r.leanVel += (-82f * (r.lean - targetLean) - 13.5f * r.leanVel) * lh;
+                    r.lean = Mathf.Clamp(r.lean + r.leanVel * lh, -0.88f, 0.88f);
+                }
                 float wheelie = (r.boosting && r.speed > 18f) ? 0.17f : 0f;
                 float airPitch = r.airborne ? Mathf.Clamp(r.airVy * 0.03f, -0.14f, 0.22f) : 0f;
-                r.pitchVis = MotorMath.Damp(r.pitchVis, wheelie + r.pitch + airPitch, 8f, dt);
+                float suspPitch = Mathf.Clamp(r.susp * 0.35f, -0.085f, 0.055f);
+                r.pitchVis = MotorMath.Damp(r.pitchVis, wheelie + r.pitch + airPitch + suspPitch, 8f, dt);
                 Vector3 mlp = r.visual.model.localPosition;
                 mlp.y = (wheelie > 0f ? 0.065f : 0f) + r.pitch * 0.2f + Mathf.Max(0f, r.riderLift) * 0.03f + r.susp * 0.42f + vib;
                 r.visual.model.localPosition = mlp;
-                r.visual.model.localRotation = Quaternion.Euler(r.pitchVis * Mathf.Rad2Deg, 0f, r.lean * Mathf.Rad2Deg);
+                r.visual.model.localRotation = Quaternion.Euler(r.pitchVis * Mathf.Rad2Deg, 0f, (r.lean + r.hitRoll * 0.75f) * Mathf.Rad2Deg);
             }
             float spin = r.speed * dt / 0.34f * Mathf.Rad2Deg;
             if (r.visual.frontWheel != null) r.visual.frontWheel.Rotate(0f, spin, 0f, Space.Self);

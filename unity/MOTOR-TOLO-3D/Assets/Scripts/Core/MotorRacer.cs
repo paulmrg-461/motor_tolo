@@ -25,6 +25,7 @@ namespace MotorTolo
         public float speed;
         public float steer;
         public float lean;
+        public float leanVel;
         public float pitch;
         public float pitchVis;
         public float lateralVel;
@@ -179,6 +180,8 @@ namespace MotorTolo
             hitStun = 0f;
             lateralVel = 0f;
             longAccel = 0f;
+            lean = 0f;
+            leanVel = 0f;
             susp = 0f;
             suspVel = 0f;
             pitchVis = 0f;
