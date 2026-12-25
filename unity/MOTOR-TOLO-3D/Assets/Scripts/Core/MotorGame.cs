@@ -2800,7 +2800,8 @@ namespace MotorTolo
             }
             else if (c.throttle > 0.1f && c.brake <= 0.1f && !stunned)
             {
-                float acc = (r.boosting ? 26f : r.accel) * statusMul * (honda ? 1.24f : 1f);
+                float leanLoad = Mathf.Clamp01(Mathf.Abs(r.lean) / 0.7f);
+                float acc = (r.boosting ? 26f : r.accel) * statusMul * (honda ? 1.24f : 1f) * (1f - 0.14f * leanLoad);
                 r.speed += acc * Mathf.Max(0.06f, 1f - (r.speed / Mathf.Max(1f, maxSpeed)) * 0.88f) * dt;
             }
             else if (stunned)
@@ -2824,13 +2825,26 @@ namespace MotorTolo
             float targetSteer = Mathf.Clamp(c.steer, -1f, 1f) * (stunned ? 0.25f : (reeling ? 0.42f : 1f));
             float steerResp = 9.6f - 3.2f * Mathf.Clamp01(r.speed / 52f);
             r.steer = MotorMath.Damp(r.steer, targetSteer, steerResp, dt);
-            float lateralTarget = r.steer * (3.45f + r.speed * 0.082f) * (drifting ? 1.55f : 1f) * (r.airborne ? r.airSteerMul : 1f) * r.steerMul;
-            // carga longitudinal: acelerar descarga el tren trasero (desliza),
-            // frenar carga el delantero y la moto dobla mas cerrada.
-            float loadGrip = c.throttle > 0.1f && c.brake <= 0.1f ? (r.boosting ? 0.82f : 0.9f) : (c.brake > 0.1f && c.throttle <= 0.1f ? 1.12f : 1f);
-            float gripRate = (r.airborne ? 2.3f : (drifting ? 4.6f : Mathf.Clamp(9.6f - r.speed * 0.045f, 6.8f, 9.6f))) * loadGrip;
-            r.lateralVel = MotorMath.Damp(r.lateralVel, lateralTarget, gripRate, dt);
+            float lateralTarget = r.steer * (3.45f + r.speed * 0.082f) * (drifting ? 1.55f : 1f) * r.steerMul;
+            if (r.airborne)
+            {
+                // en el aire no hay agarre: sigue la inercia lateral y el manillar solo corrige
+                r.lateralVel = r.lateralVel * Mathf.Exp(-0.35f * dt) + r.steer * 2.2f * r.airSteerMul * dt;
+            }
+            else
+            {
+                // carga longitudinal real: la transferencia de peso sigue a la
+                // aceleracion efectiva (acelerar desliza, frenar agarra y cierra).
+                float driveAccel = Mathf.Clamp((r.speed - speedBefore) / Mathf.Max(dt, 0.001f), -42f, 32f);
+                float accelLoad = Mathf.Clamp01(driveAccel / 32f);
+                float brakeLoad = Mathf.Clamp01(-driveAccel / 34f);
+                float loadGrip = (1f - 0.18f * accelLoad) * (1f + 0.13f * brakeLoad);
+                r.loadGrip = loadGrip;
+                float gripRate = (drifting ? 4.6f : Mathf.Clamp(9.6f - r.speed * 0.045f, 6.8f, 9.6f)) * loadGrip;
+                r.lateralVel = MotorMath.Damp(r.lateralVel, lateralTarget, gripRate, dt);
+            }
             r.x += r.lateralVel * dt;
+            r.braking = c.brake > 0.1f && c.throttle <= 0.1f && !r.airborne && r.speed > 6f;
 
             // deriva por curva: doblar fuerte a velocidad come algo de avance
             if (!r.airborne && r.speed > 4f)
@@ -4151,8 +4165,9 @@ namespace MotorTolo
                 r.visual.model.localRotation = Quaternion.Euler(r.pitchVis * Mathf.Rad2Deg, 0f, (r.lean + r.hitRoll * 0.75f) * Mathf.Rad2Deg);
             }
             float spin = r.speed * dt / 0.34f * Mathf.Rad2Deg;
+            float spinRear = spin * (r.braking ? 0.18f : (r.drifting ? 0.55f : 1f));
             if (r.visual.frontWheel != null) r.visual.frontWheel.Rotate(0f, spin, 0f, Space.Self);
-            if (r.visual.rearWheel != null) r.visual.rearWheel.Rotate(0f, spin, 0f, Space.Self);
+            if (r.visual.rearWheel != null) r.visual.rearWheel.Rotate(0f, spinRear, 0f, Space.Self);
 
             if (r.visual.riderRoot != null)
             {

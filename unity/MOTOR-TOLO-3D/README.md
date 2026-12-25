@@ -86,14 +86,17 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   física de salto y truco aéreo de 360°, placas de nitro, monedas de ruta, largada
   perfecta, combos/FURIA, escudo del casco, 22 objetos con efectos (área, curación,
   ralentizar, aturdir, empuje), K.O. con muerte permanente y reaparición tras caída.
-  La física de moto suma **inercia lateral** (carga apoyo, desliza y se endereza),
-  **manillar más lento a alta velocidad**, **carga longitudinal** (acelerar
-  desliza el tren trasero, frenar agarra el delantero), **deriva que come avance**
-  en curva, **freno de motor/arrastre** progresivo, **resorte de inclinación
-  subamortiguado**, **transferencia de peso** por aceleración real (hundida al
-  frenar, agachada al acelerar), **suspensión de resorte amortiguado** con rebote
-  y cabeceo en aterrizajes, baches y baranda, inclinación del piloto acompañando
-  la curva y reflejo de suspensión en el modelo y el piloto.
+  La física de moto suma **inercia lateral** (carga apoyo, desliza y se endereza)
+  y **en el aire conserva el impulso lateral** con corrección limitada de
+  manillar, **manillar más lento a alta velocidad**, **carga longitudinal real**
+  según la aceleración efectiva (acelerar desliza el tren trasero, frenar agarra
+  el delantero), **pérdida de tracción al inclinarse al límite**, **deriva que
+  come avance** en curva, **freno de motor/arrastre** progresivo, **rueda trasera
+  casi bloqueada** al frenar fuerte o derrapar, **resorte de inclinación
+  subamortiguado**, **transferencia de peso** (hundida al frenar, agachada al
+  acelerar), **suspensión de resorte amortiguado** con rebote y cabeceo en
+  aterrizajes, baches y baranda, inclinación del piloto acompañando la curva y
+  reflejo de suspensión en el modelo y el piloto.
 - **IA** (`Gameplay/MotorAI` dentro de `MotorGame.cs`): los rivales aceleran, usan
   nitro, cambian de carril para buscar objetos, esquivan tráfico/baches/rivales y
   atacan a izquierda o derecha; rubber-band suave y dificultad por velocidad/agresión.

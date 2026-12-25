@@ -813,7 +813,7 @@ export class Game {
       riderMount, nameTag,
       x: grid.x, distance: grid.d ?? 0, speed: 0,
       steer: 0, lean: 0, bob: rand(0, 6),
-      lateralVel: 0, longAccel: 0, susp: 0, suspVel: 0, leanVel: 0,
+      lateralVel: 0, longAccel: 0, susp: 0, suspVel: 0, leanVel: 0, loadGrip: 1, braking: false,
       maxHp, hp: maxHp, shield: 0,
       baseMaxSpeed: baseMax,
       power: size.power * body.power * (1 + weaponLv * 0.07) * (styleId === 'brawler' ? 1.12 : 1),
@@ -2448,7 +2448,7 @@ export class Game {
   resetHitReaction(r) {
     if (!r) return;
     r.lean = 0; r.pitch = 0; r.steer = 0;
-    r.lateralVel = 0; r.longAccel = 0; r.susp = 0; r.suspVel = 0; r.leanVel = 0;
+    r.lateralVel = 0; r.longAccel = 0; r.susp = 0; r.suspVel = 0; r.leanVel = 0; r.loadGrip = 1; r.braking = false;
     r.hitReact = 0; r.hitPower = 0; r.hitSide = 1; r.hitStun = 0; r.knockX = 0;
     r.hitRoll = 0; r.hitRollVel = 0; r.hitYaw = 0; r.hitYawVel = 0;
     r.hitPitch = 0; r.hitPitchVel = 0;
@@ -3254,7 +3254,9 @@ export class Game {
       // en el aire no hay tracción: mantenemos la inercia del salto
       if (r.speed > maxSpeed) r.speed -= 8 * dt;
     } else if (c.accel && !c.brake && !stunned) {
-      const acc = (r.boosting ? 26 : r.accel) * (sling ? 1.24 : 1) * statusMul;
+      // inclinada al límite, la rueda trasera pierde algo de tracción longitudinal
+      const leanLoad = clamp(Math.abs(r.lean || 0) / 0.7, 0, 1);
+      const acc = (r.boosting ? 26 : r.accel) * (sling ? 1.24 : 1) * statusMul * (1 - 0.14 * leanLoad);
       r.speed += acc * Math.max(0.06, 1 - (r.speed / maxSpeed) * 0.88) * dt;
     } else if (stunned) {
       r.speed -= 9 * dt;
@@ -3274,13 +3276,25 @@ export class Game {
     const targetSteer = clamp(c.steer || 0, -1, 1) * (stunned ? 0.25 : reeling ? 0.42 : 1);
     const steerResp = 9.6 - 3.2 * clamp(r.speed / 52, 0, 1);
     r.steer = damp(r.steer, targetSteer, steerResp, dt);
-    const lateralTarget = r.steer * (3.45 + r.speed * 0.082) * (drifting ? 1.55 : 1) * (r.airborne ? (r.airSteerMul ?? 0.35) : 1) * (r.steerMul || 1);
-    // carga longitudinal: al acelerar se descarga la rueda trasera (desliza),
-    // al frenar el tren delantero agarra más y la moto dobla más cerrada.
-    const loadGrip = c.accel && !c.brake ? (r.boosting ? 0.82 : 0.9) : (c.brake && !c.accel ? 1.12 : 1);
-    const gripRate = (r.airborne ? 2.3 : (drifting ? 4.6 : clamp(9.6 - r.speed * 0.045, 6.8, 9.6))) * loadGrip;
-    r.lateralVel = damp(r.lateralVel || 0, lateralTarget, gripRate, dt);
+    const lateralTarget = r.steer * (3.45 + r.speed * 0.082) * (drifting ? 1.55 : 1) * (r.steerMul || 1);
+    if (r.airborne) {
+      // en el aire no hay agarre: la inercia lateral sigue y el manillar solo
+      // puede inclinar un poco la moto para corregir la caída.
+      r.lateralVel = (r.lateralVel || 0) * Math.exp(-0.35 * dt) + r.steer * 2.2 * (r.airSteerMul ?? 0.35) * dt;
+    } else {
+      // carga longitudinal real: la transferencia de peso sigue a la
+      // aceleración efectiva (acelerar descarga el tren trasero y desliza;
+      // frenar carga el delantero y dobla más cerrado).
+      const driveAccel = clamp((r.speed - speedBefore) / Math.max(dt, 0.001), -42, 32);
+      const accelLoad = clamp(driveAccel / 32, 0, 1);
+      const brakeLoad = clamp(-driveAccel / 34, 0, 1);
+      const loadGrip = (1 - 0.18 * accelLoad) * (1 + 0.13 * brakeLoad);
+      r.loadGrip = loadGrip;
+      const gripRate = (drifting ? 4.6 : clamp(9.6 - r.speed * 0.045, 6.8, 9.6)) * loadGrip;
+      r.lateralVel = damp(r.lateralVel || 0, lateralTarget, gripRate, dt);
+    }
     r.x += r.lateralVel * dt;
+    r.braking = !!(c.brake && !c.accel && !r.airborne && r.speed > 6);
 
     // deriva por curva: doblar fuerte a velocidad come algo de avance
     if (!r.airborne && r.speed > 4) {
@@ -3403,7 +3417,8 @@ export class Game {
     }
     const spin = r.speed * dt / 0.34;
     b.wheelF.rotation.x -= spin;
-    b.wheelR.rotation.x -= spin;
+    // frenada fuerte o derrape: la rueda trasera tiende a bloquearse y gira menos
+    b.wheelR.rotation.x -= spin * (r.braking ? 0.18 : (r.drifting ? 0.55 : 1));
     b.wheelF.rotation.y = r.steer * 0.28;
     // chispitas de taser / agua en el rival con estado alterado
     if (r.stunTimer > 0 && chance(dt * 22)) this.fx.sparks(fxPos(cx + r.x, 1.05, -r.distance), 0x66d9ff, 2, 4);

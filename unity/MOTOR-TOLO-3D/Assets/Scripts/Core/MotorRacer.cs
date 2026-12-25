@@ -30,6 +30,8 @@ namespace MotorTolo
         public float pitchVis;
         public float lateralVel;
         public float longAccel;
+        public float loadGrip = 1f;
+        public bool braking;
         public float susp;
         public float suspVel;
         public float bob;
@@ -180,6 +182,8 @@ namespace MotorTolo
             hitStun = 0f;
             lateralVel = 0f;
             longAccel = 0f;
+            loadGrip = 1f;
+            braking = false;
             lean = 0f;
             leanVel = 0f;
             susp = 0f;

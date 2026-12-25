@@ -2968,6 +2968,61 @@ const realismTest2 = await pHq.evaluate(() => {
   return { steerLow, steerHigh, straightSpeed, cornerSpeed, coastHighLoss, coastLowLoss, leanHeld, leanRelease, leanSettled };
 });
 check('movimiento realista 3: manillar más lento a alta velocidad, deriva en curva, freno de motor y resorte de inclinación', realismTest2.steerLow > realismTest2.steerHigh * 1.1 && realismTest2.cornerSpeed < realismTest2.straightSpeed - 0.15 && realismTest2.coastHighLoss > 1.0 && realismTest2.coastHighLoss > realismTest2.coastLowLoss * 1.35 && realismTest2.leanHeld < -0.1 && realismTest2.leanRelease < -0.03 && Math.abs(realismTest2.leanSettled) < 0.02, JSON.stringify({ steerLow: +realismTest2.steerLow.toFixed(3), steerHigh: +realismTest2.steerHigh.toFixed(3), straight: +realismTest2.straightSpeed.toFixed(2), corner: +realismTest2.cornerSpeed.toFixed(2), coastHigh: +realismTest2.coastHighLoss.toFixed(2), coastLow: +realismTest2.coastLowLoss.toFixed(2), leanHeld: +realismTest2.leanHeld.toFixed(3), leanRelease: +realismTest2.leanRelease.toFixed(3), leanSettled: +realismTest2.leanSettled.toFixed(3) }));
+
+const realismTest3 = await pHq.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.crashT = 0; r.slowTimer = 0; r.stunTimer = 0;
+  };
+  const reset = (speed, x = -4) => {
+    revive(pl);
+    pl.distance = 900; pl.x = x; pl.speed = speed; pl.steer = 0; pl.lateralVel = 0; pl.longAccel = 0;
+    pl.susp = 0; pl.suspVel = 0; pl.pitch = 0; pl.lean = 0; pl.leanVel = 0; pl.loadGrip = 1; pl.braking = false;
+    pl.boost = 80; pl.boosting = false; pl.airborne = false; pl.airY = 0; pl.airVy = 0;
+    pl.bike.lean.rotation.z = 0; pl.bike.lean.rotation.x = 0;
+  };
+  const ctrl = (steer, extra = {}) => ({ accel: true, brake: false, steer, boost: false, punchLeft: false, punchRight: false, horn: false, ...extra });
+  g.state = 'race';
+  for (const c of g.traffic) { c.active = false; }
+  for (const q of g.potholes) { q.active = false; }
+  // 1) en el aire la inercia lateral se conserva y el manillar solo corrige un poco
+  reset(30, 0);
+  pl.airborne = true; pl.airY = 3; pl.airVy = 0; pl.lateralVel = 4;
+  g.integrateRacer(pl, ctrl(0, { accel: false }), 0.3);
+  const airLat = pl.lateralVel;
+  const airX = pl.x;
+  reset(30, 0);
+  pl.airborne = true; pl.airY = 3; pl.airVy = 0; pl.lateralVel = 0;
+  g.integrateRacer(pl, ctrl(1, { accel: false }), 0.3);
+  const airSteerLat = pl.lateralVel;
+  // 2) transferencia de peso: el agarre sale de la aceleracion efectiva
+  reset(30, -4);
+  g.integrateRacer(pl, ctrl(0), 0.1);
+  const accelGrip = pl.loadGrip;
+  reset(40, -4);
+  g.integrateRacer(pl, ctrl(0, { accel: false, brake: true }), 0.1);
+  const brakeGrip = pl.loadGrip;
+  // 3) frenada fuerte: la rueda trasera casi se bloquea respecto a la delantera
+  reset(40, -4);
+  g.integrateRacer(pl, ctrl(0), 0.02);
+  const wf0 = pl.bike.wheelF.rotation.x, wr0 = pl.bike.wheelR.rotation.x;
+  g.integrateRacer(pl, ctrl(0, { accel: false, brake: true }), 0.1);
+  const frontTurn = Math.abs(pl.bike.wheelF.rotation.x - wf0);
+  const rearTurn = Math.abs(pl.bike.wheelR.rotation.x - wr0);
+  const braking = pl.braking;
+  // 4) inclinada al limite, acelerar rinde un poco menos que derecho
+  reset(35, -4);
+  pl.airborne = false; pl.airY = 0;
+  g.integrateRacer(pl, ctrl(1), 0.3);
+  const leaned = { speed: pl.speed, lean: pl.lean };
+  reset(35, -4);
+  g.integrateRacer(pl, ctrl(0), 0.3);
+  const upright = { speed: pl.speed, lean: pl.lean };
+  revive(pl);
+  return { airLat, airX, airSteerLat, accelGrip, brakeGrip, frontTurn, rearTurn, braking, leaned, upright };
+});
+check('movimiento realista 4: inercia en el aire, agarre por transferencia real, rueda trasera bloqueada al frenar y tracción al inclinarse', realismTest3.airLat > 2.8 && realismTest3.airX > 0.8 && realismTest3.airSteerLat > 0.05 && realismTest3.accelGrip < 0.97 && realismTest3.brakeGrip > 1.05 && realismTest3.braking && realismTest3.frontTurn > realismTest3.rearTurn * 2 && realismTest3.leaned.speed < realismTest3.upright.speed - 0.05, JSON.stringify({ airLat: +realismTest3.airLat.toFixed(2), airX: +realismTest3.airX.toFixed(2), airSteer: +realismTest3.airSteerLat.toFixed(3), accelGrip: +realismTest3.accelGrip.toFixed(3), brakeGrip: +realismTest3.brakeGrip.toFixed(3), frontTurn: +realismTest3.frontTurn.toFixed(2), rearTurn: +realismTest3.rearTurn.toFixed(2), leaned: +realismTest3.leaned.speed.toFixed(2), upright: +realismTest3.upright.speed.toFixed(2) }));
 await pHq.close();
 
 // 13) Sin errores de consola/página
