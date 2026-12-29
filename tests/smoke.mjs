@@ -2978,7 +2978,7 @@ const realismTest3 = await pHq.evaluate(() => {
   const reset = (speed, x = -4) => {
     revive(pl);
     pl.distance = 900; pl.x = x; pl.speed = speed; pl.steer = 0; pl.lateralVel = 0; pl.longAccel = 0;
-    pl.susp = 0; pl.suspVel = 0; pl.pitch = 0; pl.lean = 0; pl.leanVel = 0; pl.loadGrip = 1; pl.braking = false;
+    pl.susp = 0; pl.suspVel = 0; pl.pitch = 0; pl.lean = 0; pl.leanVel = 0; pl.loadGrip = 1; pl.braking = false; pl.throttleState = 1;
     pl.boost = 80; pl.boosting = false; pl.airborne = false; pl.airY = 0; pl.airVy = 0;
     pl.bike.lean.rotation.z = 0; pl.bike.lean.rotation.x = 0;
   };
@@ -3034,7 +3034,7 @@ const realismTest4 = await pHq.evaluate(() => {
     revive(pl);
     pl.distance = 950; pl.x = x; pl.speed = speed; pl.steer = 0; pl.lateralVel = 0; pl.longAccel = 0;
     pl.susp = 0; pl.suspVel = 0; pl.pitch = 0; pl.pitchVel = 0; pl.lean = 0; pl.leanVel = 0;
-    pl.loadGrip = 1; pl.braking = false; pl.boost = 80; pl.boosting = false; pl.airborne = false; pl.airY = 0; pl.airVy = 0;
+    pl.loadGrip = 1; pl.braking = false; pl.boost = 80; pl.boosting = false; pl.airborne = false; pl.airY = 0; pl.airVy = 0; pl.throttleState = 1;
     pl.bike.lean.rotation.z = 0; pl.bike.lean.rotation.x = 0;
   };
   const ctrl = (steer, extra = {}) => ({ accel: true, brake: false, steer, boost: false, punchLeft: false, punchRight: false, horn: false, ...extra });
@@ -3116,7 +3116,7 @@ const realismTest6 = await pHq.evaluate(() => {
     revive(pl);
     pl.distance = 1010; pl.x = x; pl.speed = speed; pl.steer = 0; pl.lateralVel = 0; pl.longAccel = 0;
     pl.susp = 0; pl.suspVel = 0; pl.pitch = 0; pl.pitchVel = 0; pl.lean = 0; pl.leanVel = 0;
-    pl.loadGrip = 1; pl.braking = false; pl.airThrottle = 0; pl.boost = 80; pl.boosting = false;
+    pl.loadGrip = 1; pl.braking = false; pl.airThrottle = 0; pl.boost = 80; pl.boosting = false; pl.throttleState = 1;
     pl.airborne = false; pl.airY = 0; pl.airVy = 0; pl.bike.lean.rotation.z = 0; pl.bike.lean.rotation.x = 0;
   };
   const ctrl = (extra = {}) => ({ accel: false, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false, ...extra });
@@ -3138,6 +3138,38 @@ const realismTest6 = await pHq.evaluate(() => {
   return { dryLat, wetLat, dryBrake, wetBrake, dryAcc, wetAcc };
 });
 check('movimiento realista 7: asfalto mojado de Pichinguillo desliza más, frena más largo y acelera un poco menos', realismTest6.wetLat > realismTest6.dryLat * 1.25 && realismTest6.wetBrake > realismTest6.dryBrake + 0.5 && realismTest6.wetAcc < realismTest6.dryAcc - 0.12, JSON.stringify({ dryLat: +realismTest6.dryLat.toFixed(2), wetLat: +realismTest6.wetLat.toFixed(2), dryBrake: +realismTest6.dryBrake.toFixed(2), wetBrake: +realismTest6.wetBrake.toFixed(2), dryAcc: +realismTest6.dryAcc.toFixed(2), wetAcc: +realismTest6.wetAcc.toFixed(2) }));
+
+const realismTest7 = await pHq.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.crashT = 0; r.slowTimer = 0; r.stunTimer = 0;
+  };
+  const reset = (thr0) => {
+    revive(pl);
+    pl.distance = 1040; pl.x = -4; pl.speed = 10; pl.steer = 0; pl.lateralVel = 0; pl.longAccel = 0;
+    pl.susp = 0; pl.suspVel = 0; pl.pitch = 0; pl.pitchVel = 0; pl.lean = 0; pl.leanVel = 0;
+    pl.loadGrip = 1; pl.braking = false; pl.airThrottle = 0; pl.throttleState = thr0;
+    pl.boost = 80; pl.boosting = false; pl.airborne = false; pl.airY = 0; pl.airVy = 0;
+    pl.bike.lean.rotation.z = 0; pl.bike.lean.rotation.x = 0;
+  };
+  const ctrl = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  g.state = 'race';
+  for (const c of g.traffic) { c.active = false; }
+  for (const q of g.potholes) { q.active = false; }
+  reset(0);
+  g.integrateRacer(pl, ctrl, 0.05);
+  const cold = { speed: pl.speed, thr: pl.throttleState };
+  reset(1);
+  g.integrateRacer(pl, ctrl, 0.05);
+  const warm = { speed: pl.speed, thr: pl.throttleState };
+  reset(0);
+  g.integrateRacer(pl, ctrl, 0.5);
+  const spooled = { speed: pl.speed, thr: pl.throttleState };
+  revive(pl);
+  return { cold, warm, spooled };
+});
+check('movimiento realista 8: respuesta de acelerador progresiva (el motor no entrega todo de golpe)', realismTest7.cold.thr < 0.7 && realismTest7.warm.speed - realismTest7.cold.speed > 0.06 && realismTest7.spooled.thr > 0.98, JSON.stringify({ coldSpeed: +realismTest7.cold.speed.toFixed(2), warmSpeed: +realismTest7.warm.speed.toFixed(2), coldThr: +realismTest7.cold.thr.toFixed(2), spooledThr: +realismTest7.spooled.thr.toFixed(2) }));
 await pHq.close();
 
 // 13) Sin errores de consola/página

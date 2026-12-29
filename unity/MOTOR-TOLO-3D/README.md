@@ -86,7 +86,7 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   física de salto y truco aéreo de 360°, placas de nitro, monedas de ruta, largada
   perfecta, combos/FURIA, escudo del casco, 22 objetos con efectos (área, curación,
   ralentizar, aturdir, empuje), K.O. con muerte permanente y reaparición tras caída.
-  La física de moto suma **inercia lateral** (carga apoyo, desliza y se endereza)
+  La física de moto suma **acelerador progresivo**, **inercia lateral** (carga apoyo, desliza y se endereza)
   y **en el aire conserva el impulso lateral** con corrección limitada de
   manillar y control de actitud con acelerador/freno, **manillar más lento a alta velocidad**, **carga longitudinal real**
   según la aceleración efectiva (acelerar desliza el tren trasero, frenar agarra

@@ -2795,6 +2795,10 @@ namespace MotorTolo
             }
             maxSpeed = capSpeed * (r.boosting ? r.boostMul : 1f);
 
+            // respuesta de acelerador progresiva: el motor no entrega todo de golpe
+            float thrTarget = c.throttle > 0.1f && c.brake <= 0.1f && !stunned ? 1f : 0f;
+            r.throttleState = MotorMath.Damp(r.throttleState, thrTarget, thrTarget > 0f ? 10f : 16f, dt);
+            float thr = 0.4f + 0.6f * r.throttleState;
             float speedBefore = r.speed;
             if (r.airborne)
             {
@@ -2803,7 +2807,7 @@ namespace MotorTolo
             else if (c.throttle > 0.1f && c.brake <= 0.1f && !stunned)
             {
                 float leanLoad = Mathf.Clamp01(Mathf.Abs(r.lean) / 0.7f);
-                float acc = (r.boosting ? 26f : r.accel) * statusMul * (honda ? 1.24f : 1f) * (1f - 0.14f * leanLoad) * (1f - 0.08f * wet);
+                float acc = (r.boosting ? 26f : r.accel) * statusMul * (honda ? 1.24f : 1f) * (1f - 0.14f * leanLoad) * (1f - 0.08f * wet) * thr;
                 r.speed += acc * Mathf.Max(0.06f, 1f - (r.speed / Mathf.Max(1f, maxSpeed)) * 0.88f) * dt;
             }
             else if (stunned)
