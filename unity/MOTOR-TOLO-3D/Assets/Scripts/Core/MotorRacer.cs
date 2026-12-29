@@ -57,6 +57,8 @@ namespace MotorTolo
         public float hitYawVel;
         public float riderRoll;
         public float riderRollVel;
+        public float riderLean;
+        public float riderLeanVel;
         public float riderPitch;
         public float riderPitchVel;
         public float riderTwist;
@@ -201,6 +203,8 @@ namespace MotorTolo
             hitYawVel = 0f;
             riderRoll = 0f;
             riderRollVel = 0f;
+            riderLean = 0f;
+            riderLeanVel = 0f;
             riderPitch = 0f;
             riderPitchVel = 0f;
             riderTwist = 0f;

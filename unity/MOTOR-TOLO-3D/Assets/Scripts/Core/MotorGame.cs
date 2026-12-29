@@ -3515,6 +3515,15 @@ namespace MotorTolo
                         b.bumperCd = 0.65f;
                         a.speed *= 0.97f;
                         b.speed *= 0.97f;
+                        float ma = 1f / Mathf.Max(0.55f, a.stability);
+                        float mb = 1f / Mathf.Max(0.55f, b.stability);
+                        float wa = (2f * ma) / (ma + mb);
+                        float wb = (2f * mb) / (ma + mb);
+                        float kick = Mathf.Min(3.2f, 1.2f + Mathf.Abs(a.speed - b.speed) * 0.05f);
+                        a.lateralVel -= dir * kick * wa;
+                        b.lateralVel += dir * kick * wb;
+                        a.suspVel -= 1.1f;
+                        b.suspVel -= 1.1f;
                         if (a.isPlayer || b.isPlayer)
                         {
                             stats.rams++;
@@ -4188,10 +4197,18 @@ namespace MotorTolo
             if (r.visual.riderRoot != null)
             {
                 float swing = r.attackAnim > 0f ? Mathf.Sin((1f - r.attackAnim / 0.34f) * Mathf.PI) : 0f;
+                float riderTarget = (-r.steer * 0.17f - slideN * 0.05f) * speedRatio;
+                int riderSteps = Mathf.Max(1, Mathf.CeilToInt(dt / 0.016f));
+                float rh = dt / riderSteps;
+                for (int ri = 0; ri < riderSteps; ri++)
+                {
+                    r.riderLeanVel += (-85f * (r.riderLean - riderTarget) - 11.5f * r.riderLeanVel) * rh;
+                    r.riderLean = Mathf.Clamp(r.riderLean + r.riderLeanVel * rh, -0.8f, 0.8f);
+                }
                 r.visual.riderRoot.localRotation = Quaternion.Euler(
                     Mathf.Sin(r.bob * 0.9f) * 2f * speedRatio + r.riderPitch * Mathf.Rad2Deg * 0.35f - Mathf.Clamp(r.longAccel * 0.0012f, -0.022f, 0.035f) * Mathf.Rad2Deg,
                     -r.attackSide * swing * 32f + r.riderTwist * Mathf.Rad2Deg * 0.35f,
-                    (-r.steer * 10f - slideN * 2.9f) * speedRatio + r.riderRoll * Mathf.Rad2Deg * 0.5f);
+                    (r.riderLean + r.riderRoll * 0.6f) * Mathf.Rad2Deg);
                 Vector3 rlp = r.visual.riderRoot.localPosition;
                 rlp.y = Mathf.Max(0f, r.riderLift) * 0.14f;
                 r.visual.riderRoot.localPosition = rlp;

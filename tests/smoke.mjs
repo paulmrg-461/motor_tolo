@@ -1903,6 +1903,9 @@ const context = await p.evaluate(() => {
     g.audio[m] = (...args) => { calls.push(m); return false; };
   }
   g.debugControls = { accel: true, brake: false, steer: 1, boost: false, punchLeft: false, punchRight: false, horn: false };
+  for (const r of g.racers) { if (r !== pl) { r.distance = 1600; r.x = -4; } }
+  pl.crashed = false; pl.dead = false; pl.finished = false; pl.stunTimer = 0; pl.airborne = false; pl.airY = 0; pl.airVy = 0;
+  pl.steer = 0; pl.lateralVel = 0; pl.lean = 0; pl.leanVel = 0;
   pl.distance = 800; pl.x = 0; pl.speed = 30; pl.rank = 6; g._lastPlayerRank = 6;
   g._lastLeader = null;
   T.step(1.2);
@@ -3170,6 +3173,46 @@ const realismTest7 = await pHq.evaluate(() => {
   return { cold, warm, spooled };
 });
 check('movimiento realista 8: respuesta de acelerador progresiva (el motor no entrega todo de golpe)', realismTest7.cold.thr < 0.7 && realismTest7.warm.speed - realismTest7.cold.speed > 0.06 && realismTest7.spooled.thr > 0.98, JSON.stringify({ coldSpeed: +realismTest7.cold.speed.toFixed(2), warmSpeed: +realismTest7.warm.speed.toFixed(2), coldThr: +realismTest7.cold.thr.toFixed(2), spooledThr: +realismTest7.spooled.thr.toFixed(2) }));
+
+const realismTest8 = await pHq.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.crashT = 0; r.slowTimer = 0; r.stunTimer = 0;
+  };
+  const reset = () => {
+    revive(pl);
+    pl.distance = 1060; pl.x = -4; pl.speed = 30; pl.steer = 0; pl.lateralVel = 0; pl.longAccel = 0;
+    pl.susp = 0; pl.suspVel = 0; pl.pitch = 0; pl.pitchVel = 0; pl.lean = 0; pl.leanVel = 0;
+    pl.loadGrip = 1; pl.braking = false; pl.airThrottle = 0; pl.throttleState = 1;
+    pl.riderLean = 0; pl.riderLeanVel = 0; pl.riderRoll = 0; pl.riderRollVel = 0;
+    pl.boost = 80; pl.boosting = false; pl.airborne = false; pl.airY = 0; pl.airVy = 0;
+    pl.bike.lean.rotation.z = 0; pl.bike.lean.rotation.x = 0; pl.riderMount.rotation.z = 0; pl.riderMount.rotation.x = 0;
+  };
+  const ctrl = (steer) => ({ accel: true, brake: false, steer, boost: false, punchLeft: false, punchRight: false, horn: false });
+  g.state = 'race';
+  for (const c of g.traffic) { c.active = false; }
+  for (const q of g.potholes) { q.active = false; }
+  // 1) el torso del piloto entra al apoyo con resorte propio y sigue de largo un instante al soltar
+  reset();
+  for (let i = 0; i < 18; i++) g.integrateRacer(pl, ctrl(1), 1 / 60);
+  const held = pl.riderMount.rotation.z;
+  for (let i = 0; i < 4; i++) g.integrateRacer(pl, ctrl(0), 1 / 60);
+  const afterRelease = pl.riderMount.rotation.z;
+  for (let i = 0; i < 80; i++) g.integrateRacer(pl, ctrl(0), 1 / 60);
+  const settled = pl.riderMount.rotation.z;
+  // 2) choque lateral entre motos: impulso de costado y rebote de suspensión
+  for (const r of g.racers) { revive(r); r.distance = 1400; r.x = -4; }
+  const rival = g.racers.find((r) => r !== pl);
+  revive(pl); revive(rival);
+  pl.distance = 980; pl.x = 0; pl.speed = 32; pl.lateralVel = 0; pl.suspVel = 0; pl.susp = 0; pl.bumperCd = 0; pl.airborne = false;
+  rival.distance = 980; rival.x = 0.7; rival.speed = 24; rival.lateralVel = 0; rival.suspVel = 0; rival.susp = 0; rival.bumperCd = 0; rival.airborne = false;
+  g.resolveRacerCollisions(0.016);
+  const kick = { pLat: pl.lateralVel || 0, rLat: rival.lateralVel || 0, pSusp: pl.suspVel || 0, rSusp: rival.suspVel || 0 };
+  for (const r of g.racers) { revive(r); r.distance = 1400; r.x = -4; r.crashed = false; }
+  return { held, afterRelease, settled, kick };
+});
+check('movimiento realista 9: torso del piloto con resorte propio y choque lateral entre motos con empuje e impacto de suspensión', Math.abs(realismTest8.held) > 0.04 && Math.abs(realismTest8.afterRelease) > Math.abs(realismTest8.held) * 0.25 && Math.sign(realismTest8.afterRelease) === Math.sign(realismTest8.held) && Math.abs(realismTest8.settled) < 0.02 && Math.abs(realismTest8.kick.pLat) > 0.25 && Math.abs(realismTest8.kick.rLat) > 0.25 && realismTest8.kick.pLat * realismTest8.kick.rLat < 0 && realismTest8.kick.pSusp < -0.3 && realismTest8.kick.rSusp < -0.3, JSON.stringify({ held: +realismTest8.held.toFixed(3), afterRelease: +realismTest8.afterRelease.toFixed(3), settled: +realismTest8.settled.toFixed(3), pLat: +realismTest8.kick.pLat.toFixed(2), rLat: +realismTest8.kick.rLat.toFixed(2), pSusp: +realismTest8.kick.pSusp.toFixed(2), rSusp: +realismTest8.kick.rSusp.toFixed(2) }));
 await pHq.close();
 
 // 13) Sin errores de consola/página

@@ -813,7 +813,7 @@ export class Game {
       riderMount, nameTag,
       x: grid.x, distance: grid.d ?? 0, speed: 0,
       steer: 0, lean: 0, bob: rand(0, 6),
-      lateralVel: 0, longAccel: 0, susp: 0, suspVel: 0, leanVel: 0, pitchVel: 0, loadGrip: 1, braking: false, airThrottle: 0, throttleState: 0,
+      lateralVel: 0, longAccel: 0, susp: 0, suspVel: 0, leanVel: 0, pitchVel: 0, loadGrip: 1, braking: false, airThrottle: 0, throttleState: 0, riderLean: 0, riderLeanVel: 0,
       maxHp, hp: maxHp, shield: 0,
       baseMaxSpeed: baseMax,
       power: size.power * body.power * (1 + weaponLv * 0.07) * (styleId === 'brawler' ? 1.12 : 1),
@@ -2448,7 +2448,7 @@ export class Game {
   resetHitReaction(r) {
     if (!r) return;
     r.lean = 0; r.pitch = 0; r.steer = 0;
-    r.lateralVel = 0; r.longAccel = 0; r.susp = 0; r.suspVel = 0; r.leanVel = 0; r.pitchVel = 0; r.loadGrip = 1; r.braking = false; r.airThrottle = 0; r.throttleState = 0;
+    r.lateralVel = 0; r.longAccel = 0; r.susp = 0; r.suspVel = 0; r.leanVel = 0; r.pitchVel = 0; r.loadGrip = 1; r.braking = false; r.airThrottle = 0; r.throttleState = 0; r.riderLean = 0; r.riderLeanVel = 0;
     r.hitReact = 0; r.hitPower = 0; r.hitSide = 1; r.hitStun = 0; r.knockX = 0;
     r.hitRoll = 0; r.hitRollVel = 0; r.hitYaw = 0; r.hitYawVel = 0;
     r.hitPitch = 0; r.hitPitchVel = 0;
@@ -3461,7 +3461,15 @@ export class Game {
       const home = rm.userData.homePos || ZERO_POS;
       const chargeWind = r.attackCharging ? (r.chargeSide || 1) * 0.22 * (0.28 + 0.72 * (r.attackCharge || 0)) : 0;
       const atkTwist = r.attackAnim > 0 ? -(r.attackSide || 1) * 0.16 * atkAmt : 0;
-      rm.rotation.z = damp(rm.rotation.z, (-r.steer * 0.17 - slideN * 0.05) * speedRatio + chargeWind + (r.riderRoll || 0), 11, dt);
+      // el torso del piloto tiene su propio resorte: acompaña la curva con inercia
+      const riderTarget = (-r.steer * 0.17 - slideN * 0.05) * speedRatio + chargeWind;
+      const bodySteps = Math.max(1, Math.ceil(dt / 0.016));
+      const bh = dt / bodySteps;
+      for (let bi = 0; bi < bodySteps; bi++) {
+        r.riderLeanVel = (r.riderLeanVel || 0) + (-85 * ((r.riderLean || 0) - riderTarget) - 11.5 * (r.riderLeanVel || 0)) * bh;
+        r.riderLean = clamp((r.riderLean || 0) + r.riderLeanVel * bh, -0.8, 0.8);
+      }
+      rm.rotation.z = (r.riderLean || 0) + (r.riderRoll || 0) * 0.6;
       rm.rotation.x = damp(rm.rotation.x, (r.boosting ? 0.05 : 0) + (r.riderPitch || 0) - clamp((r.longAccel || 0) * 0.0012, -0.022, 0.035), 9, dt);
       rm.rotation.y = damp(rm.rotation.y, atkTwist + (r.riderTwist || 0), 11, dt);
       rm.position.x = damp(rm.position.x, (home.x || 0) + (r.riderRoll || 0) * 0.14, 10, dt);
@@ -3736,6 +3744,12 @@ export class Game {
           const slow = fast === a ? b : a;
           slow.speed *= 0.93;
           a.bumperCd = 0.6; b.bumperCd = 0.6;
+          // choque lateral real: ambos salen empujados de costado y la suspensión rebota
+          const kick = Math.min(3.2, 1.2 + Math.abs(a.speed - b.speed) * 0.05);
+          a.lateralVel = (a.lateralVel || 0) - dir * kick * wa;
+          b.lateralVel = (b.lateralVel || 0) + dir * kick * wb;
+          a.suspVel = (a.suspVel || 0) - 1.1;
+          b.suspVel = (b.suspVel || 0) - 1.1;
           if (fast.isPlayer || slow.isPlayer) {
             this.cameraShake = Math.max(this.cameraShake, 0.2);
             this.audio.bounce?.(0.6);
