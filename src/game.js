@@ -813,7 +813,7 @@ export class Game {
       riderMount, nameTag,
       x: grid.x, distance: grid.d ?? 0, speed: 0,
       steer: 0, lean: 0, bob: rand(0, 6),
-      lateralVel: 0, longAccel: 0, susp: 0, suspVel: 0, leanVel: 0, pitchVel: 0, loadGrip: 1, braking: false,
+      lateralVel: 0, longAccel: 0, susp: 0, suspVel: 0, leanVel: 0, pitchVel: 0, loadGrip: 1, braking: false, airThrottle: 0,
       maxHp, hp: maxHp, shield: 0,
       baseMaxSpeed: baseMax,
       power: size.power * body.power * (1 + weaponLv * 0.07) * (styleId === 'brawler' ? 1.12 : 1),
@@ -1642,7 +1642,7 @@ export class Game {
     const height = r.airMax || 0;
     const trick = !!r.trickDone;
     r.airY = 0; r.airVy = 0; r.airTime = 0; r.airborne = false; r.airMax = 0;
-    r.trickProgress = 0; r.trickDone = false;
+    r.trickProgress = 0; r.trickDone = false; r.airThrottle = 0;
     r.suspVel = (r.suspVel || 0) - (2.4 + Math.min(3.2, height * 1.35));
     const px = roadCenter(this.route, r.distance) + r.x;
     if (r.isLocal) {
@@ -2448,7 +2448,7 @@ export class Game {
   resetHitReaction(r) {
     if (!r) return;
     r.lean = 0; r.pitch = 0; r.steer = 0;
-    r.lateralVel = 0; r.longAccel = 0; r.susp = 0; r.suspVel = 0; r.leanVel = 0; r.pitchVel = 0; r.loadGrip = 1; r.braking = false;
+    r.lateralVel = 0; r.longAccel = 0; r.susp = 0; r.suspVel = 0; r.leanVel = 0; r.pitchVel = 0; r.loadGrip = 1; r.braking = false; r.airThrottle = 0;
     r.hitReact = 0; r.hitPower = 0; r.hitSide = 1; r.hitStun = 0; r.knockX = 0;
     r.hitRoll = 0; r.hitRollVel = 0; r.hitYaw = 0; r.hitYawVel = 0;
     r.hitPitch = 0; r.hitPitchVel = 0;
@@ -3297,6 +3297,7 @@ export class Game {
     }
     r.x += r.lateralVel * dt;
     r.braking = !!(c.brake && !c.accel && !r.airborne && r.speed > 6);
+    r.airThrottle = r.airborne ? ((c.accel && !c.brake ? 1 : 0) - (c.brake && !c.accel ? 1 : 0)) : 0;
 
     // deriva por curva: doblar fuerte a velocidad come algo de avance
     if (!r.airborne && r.speed > 4) {
@@ -3413,7 +3414,7 @@ export class Game {
     b.lean.rotation.z = (r.lean || 0) + (r.hitRoll || 0) * 0.75;
     // caballito con nitro + cabeceo por aceleración/frenada + suspensión al golpe/aterrizar
     const wheelie = (r.boosting && r.speed > 18) ? 0.17 : 0;
-    const airPitch = r.airborne ? clamp((r.airVy || 0) * 0.03, -0.14, 0.22) : 0;
+    const airPitch = r.airborne ? clamp((r.airVy || 0) * 0.03, -0.14, 0.22) + clamp(r.airThrottle || 0, -1, 1) * 0.055 : 0;
     const suspPitch = clamp((r.susp || 0) * 0.35, -0.085, 0.055);
     b.lean.rotation.x = damp(b.lean.rotation.x, wheelie + (r.pitch || 0) + airPitch + suspPitch + (r.hitPitch || 0) * 0.95, 8, dt);
     b.lean.position.y = damp(b.lean.position.y, (wheelie > 0 ? 0.065 : 0) + (r.pitch || 0) * 0.2 + Math.max(0, r.riderLift || 0) * 0.03 + (r.susp || 0) * 0.42, 9, dt);

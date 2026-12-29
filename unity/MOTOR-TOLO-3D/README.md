@@ -88,7 +88,7 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   ralentizar, aturdir, empuje), K.O. con muerte permanente y reaparición tras caída.
   La física de moto suma **inercia lateral** (carga apoyo, desliza y se endereza)
   y **en el aire conserva el impulso lateral** con corrección limitada de
-  manillar, **manillar más lento a alta velocidad**, **carga longitudinal real**
+  manillar y control de actitud con acelerador/freno, **manillar más lento a alta velocidad**, **carga longitudinal real**
   según la aceleración efectiva (acelerar desliza el tren trasero, frenar agarra
   el delantero), **pérdida de agarre al límite del apoyo** y de tracción al
   inclinarse, **deriva que come avance** en curva, **freno de motor/arrastre

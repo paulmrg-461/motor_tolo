@@ -2112,6 +2112,7 @@ namespace MotorTolo
             r.airMax = 0f;
             r.trickProgress = 0f;
             r.trickDone = false;
+            r.airThrottle = 0f;
             r.suspVel -= 2.4f + Mathf.Min(3.2f, height * 1.35f);
             if (r.isLocal)
             {
@@ -2847,6 +2848,7 @@ namespace MotorTolo
             }
             r.x += r.lateralVel * dt;
             r.braking = c.brake > 0.1f && c.throttle <= 0.1f && !r.airborne && r.speed > 6f;
+            r.airThrottle = r.airborne ? ((c.throttle > 0.1f && c.brake <= 0.1f ? 1f : 0f) - (c.brake > 0.1f && c.throttle <= 0.1f ? 1f : 0f)) : 0f;
 
             // deriva por curva: doblar fuerte a velocidad come algo de avance
             if (!r.airborne && r.speed > 4f)
@@ -4165,7 +4167,7 @@ namespace MotorTolo
                     r.lean = Mathf.Clamp(r.lean + r.leanVel * lh, -0.88f, 0.88f);
                 }
                 float wheelie = (r.boosting && r.speed > 18f) ? 0.17f : 0f;
-                float airPitch = r.airborne ? Mathf.Clamp(r.airVy * 0.03f, -0.14f, 0.22f) : 0f;
+                float airPitch = r.airborne ? Mathf.Clamp(r.airVy * 0.03f, -0.14f, 0.22f) + Mathf.Clamp(r.airThrottle, -1f, 1f) * 0.055f : 0f;
                 float suspPitch = Mathf.Clamp(r.susp * 0.35f, -0.085f, 0.055f);
                 r.pitchVis = MotorMath.Damp(r.pitchVis, wheelie + r.pitch + airPitch + suspPitch, 8f, dt);
                 Vector3 mlp = r.visual.model.localPosition;
