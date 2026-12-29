@@ -2723,6 +2723,7 @@ namespace MotorTolo
         // ---------------------------------------------------------
         private void IntegrateRacer(MotorRacer r, MotorControl c, float dt)
         {
+            float wet = Route.rain ? 1f : 0f;
             float diffAi = Difficulty().aiSpeed;
             bool isAI = !r.isLocal && !r.isCop && !r.netControlled;
             float aiMax = isAI ? r.baseMaxSpeed * diffAi : r.baseMaxSpeed;
@@ -2740,7 +2741,7 @@ namespace MotorTolo
             bool fury = r.isPlayer && furyTimer > 0f;
             bool honda = r.isLocal && r.hondaTimer > 0f;
 
-            bool drifting = c.brake > 0.1f && Mathf.Abs(c.steer) > 0.35f && r.speed > 18f && !stunned && !reeling && !r.airborne;
+            bool drifting = c.brake > 0.1f && Mathf.Abs(c.steer) > 0.35f && r.speed > (18f - 4f * wet) && !stunned && !reeling && !r.airborne;
             r.drifting = drifting;
             if (drifting)
             {
@@ -2802,7 +2803,7 @@ namespace MotorTolo
             else if (c.throttle > 0.1f && c.brake <= 0.1f && !stunned)
             {
                 float leanLoad = Mathf.Clamp01(Mathf.Abs(r.lean) / 0.7f);
-                float acc = (r.boosting ? 26f : r.accel) * statusMul * (honda ? 1.24f : 1f) * (1f - 0.14f * leanLoad);
+                float acc = (r.boosting ? 26f : r.accel) * statusMul * (honda ? 1.24f : 1f) * (1f - 0.14f * leanLoad) * (1f - 0.08f * wet);
                 r.speed += acc * Mathf.Max(0.06f, 1f - (r.speed / Mathf.Max(1f, maxSpeed)) * 0.88f) * dt;
             }
             else if (stunned)
@@ -2811,7 +2812,7 @@ namespace MotorTolo
             }
             else if (c.brake > 0.1f)
             {
-                r.speed -= (drifting ? 11f : 34f) * dt;
+                r.speed -= (drifting ? 11f : 34f) * (1f - 0.22f * wet) * dt;
             }
             else
             {
@@ -2843,7 +2844,7 @@ namespace MotorTolo
                 float brakeLoad = Mathf.Clamp01(-driveAccel / 34f);
                 float loadGrip = (1f - 0.18f * accelLoad) * (1f + 0.13f * brakeLoad);
                 r.loadGrip = loadGrip;
-                float gripRate = (drifting ? 4.6f : Mathf.Clamp(9.6f - r.speed * 0.045f, 6.8f, 9.6f)) * loadGrip;
+                float gripRate = (drifting ? 4.6f : Mathf.Clamp(9.6f - r.speed * 0.045f, 6.8f, 9.6f)) * loadGrip * (1f - 0.24f * wet);
                 r.lateralVel = MotorMath.Damp(r.lateralVel, lateralTarget, gripRate, dt);
             }
             r.x += r.lateralVel * dt;

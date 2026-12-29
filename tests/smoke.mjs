@@ -3103,6 +3103,41 @@ const realismTest5 = await pHq.evaluate(() => {
   return { throttlePitch, brakePitch, throttle, brake, groundThrottle };
 });
 check('movimiento realista 6: control de actitud en el aire con acelerador y freno', realismTest5.throttle === 1 && realismTest5.brake === -1 && realismTest5.groundThrottle === 0 && realismTest5.throttlePitch > realismTest5.brakePitch + 0.03, JSON.stringify({ throttlePitch: +realismTest5.throttlePitch.toFixed(3), brakePitch: +realismTest5.brakePitch.toFixed(3), throttle: realismTest5.throttle, brake: realismTest5.brake, ground: realismTest5.groundThrottle }));
+
+const realismTest6 = await pHq.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const oldRoute = g.route;
+  const setRain = (on) => { g.route = on ? { ...oldRoute, rain: true } : oldRoute; };
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.crashT = 0; r.slowTimer = 0; r.stunTimer = 0;
+  };
+  const reset = (speed, x = -4) => {
+    revive(pl);
+    pl.distance = 1010; pl.x = x; pl.speed = speed; pl.steer = 0; pl.lateralVel = 0; pl.longAccel = 0;
+    pl.susp = 0; pl.suspVel = 0; pl.pitch = 0; pl.pitchVel = 0; pl.lean = 0; pl.leanVel = 0;
+    pl.loadGrip = 1; pl.braking = false; pl.airThrottle = 0; pl.boost = 80; pl.boosting = false;
+    pl.airborne = false; pl.airY = 0; pl.airVy = 0; pl.bike.lean.rotation.z = 0; pl.bike.lean.rotation.x = 0;
+  };
+  const ctrl = (extra = {}) => ({ accel: false, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false, ...extra });
+  g.state = 'race';
+  for (const c of g.traffic) { c.active = false; }
+  for (const q of g.potholes) { q.active = false; }
+  // 1) asfalto mojado conserva más la deriva lateral
+  setRain(false); reset(30); pl.lateralVel = 4;
+  g.integrateRacer(pl, ctrl({ accel: true }), 0.2); const dryLat = pl.lateralVel;
+  setRain(true); reset(30); pl.lateralVel = 4;
+  g.integrateRacer(pl, ctrl({ accel: true }), 0.2); const wetLat = pl.lateralVel;
+  // 2) frena menos al mojado
+  setRain(false); reset(40); g.integrateRacer(pl, ctrl({ brake: true }), 0.2); const dryBrake = pl.speed;
+  setRain(true); reset(40); g.integrateRacer(pl, ctrl({ brake: true }), 0.2); const wetBrake = pl.speed;
+  // 3) acelera un poco menos al mojado
+  setRain(false); reset(10); g.integrateRacer(pl, ctrl({ accel: true }), 0.25); const dryAcc = pl.speed;
+  setRain(true); reset(10); g.integrateRacer(pl, ctrl({ accel: true }), 0.25); const wetAcc = pl.speed;
+  setRain(false); g.route = oldRoute; revive(pl);
+  return { dryLat, wetLat, dryBrake, wetBrake, dryAcc, wetAcc };
+});
+check('movimiento realista 7: asfalto mojado de Pichinguillo desliza más, frena más largo y acelera un poco menos', realismTest6.wetLat > realismTest6.dryLat * 1.25 && realismTest6.wetBrake > realismTest6.dryBrake + 0.5 && realismTest6.wetAcc < realismTest6.dryAcc - 0.12, JSON.stringify({ dryLat: +realismTest6.dryLat.toFixed(2), wetLat: +realismTest6.wetLat.toFixed(2), dryBrake: +realismTest6.dryBrake.toFixed(2), wetBrake: +realismTest6.wetBrake.toFixed(2), dryAcc: +realismTest6.dryAcc.toFixed(2), wetAcc: +realismTest6.wetAcc.toFixed(2) }));
 await pHq.close();
 
 // 13) Sin errores de consola/página

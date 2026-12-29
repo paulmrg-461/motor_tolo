@@ -3186,6 +3186,7 @@ export class Game {
 
   integrateRacer(r, c, dt) {
     const route = this.route;
+    const wet = route.rain ? 1 : 0;
     const diff = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
     const isAI = !r.isLocal;
     const aiMax = isAI ? r.baseMaxSpeed * diff.aiSpeed : r.baseMaxSpeed;
@@ -3201,7 +3202,7 @@ export class Game {
     const reeling = (r.hitStun || 0) > 0;
     const statusMul = Math.max(0.3, (r.stunTimer > 0 ? 0.5 : 1) * (r.slowTimer > 0 ? 0.66 : 1) * (reeling ? 0.86 : 1));
     const stunned = r.stunTimer > 0;
-    const drifting = !!c.brake && Math.abs(c.steer || 0) > 0.35 && r.speed > 18 && !stunned && !reeling && !r.crashed && !r.airborne;
+    const drifting = !!c.brake && Math.abs(c.steer || 0) > 0.35 && r.speed > (18 - 4 * wet) && !stunned && !reeling && !r.crashed && !r.airborne;
     r.drifting = drifting;
     if (drifting) {
       r.driftTime = (r.driftTime || 0) + dt;
@@ -3256,12 +3257,12 @@ export class Game {
     } else if (c.accel && !c.brake && !stunned) {
       // inclinada al límite, la rueda trasera pierde algo de tracción longitudinal
       const leanLoad = clamp(Math.abs(r.lean || 0) / 0.7, 0, 1);
-      const acc = (r.boosting ? 26 : r.accel) * (sling ? 1.24 : 1) * statusMul * (1 - 0.14 * leanLoad);
+      const acc = (r.boosting ? 26 : r.accel) * (sling ? 1.24 : 1) * statusMul * (1 - 0.14 * leanLoad) * (1 - 0.08 * wet);
       r.speed += acc * Math.max(0.06, 1 - (r.speed / maxSpeed) * 0.88) * dt;
     } else if (stunned) {
       r.speed -= 9 * dt;
     } else if (c.brake) {
-      r.speed -= (drifting ? 11 : 34) * dt;
+      r.speed -= (drifting ? 11 : 34) * (1 - 0.22 * wet) * dt;
     } else {
       // freno de motor + arrastre: a más velocidad, más retención al soltar gas
       r.speed -= (2.2 + r.speed * r.speed * 0.0018) * dt;
@@ -3292,7 +3293,7 @@ export class Game {
       const brakeLoad = clamp(-driveAccel / 34, 0, 1);
       const loadGrip = (1 - 0.18 * accelLoad) * (1 + 0.13 * brakeLoad);
       r.loadGrip = loadGrip;
-      const gripRate = (drifting ? 4.6 : clamp(9.6 - r.speed * 0.045, 6.8, 9.6)) * loadGrip;
+      const gripRate = (drifting ? 4.6 : clamp(9.6 - r.speed * 0.045, 6.8, 9.6)) * loadGrip * (1 - 0.24 * wet);
       r.lateralVel = damp(r.lateralVel || 0, lateralTarget, gripRate, dt);
     }
     r.x += r.lateralVel * dt;

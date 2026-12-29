@@ -91,8 +91,10 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   manillar y control de actitud con acelerador/freno, **manillar más lento a alta velocidad**, **carga longitudinal real**
   según la aceleración efectiva (acelerar desliza el tren trasero, frenar agarra
   el delantero), **pérdida de agarre al límite del apoyo** y de tracción al
-  inclinarse, **deriva que come avance** en curva, **freno de motor/arrastre
-  cuadrático**, **rueda trasera casi bloqueada** al frenar fuerte o derrapar,
+  inclinarse, **deriva que come avance** en curva, **asfalto mojado de
+  Pichinguillo** con menos agarre, derrape más fácil y frenada más larga,
+  **freno de motor/arrastre cuadrático**, **rueda trasera casi bloqueada** al
+  frenar fuerte o derrapar,
   **resorte de inclinación subamortiguado** y **resorte de horquilla** (se hunde,
   rebota y se asienta), **transferencia de peso** (hundida al frenar, agachada
   al acelerar), **suspensión de resorte amortiguado** con rebote en aterrizajes,
