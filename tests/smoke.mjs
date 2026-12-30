@@ -3213,6 +3213,37 @@ const realismTest8 = await pHq.evaluate(() => {
   return { held, afterRelease, settled, kick };
 });
 check('movimiento realista 9: torso del piloto con resorte propio y choque lateral entre motos con empuje e impacto de suspensión', Math.abs(realismTest8.held) > 0.04 && Math.abs(realismTest8.afterRelease) > Math.abs(realismTest8.held) * 0.25 && Math.sign(realismTest8.afterRelease) === Math.sign(realismTest8.held) && Math.abs(realismTest8.settled) < 0.02 && Math.abs(realismTest8.kick.pLat) > 0.25 && Math.abs(realismTest8.kick.rLat) > 0.25 && realismTest8.kick.pLat * realismTest8.kick.rLat < 0 && realismTest8.kick.pSusp < -0.3 && realismTest8.kick.rSusp < -0.3, JSON.stringify({ held: +realismTest8.held.toFixed(3), afterRelease: +realismTest8.afterRelease.toFixed(3), settled: +realismTest8.settled.toFixed(3), pLat: +realismTest8.kick.pLat.toFixed(2), rLat: +realismTest8.kick.rLat.toFixed(2), pSusp: +realismTest8.kick.pSusp.toFixed(2), rSusp: +realismTest8.kick.rSusp.toFixed(2) }));
+
+const realismTest9 = await pHq.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.crashT = 0; r.slowTimer = 0; r.stunTimer = 0;
+  };
+  const reset = (damaged) => {
+    revive(pl);
+    pl.hp = damaged ? pl.maxHp * 0.2 : pl.maxHp;
+    pl.distance = 1080; pl.x = -4; pl.speed = 30; pl.steer = 0; pl.lateralVel = 0; pl.longAccel = 0;
+    pl.susp = 0; pl.suspVel = 0; pl.pitch = 0; pl.pitchVel = 0; pl.lean = 0; pl.leanVel = 0;
+    pl.loadGrip = 1; pl.braking = false; pl.airThrottle = 0; pl.throttleState = 1;
+    pl.riderLean = 0; pl.riderLeanVel = 0; pl.riderRoll = 0; pl.riderRollVel = 0;
+    pl.boost = 80; pl.boosting = false; pl.airborne = false; pl.airY = 0; pl.airVy = 0; pl.bob = 0;
+    pl.bike.lean.rotation.z = 0; pl.bike.lean.rotation.x = 0; pl.riderMount.rotation.z = 0; pl.riderMount.rotation.x = 0;
+  };
+  const ctrl = { accel: true, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  g.state = 'race';
+  for (const c of g.traffic) { c.active = false; }
+  for (const q of g.potholes) { q.active = false; }
+  reset(false);
+  let healthyMax = 0;
+  for (let i = 0; i < 25; i++) { g.integrateRacer(pl, ctrl, 1 / 60); healthyMax = Math.max(healthyMax, Math.abs(pl.lateralVel || 0)); }
+  reset(true);
+  let damagedMax = 0;
+  for (let i = 0; i < 25; i++) { g.integrateRacer(pl, ctrl, 1 / 60); damagedMax = Math.max(damagedMax, Math.abs(pl.lateralVel || 0)); }
+  pl.hp = pl.maxHp; revive(pl);
+  return { healthyMax, damagedMax, hpRatio: pl.hp / pl.maxHp };
+});
+check('movimiento realista 10: malherida (≤30% de vida) la moto tiembla de manillar y pierde agarre', realismTest9.healthyMax < 0.01 && realismTest9.damagedMax > 0.04, JSON.stringify({ healthyMax: +realismTest9.healthyMax.toFixed(3), damagedMax: +realismTest9.damagedMax.toFixed(3) }));
 await pHq.close();
 
 // 13) Sin errores de consola/página

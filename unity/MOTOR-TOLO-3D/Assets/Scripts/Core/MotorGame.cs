@@ -2828,7 +2828,10 @@ namespace MotorTolo
 
             // manejo lateral con inercia: carga apoyo, desliza y se endereza.
             // El manillar responde mas lento a alta velocidad, como una moto real.
-            float targetSteer = Mathf.Clamp(c.steer, -1f, 1f) * (stunned ? 0.25f : (reeling ? 0.42f : 1f));
+            // malherida (<=30% de vida): el manillar tiembla y cuesta mantener la linea
+            bool damaged = r.hp > 0 && r.hp <= r.maxHp * 0.3f;
+            float wobble = damaged ? Mathf.Sin(r.bob * 8.5f + r.id * 1.7f) * 0.26f : 0f;
+            float targetSteer = Mathf.Clamp(c.steer, -1f, 1f) * (stunned ? 0.25f : (reeling ? 0.42f : 1f)) + wobble;
             float steerResp = 9.6f - 3.2f * Mathf.Clamp01(r.speed / 52f);
             r.steer = MotorMath.Damp(r.steer, targetSteer, steerResp, dt);
             // al limite del apoyo lateral el neumatico pierde algo de agarre
@@ -2848,7 +2851,7 @@ namespace MotorTolo
                 float brakeLoad = Mathf.Clamp01(-driveAccel / 34f);
                 float loadGrip = (1f - 0.18f * accelLoad) * (1f + 0.13f * brakeLoad);
                 r.loadGrip = loadGrip;
-                float gripRate = (drifting ? 4.6f : Mathf.Clamp(9.6f - r.speed * 0.045f, 6.8f, 9.6f)) * loadGrip * (1f - 0.24f * wet);
+                float gripRate = (drifting ? 4.6f : Mathf.Clamp(9.6f - r.speed * 0.045f, 6.8f, 9.6f)) * loadGrip * (1f - 0.24f * wet) * (damaged ? 0.9f : 1f);
                 r.lateralVel = MotorMath.Damp(r.lateralVel, lateralTarget, gripRate, dt);
             }
             r.x += r.lateralVel * dt;
@@ -4077,7 +4080,9 @@ namespace MotorTolo
             float cx = MotorMath.RoadCenter(Route, r.distance);
             float yaw = MotorMath.RoadYawDeg(Route, r.distance);
             float speedRatio = Mathf.Clamp01(r.speed / 42f);
-            float vib = (Mathf.Sin(r.bob * 2.3f + r.id) * 0.010f + Mathf.Sin(r.bob * 6.1f) * 0.0045f) * speedRatio;
+            bool damagedV = r.hp > 0 && r.hp <= r.maxHp * 0.3f;
+            float vib = (Mathf.Sin(r.bob * 2.3f + r.id) * 0.010f + Mathf.Sin(r.bob * 6.1f) * 0.0045f) * speedRatio
+                + (damagedV ? Mathf.Sin(r.bob * 11.3f + r.id) * 0.008f : 0f);
             float jitterX = 0f;
             float jitterRot = 0f;
             if (r.hitFlash > 0f)

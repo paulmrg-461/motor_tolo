@@ -3278,7 +3278,10 @@ export class Game {
     // el lado que dobla y después desliza hasta enderezarse; el agarre baja
     // con la velocidad y en derrape, y en el aire casi no hay corrección.
     // El manillar responde más lento a alta velocidad, como una moto de verdad.
-    const targetSteer = clamp(c.steer || 0, -1, 1) * (stunned ? 0.25 : reeling ? 0.42 : 1);
+    // malherida (≤30% de vida): el manillar tiembla y cuesta mantener la línea
+    const damaged = r.hp > 0 && r.hp <= r.maxHp * 0.3;
+    const wobble = damaged ? Math.sin((r.bob || 0) * 8.5 + r.id * 1.7) * 0.26 : 0;
+    const targetSteer = clamp(c.steer || 0, -1, 1) * (stunned ? 0.25 : reeling ? 0.42 : 1) + wobble;
     const steerResp = 9.6 - 3.2 * clamp(r.speed / 52, 0, 1);
     r.steer = damp(r.steer, targetSteer, steerResp, dt);
     // al límite del apoyo lateral, el neumático pierde agarre y gira un poco menos
@@ -3297,7 +3300,7 @@ export class Game {
       const brakeLoad = clamp(-driveAccel / 34, 0, 1);
       const loadGrip = (1 - 0.18 * accelLoad) * (1 + 0.13 * brakeLoad);
       r.loadGrip = loadGrip;
-      const gripRate = (drifting ? 4.6 : clamp(9.6 - r.speed * 0.045, 6.8, 9.6)) * loadGrip * (1 - 0.24 * wet);
+      const gripRate = (drifting ? 4.6 : clamp(9.6 - r.speed * 0.045, 6.8, 9.6)) * loadGrip * (1 - 0.24 * wet) * (damaged ? 0.9 : 1);
       r.lateralVel = damp(r.lateralVel || 0, lateralTarget, gripRate, dt);
     }
     r.x += r.lateralVel * dt;
@@ -3397,7 +3400,9 @@ export class Game {
     const yaw = roadYaw(route, r.distance);
     const speedRatio = clamp(r.speed / 42, 0, 1);
     // vibración de motor + baches suaves a velocidad + sacudida al recibir impacto
-    const vib = (Math.sin(r.bob * 2.3 + r.id) * 0.010 + Math.sin(r.bob * 6.1) * 0.0045) * speedRatio;
+    const damaged = r.hp > 0 && r.hp <= r.maxHp * 0.3;
+    const vib = (Math.sin(r.bob * 2.3 + r.id) * 0.010 + Math.sin(r.bob * 6.1) * 0.0045) * speedRatio
+      + (damaged ? Math.sin(r.bob * 11.3 + r.id) * 0.008 : 0);
     const flashK = Math.max(0, Math.min(1, (r.hitFlash || 0) / 0.34));
     const jitterX = flashK > 0 ? Math.sin((this.time + r.id) * 92) * 0.032 * flashK : 0;
     const jitterRot = flashK > 0 ? Math.sin((this.time + r.id) * 118) * 0.03 * flashK : 0;
