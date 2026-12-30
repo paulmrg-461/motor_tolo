@@ -100,8 +100,9 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   al acelerar), **suspensión de resorte amortiguado** con rebote en aterrizajes,
   baches y baranda, **choques laterales entre motos** con empuje lateral e impacto
   de suspensión, **caballito suave** al acelerar fuerte desde baja velocidad,
-  malherida (≤30% de vida) con **manillar tembloroso**, menos agarre y más
-  vibración, inclinación del piloto con **resorte propio de torso** y
+  baranda con roce suave vs golpe seco (más frenada y sacudida) y rueda trasera
+  patinando con lluvia al acelerar a baja velocidad, malherida (≤30% de vida) con
+  **manillar tembloroso**, menos agarre y más vibración, inclinación del piloto con **resorte propio de torso** y
   reflejo de suspensión en el modelo y el piloto.
 - **IA** (`Gameplay/MotorAI` dentro de `MotorGame.cs`): los rivales aceleran, usan
   nitro, cambian de carril para buscar objetos, esquivan tráfico/baches/rivales y

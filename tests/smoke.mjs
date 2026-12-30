@@ -3274,6 +3274,47 @@ const realismTest10 = await pHq.evaluate(() => {
   return { accelWheelie, coastWheelie };
 });
 check('movimiento realista 11: al acelerar fuerte desde baja velocidad la moto se empina un poco (caballito suave)', realismTest10.accelWheelie > 0.015 && realismTest10.coastWheelie === 0, JSON.stringify({ accelWheelie: +realismTest10.accelWheelie.toFixed(4), coastWheelie: +realismTest10.coastWheelie.toFixed(4) }));
+
+const realismTest11 = await pHq.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const oldRoute = g.route;
+  const setRain = (on) => { g.route = on ? { ...oldRoute, rain: true } : oldRoute; };
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.crashT = 0; r.slowTimer = 0; r.stunTimer = 0;
+  };
+  const limit = oldRoute.roadHalf - 0.78;
+  const reset = (speed, x = -4, lat = 0) => {
+    revive(pl);
+    pl.hp = pl.maxHp; pl.distance = 1120; pl.x = x; pl.speed = speed; pl.steer = 0; pl.lateralVel = lat; pl.longAccel = 0;
+    pl.susp = 0; pl.suspVel = 0; pl.pitch = 0; pl.pitchVel = 0; pl.lean = 0; pl.leanVel = 0;
+    pl.loadGrip = 1; pl.braking = false; pl.airThrottle = 0; pl.throttleState = 1; pl.wheelie = 0; pl.wallCd = 0; pl.wheelspin = 1;
+    pl.riderLean = 0; pl.riderLeanVel = 0; pl.riderRoll = 0; pl.riderRollVel = 0;
+    pl.boost = 80; pl.boosting = false; pl.airborne = false; pl.airY = 0; pl.airVy = 0; pl.bob = 0;
+    pl.bike.lean.rotation.z = 0; pl.bike.lean.rotation.x = 0; pl.riderMount.rotation.z = 0; pl.riderMount.rotation.x = 0;
+  };
+  const ctrl = { accel: false, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  g.state = 'race';
+  for (const c of g.traffic) { c.active = false; }
+  for (const q of g.potholes) { q.active = false; }
+  // 1) roce suave contra la baranda vs golpe seco
+  reset(30, limit + 0.05, 1.2);
+  g.integrateRacer(pl, ctrl, 1 / 60);
+  const soft = { speed: pl.speed, lat: pl.lateralVel, susp: pl.suspVel };
+  reset(30, limit + 0.05, 6);
+  g.integrateRacer(pl, ctrl, 1 / 60);
+  const hard = { speed: pl.speed, lat: pl.lateralVel, susp: pl.suspVel };
+  // 2) lluvia + acelerador a baja velocidad: la rueda trasera patina (gira más)
+  setRain(true); reset(10, -4, 0);
+  g.integrateRacer(pl, { ...ctrl, accel: true }, 1 / 60);
+  const wetSpin = pl.wheelspin;
+  setRain(false); reset(10, -4, 0);
+  g.integrateRacer(pl, { ...ctrl, accel: true }, 1 / 60);
+  const drySpin = pl.wheelspin;
+  setRain(false); g.route = oldRoute; revive(pl);
+  return { soft, hard, wetSpin, drySpin };
+});
+check('movimiento realista 12: golpe seco contra la baranda frena más y sacude más que un roce, y con lluvia la rueda trasera patina al acelerar', realismTest11.hard.speed < realismTest11.soft.speed - 0.05 && Math.abs(realismTest11.hard.lat) > Math.abs(realismTest11.soft.lat) * 1.4 && realismTest11.soft.lat < 0 && realismTest11.hard.lat < 0 && realismTest11.hard.susp < realismTest11.soft.susp && realismTest11.wetSpin > 1.1 && realismTest11.drySpin === 1, JSON.stringify({ soft: { speed: +realismTest11.soft.speed.toFixed(2), lat: +realismTest11.soft.lat.toFixed(2), susp: +realismTest11.soft.susp.toFixed(2) }, hard: { speed: +realismTest11.hard.speed.toFixed(2), lat: +realismTest11.hard.lat.toFixed(2), susp: +realismTest11.hard.susp.toFixed(2) }, wetSpin: realismTest11.wetSpin, drySpin: realismTest11.drySpin }));
 await pHq.close();
 
 // 13) Sin errores de consola/página

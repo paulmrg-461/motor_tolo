@@ -813,7 +813,7 @@ export class Game {
       riderMount, nameTag,
       x: grid.x, distance: grid.d ?? 0, speed: 0,
       steer: 0, lean: 0, bob: rand(0, 6),
-      lateralVel: 0, longAccel: 0, susp: 0, suspVel: 0, leanVel: 0, pitchVel: 0, loadGrip: 1, braking: false, airThrottle: 0, throttleState: 0, riderLean: 0, riderLeanVel: 0, wheelie: 0,
+      lateralVel: 0, longAccel: 0, susp: 0, suspVel: 0, leanVel: 0, pitchVel: 0, loadGrip: 1, braking: false, airThrottle: 0, throttleState: 0, riderLean: 0, riderLeanVel: 0, wheelie: 0, wallCd: 0, wheelspin: 1,
       maxHp, hp: maxHp, shield: 0,
       baseMaxSpeed: baseMax,
       power: size.power * body.power * (1 + weaponLv * 0.07) * (styleId === 'brawler' ? 1.12 : 1),
@@ -2448,7 +2448,7 @@ export class Game {
   resetHitReaction(r) {
     if (!r) return;
     r.lean = 0; r.pitch = 0; r.steer = 0;
-    r.lateralVel = 0; r.longAccel = 0; r.susp = 0; r.suspVel = 0; r.leanVel = 0; r.pitchVel = 0; r.loadGrip = 1; r.braking = false; r.airThrottle = 0; r.throttleState = 0; r.riderLean = 0; r.riderLeanVel = 0; r.wheelie = 0;
+    r.lateralVel = 0; r.longAccel = 0; r.susp = 0; r.suspVel = 0; r.leanVel = 0; r.pitchVel = 0; r.loadGrip = 1; r.braking = false; r.airThrottle = 0; r.throttleState = 0; r.riderLean = 0; r.riderLeanVel = 0; r.wheelie = 0; r.wallCd = 0; r.wheelspin = 1;
     r.hitReact = 0; r.hitPower = 0; r.hitSide = 1; r.hitStun = 0; r.knockX = 0;
     r.hitRoll = 0; r.hitRollVel = 0; r.hitYaw = 0; r.hitYawVel = 0;
     r.hitPitch = 0; r.hitPitchVel = 0;
@@ -3187,6 +3187,7 @@ export class Game {
   integrateRacer(r, c, dt) {
     const route = this.route;
     const wet = route.rain ? 1 : 0;
+    r.wallCd = Math.max(0, (r.wallCd || 0) - dt);
     const diff = DIFFICULTIES[this.difficulty] || DIFFICULTIES.normal;
     const isAI = !r.isLocal;
     const aiMax = isAI ? r.baseMaxSpeed * diff.aiSpeed : r.baseMaxSpeed;
@@ -3334,17 +3335,28 @@ export class Game {
       r.suspVel = (r.suspVel || 0) + (-95 * (r.susp || 0) - 12.5 * (r.suspVel || 0)) * sh;
       r.susp = clamp((r.susp || 0) + r.suspVel * sh, -0.24, 0.16);
     }
+    r.wheelspin = (!r.airborne && wet && c.accel && !c.brake && (r.throttleState || 0) > 0.4 && r.speed < 28) ? 1.22 : 1;
     const limit = route.roadHalf - 0.78;
     if (Math.abs(r.x) > limit) {
       const side = Math.sign(r.x);
       r.x = clamp(r.x, -limit, limit);
-      if ((r.lateralVel || 0) * side > 0) r.lateralVel *= -0.24;
+      const intoWall = Math.max(0, (r.lateralVel || 0) * side);
+      const impact = clamp(intoWall / 8, 0, 1);
+      if (intoWall > 0) r.lateralVel *= -(0.24 + 0.12 * impact);
       if (r.speed > 8) {
         const px = roadCenter(route, r.distance) + r.x + side * 0.5;
         if (chance(0.55)) this.fx.guardrail(fxPos(px, 0.5, -r.distance), side);
         if (chance(0.2)) this.audio.skid();
-        r.speed *= 0.986;
-        r.suspVel = (r.suspVel || 0) - 0.85;
+        // roce suave contra la baranda vs. golpe seco: éste frena más y sacude
+        r.speed *= 1 - (0.003 + 0.012 * impact);
+        r.suspVel = (r.suspVel || 0) - (0.85 + impact * 1.2);
+        if (impact > 0.45 && (r.wallCd || 0) <= 0) {
+          r.wallCd = 0.25;
+          r.speed *= 1 - Math.min(0.1, intoWall * 0.012);
+          this.fx.guardrail(fxPos(px, 0.5, -r.distance), side);
+          this.audio.bounce?.(0.45 + impact * 0.4);
+          if (r.isLocal) this.cameraShake = Math.max(this.cameraShake, 0.14 + impact * 0.2);
+        }
         if (r.isLocal) this.cameraShake = Math.max(this.cameraShake, 0.16);
       }
     }
@@ -3438,7 +3450,7 @@ export class Game {
     const spin = r.speed * dt / 0.34;
     b.wheelF.rotation.x -= spin;
     // frenada fuerte o derrape: la rueda trasera tiende a bloquearse y gira menos
-    b.wheelR.rotation.x -= spin * (r.braking ? 0.18 : (r.drifting ? 0.55 : 1));
+    b.wheelR.rotation.x -= spin * (r.braking ? 0.18 : (r.drifting ? 0.55 : (r.wheelspin || 1)));
     b.wheelF.rotation.y = r.steer * 0.28;
     // chispitas de taser / agua en el rival con estado alterado
     if (r.stunTimer > 0 && chance(dt * 22)) this.fx.sparks(fxPos(cx + r.x, 1.05, -r.distance), 0x66d9ff, 2, 4);

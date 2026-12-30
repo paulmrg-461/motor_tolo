@@ -2724,6 +2724,7 @@ namespace MotorTolo
         private void IntegrateRacer(MotorRacer r, MotorControl c, float dt)
         {
             float wet = Route.rain ? 1f : 0f;
+            r.wallCd = Mathf.Max(0f, r.wallCd - dt);
             float diffAi = Difficulty().aiSpeed;
             bool isAI = !r.isLocal && !r.isCop && !r.netControlled;
             float aiMax = isAI ? r.baseMaxSpeed * diffAi : r.baseMaxSpeed;
@@ -2888,16 +2889,26 @@ namespace MotorTolo
                 r.susp = Mathf.Clamp(r.susp + r.suspVel * sh, -0.24f, 0.16f);
             }
 
+            r.wheelspin = (!r.airborne && wet > 0f && c.throttle > 0.1f && c.brake <= 0.1f && r.throttleState > 0.4f && r.speed < 28f) ? 1.22f : 1f;
             float limit = Route.roadHalf - 0.78f;
             if (Mathf.Abs(r.x) > limit)
             {
                 float side = Mathf.Sign(r.x);
                 r.x = Mathf.Clamp(r.x, -limit, limit);
-                if (r.lateralVel * side > 0f) r.lateralVel *= -0.24f;
+                float intoWall = Mathf.Max(0f, r.lateralVel * side);
+                float impact = Mathf.Clamp01(intoWall / 8f);
+                if (intoWall > 0f) r.lateralVel *= -(0.24f + 0.12f * impact);
                 if (r.speed > 8f)
                 {
-                    r.speed *= 0.986f;
-                    r.suspVel -= 0.85f;
+                    // roce suave vs golpe seco contra la baranda
+                    r.speed *= 1f - (0.003f + 0.012f * impact);
+                    r.suspVel -= 0.85f + impact * 1.2f;
+                    if (impact > 0.45f && r.wallCd <= 0f)
+                    {
+                        r.wallCd = 0.25f;
+                        r.speed *= 1f - Mathf.Min(0.1f, intoWall * 0.012f);
+                        if (r.isLocal) AddCameraTrauma(0.14f + impact * 0.2f);
+                    }
                     if (r.isLocal) AddCameraTrauma(0.1f);
                 }
             }
@@ -4196,7 +4207,7 @@ namespace MotorTolo
                 r.visual.model.localRotation = Quaternion.Euler(r.pitchVis * Mathf.Rad2Deg, 0f, (r.lean + r.hitRoll * 0.75f) * Mathf.Rad2Deg);
             }
             float spin = r.speed * dt / 0.34f * Mathf.Rad2Deg;
-            float spinRear = spin * (r.braking ? 0.18f : (r.drifting ? 0.55f : 1f));
+            float spinRear = spin * (r.braking ? 0.18f : (r.drifting ? 0.55f : r.wheelspin));
             if (r.visual.frontWheel != null) r.visual.frontWheel.Rotate(0f, spin, 0f, Space.Self);
             if (r.visual.rearWheel != null) r.visual.rearWheel.Rotate(0f, spinRear, 0f, Space.Self);
 
