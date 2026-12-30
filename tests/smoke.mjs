@@ -3244,6 +3244,36 @@ const realismTest9 = await pHq.evaluate(() => {
   return { healthyMax, damagedMax, hpRatio: pl.hp / pl.maxHp };
 });
 check('movimiento realista 10: malherida (≤30% de vida) la moto tiembla de manillar y pierde agarre', realismTest9.healthyMax < 0.01 && realismTest9.damagedMax > 0.04, JSON.stringify({ healthyMax: +realismTest9.healthyMax.toFixed(3), damagedMax: +realismTest9.damagedMax.toFixed(3) }));
+
+const realismTest10 = await pHq.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.crashT = 0; r.slowTimer = 0; r.stunTimer = 0;
+  };
+  const reset = () => {
+    revive(pl);
+    pl.hp = pl.maxHp; pl.distance = 1100; pl.x = -4; pl.speed = 8; pl.steer = 0; pl.lateralVel = 0; pl.longAccel = 0;
+    pl.susp = 0; pl.suspVel = 0; pl.pitch = 0; pl.pitchVel = 0; pl.lean = 0; pl.leanVel = 0;
+    pl.loadGrip = 1; pl.braking = false; pl.airThrottle = 0; pl.throttleState = 1; pl.wheelie = 0;
+    pl.riderLean = 0; pl.riderLeanVel = 0; pl.riderRoll = 0; pl.riderRollVel = 0;
+    pl.boost = 80; pl.boosting = false; pl.airborne = false; pl.airY = 0; pl.airVy = 0; pl.bob = 0;
+    pl.bike.lean.rotation.z = 0; pl.bike.lean.rotation.x = 0; pl.riderMount.rotation.z = 0; pl.riderMount.rotation.x = 0;
+  };
+  const ctrl = (accel) => ({ accel, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false });
+  g.state = 'race';
+  for (const c of g.traffic) { c.active = false; }
+  for (const q of g.potholes) { q.active = false; }
+  reset();
+  let accelWheelie = 0;
+  for (let i = 0; i < 20; i++) { g.integrateRacer(pl, ctrl(true), 1 / 60); accelWheelie = Math.max(accelWheelie, pl.wheelie || 0); }
+  reset();
+  let coastWheelie = 0;
+  for (let i = 0; i < 20; i++) { g.integrateRacer(pl, ctrl(false), 1 / 60); coastWheelie = Math.max(coastWheelie, pl.wheelie || 0); }
+  revive(pl);
+  return { accelWheelie, coastWheelie };
+});
+check('movimiento realista 11: al acelerar fuerte desde baja velocidad la moto se empina un poco (caballito suave)', realismTest10.accelWheelie > 0.015 && realismTest10.coastWheelie === 0, JSON.stringify({ accelWheelie: +realismTest10.accelWheelie.toFixed(4), coastWheelie: +realismTest10.coastWheelie.toFixed(4) }));
 await pHq.close();
 
 // 13) Sin errores de consola/página

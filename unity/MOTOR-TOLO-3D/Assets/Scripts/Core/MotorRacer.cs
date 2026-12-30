@@ -35,6 +35,7 @@ namespace MotorTolo
         public bool braking;
         public float airThrottle;
         public float throttleState;
+        public float wheelie;
         public float susp;
         public float suspVel;
         public float bob;
@@ -191,6 +192,7 @@ namespace MotorTolo
             braking = false;
             airThrottle = 0f;
             throttleState = 0f;
+            wheelie = 0f;
             lean = 0f;
             leanVel = 0f;
             susp = 0f;

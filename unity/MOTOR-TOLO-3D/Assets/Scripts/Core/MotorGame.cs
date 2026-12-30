@@ -2851,7 +2851,7 @@ namespace MotorTolo
                 float brakeLoad = Mathf.Clamp01(-driveAccel / 34f);
                 float loadGrip = (1f - 0.18f * accelLoad) * (1f + 0.13f * brakeLoad);
                 r.loadGrip = loadGrip;
-                float gripRate = (drifting ? 4.6f : Mathf.Clamp(9.6f - r.speed * 0.045f, 6.8f, 9.6f)) * loadGrip * (1f - 0.24f * wet) * (damaged ? 0.9f : 1f);
+                float gripRate = (drifting ? 4.6f : Mathf.Clamp(9.6f - r.speed * 0.045f, 6.8f, 9.6f)) * loadGrip * (1f - 0.24f * wet) * (damaged ? 0.9f : 1f) * (r.wheelie > 0.02f ? 0.92f : 1f);
                 r.lateralVel = MotorMath.Damp(r.lateralVel, lateralTarget, gripRate, dt);
             }
             r.x += r.lateralVel * dt;
@@ -2877,6 +2877,7 @@ namespace MotorTolo
                 r.pitchVel += (-115f * (r.pitch - pitchTarget) - 14f * r.pitchVel) * pStep;
                 r.pitch = Mathf.Clamp(r.pitch + r.pitchVel * pStep, -0.17f, 0.13f);
             }
+            r.wheelie = r.airborne ? 0f : Mathf.Clamp((r.longAccel - 6f) * 0.012f, 0f, 0.06f);
 
             // suspension: resorte amortiguado para aterrizajes, baches y golpes
             int suspSteps = Mathf.Max(1, Mathf.CeilToInt(dt / 0.016f));
@@ -4185,7 +4186,7 @@ namespace MotorTolo
                     r.leanVel += (-82f * (r.lean - targetLean) - 13.5f * r.leanVel) * lh;
                     r.lean = Mathf.Clamp(r.lean + r.leanVel * lh, -0.88f, 0.88f);
                 }
-                float wheelie = (r.boosting && r.speed > 18f) ? 0.17f : 0f;
+                float wheelie = (r.boosting && r.speed > 18f) ? 0.17f : r.wheelie;
                 float airPitch = r.airborne ? Mathf.Clamp(r.airVy * 0.03f, -0.14f, 0.22f) + Mathf.Clamp(r.airThrottle, -1f, 1f) * 0.055f : 0f;
                 float suspPitch = Mathf.Clamp(r.susp * 0.35f, -0.085f, 0.055f);
                 r.pitchVis = MotorMath.Damp(r.pitchVis, wheelie + r.pitch + airPitch + suspPitch, 8f, dt);
