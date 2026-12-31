@@ -83,7 +83,7 @@ namespace MotorTolo
         }
 
         // Camara de carrera siguiendo la carretera (con curvas) y al piloto.
-        public void UpdateRace(float dt, RouteInfo route, float px, float distance, float speed, float boosting,
+        public void UpdateRace(float dt, RouteInfo route, float px, float distance, float speed, bool boosting,
             float airY, bool crashed, float steer, float hitRoll, float riderRoll)
         {
             if (cam == null) return;

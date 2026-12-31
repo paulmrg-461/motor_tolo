@@ -3228,7 +3228,9 @@ export class Game {
       r.driftTime = 0;
     }
     const fury = r.isLocal && this.hasFury(r) && !r.crashed;
-    const capSpeed = targetMax * (sling ? 1.085 : 1) * statusMul * (fury ? 1.06 : 1);
+    // cada humano por separado; el host también lo calcula para los remotos y así coincide con su predicción
+    const draft = (r.isLocal || r.netControlled) && this.findDraftLeader(r) ? 1 : 0;
+    const capSpeed = targetMax * (sling ? 1.085 : 1) * statusMul * (fury ? 1.06 : 1) * (1 + 0.03 * draft);
     let maxSpeed = capSpeed * (r.boosting ? (r.boostMul || BOOST_MULT) : 1);
 
     const padBoost = (r.padTurbo || 0) > 0;
@@ -4152,10 +4154,7 @@ export class Game {
   // ---------------------------------------------------------
   //  Rebufo (drafting), honda (slingshot) y racha de combate
   // ---------------------------------------------------------
-  updateDraft(dt) {
-    const p = this.player;
-    if (!p) return;
-    if (this.slingshot > 0) this.slingshot = Math.max(0, this.slingshot - dt);
+  findDraftLeader(p) {
     let leader = null, best = 999;
     if (!p.crashed && !p.finished && p.speed > 22 && this.state === 'race') {
       const racers = this.racers;
@@ -4169,6 +4168,14 @@ export class Game {
         if (dS < best) { best = dS; leader = o; }
       }
     }
+    return leader;
+  }
+
+  updateDraft(dt) {
+    const p = this.player;
+    if (!p) return;
+    if (this.slingshot > 0) this.slingshot = Math.max(0, this.slingshot - dt);
+    const leader = this.findDraftLeader(p);
     const was = this.drafting;
     this.drafting = !!leader;
     this.draftTarget = leader;

@@ -140,7 +140,7 @@ namespace MotorTolo
             {
                 Vector3 vel = new Vector3(Random.Range(-1.2f, 1.2f), Random.Range(0.6f, 1.8f), Random.Range(-0.8f, 1.2f));
                 Emit(smokes, ref smokeCursor, pos + new Vector3(Random.Range(-0.3f, 0.3f), Random.Range(0f, 0.25f), Random.Range(-0.3f, 0.3f)),
-                    vel, Random.Range(0.45f, 0.8f), color, Random.Range(0.35f, 0.62f), Random.Range(1f, 3f));
+                    vel, Random.Range(0.45f, 0.8f), 0.25f, color, Random.Range(0.35f, 0.62f), Random.Range(1f, 3f));
             }
         }
 
@@ -166,7 +166,7 @@ namespace MotorTolo
                 float a = Random.value * Mathf.PI * 2f;
                 Vector3 vel = new Vector3(Mathf.Cos(a) * Random.Range(1.5f, 4.5f), Random.Range(3.5f, 6.5f), Mathf.Sin(a) * Random.Range(1.5f, 4.5f));
                 Emit(sparks, ref sparkCursor, pos + new Vector3(Random.Range(-1f, 1f), Random.Range(0.8f, 2f), Random.Range(-0.8f, 0.8f)),
-                    vel, Random.Range(1.0f, 1.7f), ConfettiColors[Random.Range(0, ConfettiColors.Length)], Random.Range(0.1f, 0.18f), Random.Range(8f, 16f));
+                    vel, Random.Range(1.0f, 1.7f), -4.5f, ConfettiColors[Random.Range(0, ConfettiColors.Length)], Random.Range(0.1f, 0.18f), Random.Range(8f, 16f));
             }
         }
 

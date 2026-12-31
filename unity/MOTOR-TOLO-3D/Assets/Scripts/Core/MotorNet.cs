@@ -559,8 +559,8 @@ namespace MotorTolo
                 r.x = Mathf.Lerp(r.x, r.netTX, k);
                 r.speed = Mathf.Lerp(r.speed, r.netTSpeed, 1f - Mathf.Exp(-12f * dt));
                 r.steer = Mathf.Lerp(r.steer, r.netTSteer, 1f - Mathf.Exp(-14f * dt));
-                r.hp = r.netTHp;
-                r.maxHp = r.netTMaxHp;
+                r.hp = Mathf.RoundToInt(r.netTHp);
+                r.maxHp = Mathf.RoundToInt(r.netTMaxHp);
                 r.boost = r.netTBoost;
                 r.shield = r.netTShield;
                 r.airY = r.netTAirY;

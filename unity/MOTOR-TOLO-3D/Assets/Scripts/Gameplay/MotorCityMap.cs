@@ -67,7 +67,7 @@ namespace MotorTolo
             districts = new Transform[n];
             labels = new Transform[n];
 
-            Material groundMat = MotorVisuals.Mat(0x10261c, 0f, 0.06f);
+            Material groundMat = MotorVisuals.Mat(MotorVisuals.C(0x10261c), 0f, 0.06f);
             GameObject ground = MotorVisuals.Prim(root, PrimitiveType.Cube, "Suelo", new Vector3(0f, -1.6f, 0f),
                 new Vector3(440f, 2.2f, 440f), Color.white, 0f, 0.05f);
             ground.GetComponent<Renderer>().sharedMaterial = groundMat;
@@ -135,7 +135,7 @@ namespace MotorTolo
                 }
                 if (r.rain)
                 {
-                    Material puddle = MotorVisuals.Mat(0x7fb5d8, 0.15f, 0.85f);
+                    Material puddle = MotorVisuals.Mat(MotorVisuals.C(0x7fb5d8), 0.15f, 0.85f);
                     GameObject pd = MotorVisuals.Prim(d.transform, PrimitiveType.Cylinder, "Charco", new Vector3(-8f, 0.5f, 8f),
                         new Vector3(9f, 0.05f, 6f), Color.white, 0f, 0.8f);
                     pd.GetComponent<Renderer>().sharedMaterial = puddle;

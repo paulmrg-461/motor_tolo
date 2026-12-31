@@ -4,11 +4,9 @@ Migración nativa a **Unity 6.3 LTS (`6000.3.29f1`)** con **C#** de MOTOR TOLO 3
 (`motor_tolo`), la carrera callejera de motos a golpes para 1–4 jugadores locales.
 La versión web/Electron/Android original de `motor_tolo/` queda intacta.
 
-> **Estado:** el proyecto Unity está completo a nivel de código, escena, datos,
-> assets y `.meta`, y pasó los checkers de `awesome-gamedev-agent-skills`.
-> En la máquina donde se armó **no hay Unity Editor/Hub, dotnet, csc, mono ni msbuild**,
-> así que **todavía no fue compilado ni ejecutado dentro de Unity**. El primer
-> import/compilación/PlayMode se hace al abrirlo en Unity 6.3 (ver abajo).
+> **Estado:** compila con **Unity 6.3 LTS (`6000.3.29f1`)** en Linux. El build
+> Linux x64 se genera y arranca hasta el menú sin excepciones (sin gráficos);
+> **falta probar una carrera completa** y los builds de Windows y Android.
 
 ---
 
@@ -25,7 +23,7 @@ La versión web/Electron/Android original de `motor_tolo/` queda intacta.
    **Linux Build Support (Mono)**; para Android, **Android Build Support** con
    SDK/NDK/OpenJDK.
 5. Instalá y esperá a que termine. No hacen falta paquetes externos: este proyecto
-   sólo usa módulos integrados de Unity (`audio`, `imgui`, `jsonserialize`, `physics`).
+   sólo usa módulos integrados de Unity (`audio`, `imageconversion`, `imgui`, `jsonserialize`, `physics`).
 6. En Unity Hub: **Add → Add project from disk** y elegí esta carpeta
    (`motor_tolo/unity/MOTOR-TOLO-3D`). Abrila con `6000.3.29f1`.
 7. Esperá el primer import (Unity genera `Library/` y los `.csproj`).
@@ -236,7 +234,8 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
   (`stats.tramos * 15`), con el contador `stats.tramos` en resultados.
 - **Rebufo y honda (paridad web)**: `MotorGame.UpdateSlipstream` detecta
   rivales a 1–11 m delante y en el mismo carril para dar **REBUFO**
-  (`MotorRacer.slipstream`, +5 de recarga de nitro por segundo y aviso en HUD);
+  (`MotorRacer.slipstream`, +5 de recarga de nitro por segundo, +3 % de velocidad
+  máxima y aviso en HUD);
   tras aguantarlo ≥0,6 s y salir del rebufo con otro rival cerca se dispara
   **HONDA** durante 1,9 s (+8,5 % de velocidad máxima y +24 % de aceleración,
   aviso `💨 ¡HONDA!` y sacudida de cámara). En pantalla dividida cada jugador
@@ -260,9 +259,8 @@ Los botones del menú, pausa y resultados también funcionan con mouse (IMGUI).
 
 ## Qué falta / no migrado todavía
 
-- **Compilar y probar en Unity**: no se pudo ejecutar PlayMode/EditMode acá por
-  falta de Unity/dotnet. El primer paso al abrir Unity es revisar la consola de
-  importación y jugar una carrera; los checkers estáticos ya pasaron.
+- **Probar en Unity**: compila y arranca hasta el menú, pero falta jugar una
+  carrera completa y generar los builds de Windows y Android.
 - **Modelos GLB de personajes**: `ModelosGLB/` conserva los personajes Quaternius
   y `player_anims.glb`; la versión Unity usa pilotos procedurales para mantener
   personalización (colores de equipo, tamaños, camisilla, dientes, bigote). El

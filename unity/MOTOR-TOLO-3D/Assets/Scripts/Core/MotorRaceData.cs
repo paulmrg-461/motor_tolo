@@ -26,6 +26,8 @@ namespace MotorTolo
         public int drifts;
         public int cops;
         public int tramos;
+        public int challengeCoins;
+        public int challengesDone;
 
         public void Reset()
         {
@@ -33,6 +35,7 @@ namespace MotorTolo
             comboMax = 0; furyCount = 0; coinPickups = 0; rutaCoins = 0; jumps = 0;
             airTime = 0f; bestAir = 0f; nitroPads = 0; rams = 0; perfectStarts = 0;
             splitBonus = 0; tricks = 0; driftTime = 0f; drifts = 0; cops = 0; tramos = 0;
+            challengeCoins = 0; challengesDone = 0;
         }
     }
 

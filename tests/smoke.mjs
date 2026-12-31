@@ -3315,6 +3315,44 @@ const realismTest11 = await pHq.evaluate(() => {
   return { soft, hard, wetSpin, drySpin };
 });
 check('movimiento realista 12: golpe seco contra la baranda frena más y sacude más que un roce, y con lluvia la rueda trasera patina al acelerar', realismTest11.hard.speed < realismTest11.soft.speed - 0.05 && Math.abs(realismTest11.hard.lat) > Math.abs(realismTest11.soft.lat) * 1.4 && realismTest11.soft.lat < 0 && realismTest11.hard.lat < 0 && realismTest11.hard.susp < realismTest11.soft.susp && realismTest11.wetSpin > 1.1 && realismTest11.drySpin === 1, JSON.stringify({ soft: { speed: +realismTest11.soft.speed.toFixed(2), lat: +realismTest11.soft.lat.toFixed(2), susp: +realismTest11.soft.susp.toFixed(2) }, hard: { speed: +realismTest11.hard.speed.toFixed(2), lat: +realismTest11.hard.lat.toFixed(2), susp: +realismTest11.hard.susp.toFixed(2) }, wetSpin: realismTest11.wetSpin, drySpin: realismTest11.drySpin }));
+const realismTest12 = await pHq.evaluate(() => {
+  const T = window.__TOLO__, g = T.game, pl = g.player;
+  const revive = (r) => {
+    r.crashed = false; r.dead = false; r.eliminated = false; r.stagger = 0; r.potholeCd = 0;
+    r.finished = false; r.invuln = 0; r.crashTimer = 0; r.crashT = 0; r.slowTimer = 0; r.stunTimer = 0;
+  };
+  const reset = () => {
+    revive(pl);
+    pl.hp = pl.maxHp; pl.distance = 1140; pl.x = -4; pl.speed = 100; pl.steer = 0; pl.lateralVel = 0; pl.longAccel = 0;
+    pl.susp = 0; pl.suspVel = 0; pl.pitch = 0; pl.pitchVel = 0; pl.lean = 0; pl.leanVel = 0;
+    pl.loadGrip = 1; pl.braking = false; pl.airThrottle = 0; pl.throttleState = 1; pl.wheelie = 0; pl.wallCd = 0; pl.wheelspin = 1;
+    pl.riderLean = 0; pl.riderLeanVel = 0; pl.riderRoll = 0; pl.riderRollVel = 0;
+    pl.boost = 80; pl.boosting = false; pl.airborne = false; pl.airY = 0; pl.airVy = 0; pl.bob = 0; pl.slowTimer = 0; pl.stunTimer = 0;
+  };
+  const ctrl = { accel: false, brake: false, steer: 0, boost: false, punchLeft: false, punchRight: false, horn: false };
+  g.state = 'race';
+  for (const c of g.traffic) { c.active = false; }
+  for (const q of g.potholes) { q.active = false; }
+  g.slingshot = 0; g.furyTimer = 0; g.drafting = false; g.draftTime = 0;
+  const others = g.racers.filter((r) => r !== pl);
+  for (const o of others) { revive(o); o.distance = 0; o.speed = 50; }
+  const lead = others[0];
+  const run = (leadX) => {
+    reset(); lead.distance = pl.distance + 6; lead.x = leadX;
+    g.integrateRacer(pl, ctrl, 1 / 60);
+    return pl.speed;
+  };
+  const noDraft = run(4);
+  const withDraft = run(-4);
+  // moto remota controlada por el host: mismo bono que su cliente
+  pl.isPlayer = false; pl.isLocal = false; pl.netControlled = true;
+  const remoteNo = run(4), remoteDraft = run(-4);
+  pl.isPlayer = true; pl.isLocal = true; pl.netControlled = false;
+  revive(pl);
+  return { noDraft, withDraft, remoteNo, remoteDraft };
+});
+check('movimiento realista 13: ir en el rebufo da algo más de velocidad punta, también a los remotos en el host', realismTest12.withDraft > realismTest12.noDraft * 1.02 && realismTest12.remoteDraft > realismTest12.remoteNo * 1.02, JSON.stringify({ noDraft: +realismTest12.noDraft.toFixed(2), withDraft: +realismTest12.withDraft.toFixed(2) }));
+
 await pHq.close();
 
 // 13) Sin errores de consola/página

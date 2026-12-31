@@ -11,7 +11,7 @@ namespace MotorTolo
     {
         public static MotorGame Instance;
 
-        private static readonly Comparison<MotorRacer> RacerCompare = CompareRacers;
+        private static readonly System.Comparison<MotorRacer> RacerCompare = CompareRacers;
 
         public MotorSave save;
         public string state = "menu";
@@ -2770,7 +2770,7 @@ namespace MotorTolo
                 r.driftTime = 0f;
             }
 
-            float capSpeed = targetMax * statusMul * (fury ? 1.06f : 1f) * (honda ? 1.085f : 1f);
+            float capSpeed = targetMax * statusMul * (fury ? 1.06f : 1f) * (honda ? 1.085f : 1f) * (r.slipstream ? 1.03f : 1f);
             float maxSpeed = capSpeed * (r.boosting ? r.boostMul : 1f);
             if (r.padTurbo > 0f) r.padTurbo = Mathf.Max(0f, r.padTurbo - dt);
             bool boostInput = c.nitroHeld || r.padTurbo > 0f;
@@ -4114,7 +4114,7 @@ namespace MotorTolo
                 if (r.visual.model != null)
                 {
                     float wob = Mathf.Sin(ct * 12.5f) * 0.11f * Mathf.Exp(-ct * 4.2f);
-                    float pitchWob = Math.Cos(ct * 10.5f) * 0.06f * Mathf.Exp(-ct * 3.6f);
+                    float pitchWob = Mathf.Cos(ct * 10.5f) * 0.06f * Mathf.Exp(-ct * 3.6f);
                     r.crashRoll = MotorMath.Damp(r.crashRoll, r.crashSide * 78f + wob * Mathf.Rad2Deg, 10f, dt);
                     r.visual.model.localRotation = Quaternion.Euler(
                         pitchWob * Mathf.Rad2Deg - Mathf.Sin(Mathf.Clamp01(ct / 0.55f) * Mathf.PI) * 8f,

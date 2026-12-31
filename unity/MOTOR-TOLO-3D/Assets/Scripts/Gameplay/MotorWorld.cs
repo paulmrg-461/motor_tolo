@@ -99,7 +99,7 @@ namespace MotorTolo
             rainLines.endWidth = 0.025f;
             rainLines.startColor = new Color(0.72f, 0.86f, 1f, 0.42f);
             rainLines.endColor = new Color(0.72f, 0.86f, 1f, 0.12f);
-            rainLines.sharedMaterial = MotorVisuals.Mat(0xaecbff, 0f, 0.1f);
+            rainLines.sharedMaterial = MotorVisuals.Mat(MotorVisuals.C(0xaecbff), 0f, 0.1f);
             rainLines.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             rainLines.receiveShadows = false;
             rainLines.numCapVertices = 0;
@@ -163,7 +163,7 @@ namespace MotorTolo
             g.GetComponent<Renderer>().sharedMaterial = groundMat;
             if (route.rain)
             {
-                Material charcoMat = MotorVisuals.Mat(0x7fb5d8, 0.15f, 0.88f);
+                Material charcoMat = MotorVisuals.Mat(MotorVisuals.C(0x7fb5d8), 0.15f, 0.88f);
                 for (int s = -1; s <= 1; s += 2)
                 {
                     GameObject ch = MotorVisuals.Prim(tr, PrimitiveType.Cylinder, "Charco",
