@@ -3345,13 +3345,36 @@ const realismTest12 = await pHq.evaluate(() => {
   const noDraft = run(4);
   const withDraft = run(-4);
   // moto remota controlada por el host: mismo bono que su cliente
+  const netMode0 = g.netMode;
+  g.netMode = 'host'; g.player = others[1];
   pl.isPlayer = false; pl.isLocal = false; pl.netControlled = true;
   const remoteNo = run(4), remoteDraft = run(-4);
+  // honda: aguanta el rebufo (recarga nitro), sale por el costado y queda disparado
+  const honda = () => {
+    pl.slingshot = 0; pl.draftTime = 0;
+    reset(); pl.boost = 20; lead.distance = pl.distance + 6; lead.x = -4;
+    for (let i = 0; i < 40; i++) g.updateDraft(1 / 60);
+    const boost = pl.boost;
+    lead.x = 4; g.updateDraft(1 / 60);
+    const time = pl.slingshot;
+    return { boost, time, speed: run(4) };
+  };
+  const remoteHonda = honda();
+  pl.netControlled = false; g.updateDraft(1 / 60);
+  const dropped = pl.slingshot; // se desconectó: la IA no hereda la honda
+  g.netMode = null; pl.netControlled = true;
+  const stale = honda(); // marca vieja fuera de red: sin bono
+  pl.netControlled = false; pl.isLocal = true;
+  const localHonda = honda(); // P2-P4 en pantalla dividida
+  g.placeRacersOnGrid();
+  const afterGrid = pl.slingshot;
+  g.netMode = netMode0; g.player = pl;
   pl.isPlayer = true; pl.isLocal = true; pl.netControlled = false;
   revive(pl);
-  return { noDraft, withDraft, remoteNo, remoteDraft };
+  return { noDraft, withDraft, remoteNo, remoteDraft, remoteHonda, dropped, stale, localHonda, afterGrid };
 });
 check('movimiento realista 13: ir en el rebufo da algo más de velocidad punta, también a los remotos en el host', realismTest12.withDraft > realismTest12.noDraft * 1.02 && realismTest12.remoteDraft > realismTest12.remoteNo * 1.02, JSON.stringify({ noDraft: +realismTest12.noDraft.toFixed(2), withDraft: +realismTest12.withDraft.toFixed(2) }));
+check('honda y nitro del rebufo también para pilotos locales extra y remotos en el host, sin pasar a la IA ni a la próxima carrera', [realismTest12.remoteHonda, realismTest12.localHonda].every((h) => h.boost > 30 && h.time === 1.8 && h.speed > realismTest12.remoteNo * 1.06) && realismTest12.dropped === 0 && realismTest12.stale.boost === 20 && realismTest12.stale.time === 0 && realismTest12.afterGrid === 0, JSON.stringify(realismTest12));
 
 await pHq.close();
 

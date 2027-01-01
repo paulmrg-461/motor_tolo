@@ -839,7 +839,7 @@ export class Game {
       slowTimer: 0, stunTimer: 0, drifting: false, driftTime: 0, _driftSndCd: 0,
       stagger: 0, dead: false, eliminated: false, deadT: 0, _deadFinished: false, potholeCd: 0,
       airborne: false, airY: 0, airVy: 0, airTime: 0, airMax: 0,
-      padTurbo: 0,
+      padTurbo: 0, draftTime: 0, slingshot: 0,
       pitch: 0,
       hitFlash: 0, bumperCd: 0, carCd: 0,
       hitReact: 0, hitPower: 0, hitSide: 1, hitStun: 0, knockX: 0,
@@ -2529,7 +2529,7 @@ export class Game {
     this.racers.forEach((r, i) => {
       const g = grid[r.gridSlot != null ? r.gridSlot : (r.isPlayer ? 4 : i > 4 ? 5 : i)] || grid[i];
       r.x = g.x; r.distance = g.d;
-      r.airborne = false; r.airY = 0; r.airVy = 0; r.airTime = 0; r.airMax = 0; r.padTurbo = 0;
+      r.airborne = false; r.airY = 0; r.airVy = 0; r.airTime = 0; r.airMax = 0; r.padTurbo = 0; r.draftTime = 0; r.slingshot = 0;
       r._startEarly = false; r._startLate = false; r._perfectStart = false;
       r.combo = 0; r.comboTimer = 0; r.comboMax = 0; r.furyTimer = 0;
       r.trickProgress = 0; r.trickDone = false;
@@ -3199,7 +3199,7 @@ export class Game {
       else if (gap < -220) rubber = 0.97;
     }
     const targetMax = aiMax * rubber;
-    const sling = r.isPlayer && this.slingshot > 0 && !r.crashed;
+    const sling = (r.isPlayer ? this.slingshot : r.slingshot) > 0 && !r.crashed;
     const reeling = (r.hitStun || 0) > 0;
     const statusMul = Math.max(0.3, (r.stunTimer > 0 ? 0.5 : 1) * (r.slowTimer > 0 ? 0.66 : 1) * (reeling ? 0.86 : 1));
     const stunned = r.stunTimer > 0;
@@ -3229,7 +3229,7 @@ export class Game {
     }
     const fury = r.isLocal && this.hasFury(r) && !r.crashed;
     // cada humano por separado; el host también lo calcula para los remotos y así coincide con su predicción
-    const draft = (r.isLocal || r.netControlled) && this.findDraftLeader(r) ? 1 : 0;
+    const draft = this.canDraft(r) && this.findDraftLeader(r) ? 1 : 0;
     const capSpeed = targetMax * (sling ? 1.085 : 1) * statusMul * (fury ? 1.06 : 1) * (1 + 0.03 * draft);
     let maxSpeed = capSpeed * (r.boosting ? (r.boostMul || BOOST_MULT) : 1);
 
@@ -4154,6 +4154,11 @@ export class Game {
   // ---------------------------------------------------------
   //  Rebufo (drafting), honda (slingshot) y racha de combate
   // ---------------------------------------------------------
+  // solo humanos: netControlled puede quedar marcado al salir de una partida en red
+  canDraft(r) {
+    return r.isLocal || (this.netMode === 'host' && r.netControlled);
+  }
+
   findDraftLeader(p) {
     let leader = null, best = 999;
     if (!p.crashed && !p.finished && p.speed > 22 && this.state === 'race') {
@@ -4171,7 +4176,26 @@ export class Game {
     return leader;
   }
 
+  // mismo rebufo/honda que el jugador principal, sin sonidos ni avisos: pantalla
+  // dividida y motos remotas en el host (que manda el nitro a cada cliente)
+  updateRacerDraft(r, dt) {
+    if (r.slingshot > 0) r.slingshot = Math.max(0, r.slingshot - dt);
+    if (this.findDraftLeader(r)) {
+      r.draftTime += dt;
+      r.boost = Math.min(100, r.boost + 22 * dt);
+      return;
+    }
+    if (r.draftTime > 0.55 && r.speed > 28 && !r.crashed && !r.finished && this.state === 'race') r.slingshot = 1.8;
+    r.draftTime = 0;
+  }
+
   updateDraft(dt) {
+    for (let i = 0; i < this.racers.length; i++) {
+      const r = this.racers[i];
+      if (r.isPlayer) continue;
+      if (this.canDraft(r)) this.updateRacerDraft(r, dt);
+      else { r.draftTime = 0; r.slingshot = 0; } // la IA (o un remoto desconectado) no usa honda
+    }
     const p = this.player;
     if (!p) return;
     if (this.slingshot > 0) this.slingshot = Math.max(0, this.slingshot - dt);
@@ -4697,7 +4721,7 @@ export class Game {
     r.crashTimer = 0;
     r.dead = false; r.eliminated = false; r.deadT = 0; r._deadFinished = false;
     r.stagger = 0; r.potholeCd = 0;
-    r.airborne = false; r.airY = 0; r.airVy = 0; r.airTime = 0; r.airMax = 0; r.padTurbo = 0;
+    r.airborne = false; r.airY = 0; r.airVy = 0; r.airTime = 0; r.airMax = 0; r.padTurbo = 0; r.draftTime = 0; r.slingshot = 0;
     r.crashT = 0; r.crashSpeed = 0; r.crashYaw = 0; r.crashYawVel = 0; r.crashDriftX = 0;
     r.hp = Math.max(55, Math.round(r.maxHp * 0.55));
     r.shield = 0;
